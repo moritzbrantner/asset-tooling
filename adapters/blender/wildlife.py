@@ -27,8 +27,10 @@ The spider, marsh lurker and river crayfish wear simple meshes with their detail
 (``monsters``): one material each. The spider's shape is its ``source``'s, the CC0 Quaternius *Easy Enemy* spider. Where
 they are thrown over or die (``FALLS``) each frame is measured and the body lifted out of the ground or let down onto it.
 
-The marsh adder (#778) is hostile and original too (there is no catalogued CC0 snake), with its own clip set: one smooth
-tube on a fourteen-bone spine posed from joint positions (``adder_assemble``), resting coiled, slithering along a fixed
+The bog toad, cave bat and marsh adder (below) wear bodies of the same kind (#1299), made by the input ``bodies``
+(``wildlife_bodies.py``) round the rigs this recipe builds.
+
+The marsh adder (#778) is hostile and original too, with its own clip set: one smooth tube on a fourteen-bone spine posed from joint positions (``adder_assemble``), resting coiled, slithering along a fixed
 path, rearing to warn and striking. ``root_motion`` names how far a consumer moves the root under the travelling clips.
 
 The giant river crayfish and bog toad (#783) are original too and carry the combat set: the crayfish's eight
@@ -49,8 +51,8 @@ its head to glTF +Z and puts the centre of its footprint on the ground at the or
 no randomness.
 
 ``prepare(animal, source_path)`` also runs in a live Blender session after ``use_farm(module dict of farm_animals.py)``
-and, for the ``BAKED`` animals, ``use_sculpts(module dicts of wildlife_sculpts.py, monsters.py and skinned_bake.py)``
-(``source_path`` is ``None`` for the authored animals but the spider).
+and, for the ``BAKED`` animals, ``use_sculpts(module dicts of wildlife_sculpts.py, monsters.py, skinned_bake.py and, for
+the ``BODIED``, wildlife_bodies.py)`` (``source_path`` is ``None`` for the authored animals but the spider).
 """
 import bisect
 import math
@@ -108,9 +110,11 @@ def reaction_frames(animal):
     return {"hit_flinch_left": flinch, "hit_flinch_right": flinch, "hit_stagger": stagger, "hit_knockback": knockback}
 
 
-# The animals whose surface wildlife_sculpts.py models or paints and bakes (#968); the spider's starts from a CC0 mesh.
+# The animals whose surface is baked: wildlife_sculpts.py models or paints the first four (#968; the spider's starts from a CC0
+# mesh) and wildlife_bodies.py the other three (#1299).
 SCULPTED = ("marsh-lurker", "spider", "river-crayfish")
-BAKED = (*SCULPTED, "doe")
+BODIED = ("bog-toad", "cave-bat", "marsh-adder")
+BAKED = (*SCULPTED, "doe", *BODIED)
 SOURCED = ("spider", *(name for name, spec in ANIMALS.items() if spec["format"] != "authored"))
 
 
@@ -122,19 +126,22 @@ def use_farm(farm):
 paint_doe = None  # until ``use_sculpts``
 
 
-def use_sculpts(sculpts, monsters, bake):
-    """Bind the baked bodies (wildlife_sculpts.py's module dict) and hand them the shared skinned bake and the monsters
-    recipe's sculpting tools."""
+def use_sculpts(sculpts, monsters, bake, bodies=None):
+    """Bind the baked bodies (the module dicts of wildlife_sculpts.py and, for ``BODIED``, wildlife_bodies.py) and hand them the
+    shared skinned bake and the monsters recipe's sculpting tools."""
     monsters["use_tools"](bake)
     sculpts["use_tools"]({**monsters, **bake})
     globals().update({name: sculpts[name] for name in ("sculpt", "paint_doe")})
+    if bodies:
+        bodies["use_tools"]({**monsters, **bake, **sculpts})
+        globals()["body"] = bodies["body"]
 
 
 def validate(p, inputs):
     if type(p) is not dict or set(p) != {"schemaVersion", "animal"} or p["schemaVersion"] != 1 or p["animal"] not in ANIMALS:
         raise ValueError(f"wildlife takes schemaVersion 1 and an animal of {sorted(ANIMALS)}")
     animal = p["animal"]
-    baking = {"sculpts", "monsters", "bake"}
+    baking = {"sculpts", "monsters", "bake"} | ({"bodies"} if animal in BODIED else set())
     expected = {"farm"} | ({"source"} if animal in SOURCED else set()) | (baking if animal in BAKED else set())
     # the doe also runs without her coat, in her source's flat colours, for scripts/build-wildlife-coat.ts
     if set(inputs) != expected and not (animal == "doe" and set(inputs) == expected - baking):
@@ -741,10 +748,11 @@ def spider_rest():
 SPIDER_REST = spider_rest()
 
 
-def sculpted(name, bones, collection, animal, *arguments):
-    """The rig ``bones`` wearing ``animal``'s baked sculpt (#968), built round the joints in ``arguments``."""
+def baked(name, bones, collection, dress, animal, *arguments):
+    """The rig ``bones`` wearing ``animal``'s baked body, which ``dress`` (``sculpt``, #968, or ``body``, #1299) builds round
+    the joints in ``arguments``."""
     armature, obj = Rig(name, {}, bones).finish(collection)
-    return armature, sculpt(animal, obj, *arguments)
+    return armature, dress(animal, obj, *arguments)
 
 
 def build_spider(collection, source_path):
@@ -752,7 +760,7 @@ def build_spider(collection, source_path):
              ("FangL", (0.17, 0.035, 0.17), (0.19, 0.035, 0.07), "Body"), ("FangR", (0.17, -0.035, 0.17), (0.19, -0.035, 0.07), "Body")]
     for leg, (_, attach, knee, foot) in SPIDER_REST.items():
         bones += [(f"Leg{leg}", tuple(attach), tuple(knee), "Body"), (f"Shin{leg}", tuple(knee), tuple(foot), f"Leg{leg}")]
-    return sculpted("Spider", bones, collection, "spider", SPIDER_REST, source_path)
+    return baked("Spider", bones, collection, sculpt, "spider", SPIDER_REST, source_path)
 
 
 # Per sprawled leg: shoulder or hip x, elbow or knee x, foot x, side.
@@ -775,7 +783,7 @@ def build_lurker(collection):
              ("Tail2", (-0.46, 0, 0.18), (-0.66, 0, 0.15), "Tail1"), ("Tail3", (-0.66, 0, 0.15), (-0.86, 0, 0.12), "Tail2")]
     for leg, (_, attach, knee, foot) in LURKER_REST.items():
         bones += [(f"Leg{leg}", tuple(attach), tuple(knee), "Body"), (f"Shin{leg}", tuple(knee), tuple(foot), f"Leg{leg}")]
-    return sculpted("MarshLurker", bones, collection, "marsh-lurker", LURKER_REST)
+    return baked("MarshLurker", bones, collection, sculpt, "marsh-lurker", LURKER_REST)
 
 
 # ---------------------------------------------------------------- authored birds
@@ -1225,8 +1233,6 @@ def lurker_reaction(clip, u):
 
 # ---------------------------------------------------------------- marsh adder (#778)
 
-ADDER_PALETTE = {"scale": (0.47, 0.43, 0.33), "zig": (0.07, 0.06, 0.05), "belly": (0.2, 0.2, 0.2), "eye": (0.72, 0.2, 0.1),
-                 "mouth": (0.78, 0.5, 0.5), "tongue": (0.12, 0.05, 0.06), "fang": (0.92, 0.9, 0.82)}
 # The adder's spine: ADDER_SEGMENTS equal bones running back from the neck joint at ADDER_NECK_X, with the head forward
 # of it. The body's radius along its length (metres from the neck); it lies slightly flattened on the ground.
 ADDER_SEGMENTS, ADDER_SEG, ADDER_NECK_X, ADDER_FLAT = 14, 0.093, 0.62, 0.85
@@ -1245,77 +1251,13 @@ def adder_rest():
 ADDER_REST = adder_rest()
 
 
-def adder_body(r, rings=82, around=14):
-    """The body as one smooth tube along the rest spine, each ring weighted between the two nearest spine bones, with
-    the dark dorsal zigzag, the lateral spots and the belly as face materials."""
-    bm, deform = r.bm, r.deform
-    group = {name: r.groups.index(name) for name in r.groups}
-    ring_verts = []
-    for k in range(rings + 1):
-        s = ADDER_LENGTH * k / rings
-        rad = adder_radius(s)
-        centre = Vector((ADDER_NECK_X - s, 0, ADDER_FLAT * rad))
-        c = s / ADDER_SEG - 0.5  # position in bone-centre units
-        i0 = min(max(int(math.floor(c)), 0), ADDER_SEGMENTS - 1)
-        i1 = min(i0 + 1, ADDER_SEGMENTS - 1)
-        w1 = min(max(c - i0, 0.0), 1.0) if i1 != i0 else 0.0
-        ring = []
-        for j in range(around):
-            a = 2 * math.pi * j / around
-            v = bm.verts.new(centre + Vector((0, rad * math.sin(a), ADDER_FLAT * rad * math.cos(a))))
-            v[deform][group[f"Spine{i0 + 1}"]] = 1 - w1
-            if w1 > 0:
-                v[deform][group[f"Spine{i1 + 1}"]] = w1
-            ring.append(v)
-        ring_verts.append(ring)
-    period = 0.075
-    for k in range(rings):
-        s = ADDER_LENGTH * (k + 0.5) / rings
-        zig = 0.55 * (1 - 4 * abs((s / period) % 1.0 - 0.5))  # triangle wave, radians either side of the spine
-        for j in range(around):
-            a = 2 * math.pi * (j + 0.5) / around
-            a = (a + math.pi) % (2 * math.pi) - math.pi  # 0 on top, +-pi underneath
-            face = bm.faces.new((ring_verts[k][j], ring_verts[k][(j + 1) % around], ring_verts[k + 1][(j + 1) % around], ring_verts[k + 1][j]))
-            if abs(a) > 2.3:
-                key = "belly"
-            elif s > 0.03 and abs(a - zig) < 0.36:
-                key = "zig"
-            elif 0.06 < s < 1.2 and abs(abs(a) - 1.45) < 0.2 and (s / period + (0.5 if a > 0 else 0.0)) % 1.0 < 0.4:
-                key = "zig"  # flank spots between the zigzag's points
-            else:
-                key = "scale"
-            face.material_index = r.index[key]
-    for k, (end, s) in enumerate(((ring_verts[0], 0.0), (ring_verts[-1], ADDER_LENGTH))):
-        tip = bm.verts.new(Vector((ADDER_NECK_X - s - (0.012 if k else 0.0), 0, ADDER_FLAT * adder_radius(s))))
-        tip[deform][group["Spine1" if k == 0 else f"Spine{ADDER_SEGMENTS}"]] = 1.0
-        for j in range(around):
-            a, b = end[j], end[(j + 1) % around]
-            face = bm.faces.new((a, tip, b) if k == 0 else (b, tip, a))
-            face.material_index = r.index["scale"]
-
-
 def build_adder(collection):
     rest = ADDER_REST
     n, h = rest[0], ADDER_FLAT * adder_radius(0.0)
     bones = [(f"Spine{i + 1}", tuple(rest[i]), tuple(rest[i + 1]), f"Spine{i}" if i else None) for i in range(ADDER_SEGMENTS)]
     bones += [("Head", tuple(n), (n.x + 0.06, 0, h), "Spine1"), ("Jaw", (n.x + 0.005, 0, h - 0.008), (n.x + 0.06, 0, h - 0.012), "Head"),
               ("Tongue", (n.x + 0.03, 0, h - 0.004), (n.x + 0.07, 0, h - 0.004), "Head")]
-    r = Rig("Adder", ADDER_PALETTE, bones)
-    adder_body(r)
-    x = n.x
-    # A broad, flat, slightly triangular viper head over the neck, with the dark crown mark and eye stripe.
-    r.ellipsoid("Head", "scale", (x + 0.03, 0, h + 0.004), (0.045, 0.03, 0.017), segments=10, rings=5)
-    r.ellipsoid("Head", "scale", (x + 0.062, 0, h + 0.0), (0.018, 0.019, 0.012), segments=7, rings=4)  # snout
-    r.ellipsoid("Head", "mouth", (x + 0.035, 0, h - 0.008), (0.035, 0.022, 0.005), segments=7, rings=3)
-    r.ellipsoid("Jaw", "belly", (x + 0.033, 0, h - 0.013), (0.038, 0.022, 0.006), segments=8, rings=3)
-    for s in (1, -1):
-        r.ellipsoid("Head", "zig", (x + 0.02, s * 0.012, h + 0.019), (0.022, 0.006, 0.003), rotation=(0, 0, s * 0.5), segments=5, rings=3)  # crown V
-        r.ellipsoid("Head", "zig", (x + 0.012, s * 0.026, h + 0.004), (0.03, 0.006, 0.006), rotation=(0, 0, s * -0.2), segments=5, rings=3)  # eye stripe
-        r.ellipsoid("Head", "eye", (x + 0.045, s * 0.022, h + 0.01), (0.008, 0.006, 0.007), segments=5, rings=3)
-        r.tube("Head", "fang", (x + 0.06, s * 0.009, h - 0.006), (x + 0.064, s * 0.009, h - 0.02), 0.0025, 0.0006, 4)
-        r.tube("Tongue", "tongue", (x + 0.06, 0, h - 0.004), (x + 0.075, s * 0.006, h - 0.004), 0.0018, 0.0008, 4)  # fork
-    r.tube("Tongue", "tongue", (x + 0.025, 0, h - 0.004), (x + 0.06, 0, h - 0.004), 0.0025, 0.0018, 4)
-    return r.finish(collection)
+    return baked("Adder", bones, collection, body, "marsh-adder", ADDER_REST, adder_radius, ADDER_FLAT)
 
 
 def frame_of(direction, up):
@@ -1444,7 +1386,7 @@ def adder_warn(sway=0.0, coil=0.0, strike=0.0):
         heading -= turns[i + 1]
         h = math.radians(heading)
         pts[i] = pts[i + 1] - ADDER_SEG * Vector((math.cos(h), math.sin(h), 0))
-    lift = (0.2 + 0.04 * coil, 0.25 + 0.04 * coil, 0.17 + 0.02 * coil, 0.075, 0.018)
+    lift = (0.2 + 0.04 * coil, 0.238 + 0.045 * coil, 0.212 + 0.045 * coil, 0.135 + 0.03 * coil, 0.052 + 0.012 * coil, 0.01)  # no joint bends 50 degrees
     heights = [v * (1 - strike) for v in lift]
     heights[0] += 0.035 * strike  # the struck head stays just off the ground
     return adder_raise(adder_ground(pts), heights, a)
@@ -1553,7 +1495,7 @@ def build_crayfish(collection):
     for leg, (_, attach, knee, foot) in CRAYFISH_REST.items():
         bones += [(f"Leg{leg}", tuple(attach), tuple(knee), "Body"), (f"Shin{leg}", tuple(knee), tuple(foot), f"Leg{leg}")]
     hands = {side: (s, size, Vector((0.31, s * CRAYFISH_HAND_Y, 0.15)), *crayfish_hand(size)) for side, (s, size) in CRAYFISH_CLAWS.items()}
-    return sculpted("Crayfish", bones, collection, "river-crayfish", CRAYFISH_REST, hands)
+    return baked("Crayfish", bones, collection, sculpt, "river-crayfish", CRAYFISH_REST, hands)
 
 
 def crayfish_feet(pose, feet):
@@ -1670,19 +1612,18 @@ def crayfish_pose(clip, u):
     return pose
 
 
-# A bog toad: a broad, squat, warty olive-brown amphibian with dark blotches, raised parotoid glands, a cream belly, copper
-# eyes and a pale yellow throat pouch that pumps as it breathes and swells before it spits. Its four legs are solved to
-# their hands and ankles each frame (the hind feet kept flat on the ground), and the pouch is the one scaled bone.
-TOAD_PALETTE = {"skin": (0.36, 0.3, 0.18), "dark": (0.2, 0.16, 0.09), "belly": (0.72, 0.65, 0.48), "throat": (0.78, 0.68, 0.38),
-                "eye": (0.72, 0.46, 0.14), "pupil": (0.02, 0.02, 0.02), "mouth": (0.55, 0.26, 0.22)}
+# A bog toad: a broad, squat, warty amphibian with a throat pouch that pumps as it breathes and swells before it spits. Its
+# four legs are solved to their hands and ankles each frame (the hind feet kept flat on the ground), and the pouch is the one
+# scaled bone.
 TOAD_PIVOT = Vector((-0.22, 0, 0.15))  # the Body bone's head
+TOAD_SWELL = (0.6, 0.25, 1.6)  # how much of a swelling the pouch takes across, along and down
 
 
 def toad_rest():
     """Front legs (Arm, Hand to the ground) and hind legs (Thigh, Shin to the ankle), each (direction, attachment, knee, end)."""
     front, hind = {}, {}
     for side, s in (("L", 1), ("R", -1)):
-        front[f"F{side}"] = (Vector((-0.8, s * 0.6, 0)), Vector((0.1, s * 0.09, 0.12)), Vector((0.15, s * 0.12, 0.06)), Vector((0.19, s * 0.125, 0.0)))
+        front[f"F{side}"] = (Vector((-0.35, s * 0.94, 0)), Vector((0.1, s * 0.09, 0.12)), Vector((0.15, s * 0.12, 0.06)), Vector((0.19, s * 0.125, 0.0)))
         hind[f"H{side}"] = (Vector((0.9, s * 0.44, 0)), Vector((-0.14, s * 0.09, 0.12)), Vector((-0.02, s * 0.14, 0.09)), Vector((-0.17, s * 0.13, 0.025)))
     return front, hind
 
@@ -1699,53 +1640,12 @@ def build_toad(collection):
         s = 1 if leg[1] == "L" else -1
         bones += [(f"Thigh{leg}", tuple(attach), tuple(knee), "Body"), (f"Shin{leg}", tuple(knee), tuple(end), f"Thigh{leg}"),
                   (f"Foot{leg}", tuple(end), (-0.05, s * 0.155, 0.0), f"Shin{leg}")]
-    r = Rig("Toad", TOAD_PALETTE, bones)
-    r.ellipsoid("Body", "skin", (-0.04, 0, 0.15), (0.22, 0.14, 0.105), segments=12, rings=7)
-    r.ellipsoid("Body", "skin", (-0.16, 0, 0.14), (0.09, 0.12, 0.09), segments=10, rings=5)  # the rump
-    r.ellipsoid("Body", "belly", (0.0, 0, 0.1), (0.19, 0.12, 0.05), segments=10, rings=5)
-    # Dark blotches and raised warts over the back and flanks, each set on the body's surface.
-    on_back = lambda x, y: 0.15 + 0.105 * math.sqrt(max(0.0, 1 - ((x + 0.04) / 0.22) ** 2 - (y / 0.14) ** 2))
-    for x, y, size in ((0.0, 0.05, 0.03), (-0.08, -0.06, 0.026), (-0.14, 0.04, 0.024), (0.06, -0.04, 0.022), (-0.05, 0.1, 0.02),
-                       (-0.1, -0.1, 0.022), (0.04, 0.1, 0.018), (0.02, -0.1, 0.019)):
-        r.ellipsoid("Body", "dark", (x, y, on_back(x, y) - 0.004), (size * 1.3, size, size * 0.35), rotation=(y * 4, -x, x * 5), segments=8, rings=4)
-    for i in range(18):
-        x, y = -0.2 + 0.25 * lattice(i, 0, 31), 0.12 * (2 * lattice(i, 1, 31) - 1)
-        r.ellipsoid("Body", "skin", (x, y, on_back(x, y)), (0.011 + 0.006 * lattice(i, 2, 31),) * 2 + (0.008,), segments=6, rings=3)
-    for s in (1, -1):
-        r.ellipsoid("Body", "skin", (0.1, s * 0.085, 0.228), (0.06, 0.03, 0.028), rotation=(0, 0, s * 0.3), segments=7, rings=4)  # parotoid gland
-        r.ellipsoid("Body", "dark", (0.1, s * 0.105, 0.22), (0.045, 0.012, 0.02), rotation=(0, 0, s * 0.3), segments=6, rings=3)
-    r.ellipsoid("Head", "skin", (0.21, 0, 0.175), (0.12, 0.125, 0.055), segments=10, rings=5)
-    r.ellipsoid("Head", "skin", (0.3, 0, 0.162), (0.06, 0.08, 0.036), segments=8, rings=4)  # the snout
-    r.ellipsoid("Head", "mouth", (0.23, 0, 0.138), (0.1, 0.11, 0.012), segments=8, rings=3)
-    for s in (1, -1):
-        r.ellipsoid("Head", "eye", (0.2, s * 0.085, 0.215), (0.032, 0.03, 0.03), segments=8, rings=4)
-        r.ellipsoid("Head", "pupil", (0.21, s * 0.1, 0.236), (0.016, 0.008, 0.006), rotation=(s * 0.6, 0, 0), segments=6, rings=3)
-        r.ellipsoid("Head", "skin", (0.19, s * 0.08, 0.235), (0.03, 0.022, 0.01), segments=6, rings=3)  # the brow over the eye
-    r.ellipsoid("Jaw", "skin", (0.22, 0, 0.125), (0.11, 0.12, 0.025), segments=10, rings=4)
-    r.ellipsoid("Jaw", "belly", (0.2, 0, 0.112), (0.1, 0.1, 0.018), segments=8, rings=3)
-    r.ellipsoid("Throat", "throat", (0.18, 0, 0.1), (0.075, 0.08, 0.03), segments=10, rings=5)
-    for leg, (_, attach, knee, end) in TOAD_FRONT.items():
-        s = 1 if leg[1] == "L" else -1
-        r.tube(f"Arm{leg}", "skin", tuple(attach), tuple(knee), 0.03, 0.022, 6)
-        r.tube(f"Hand{leg}", "skin", tuple(knee), tuple(end + Vector((0, 0, 0.012))), 0.021, 0.015, 6)
-        for a in (-0.5, 0.0, 0.5):
-            d = Vector((math.cos(a), s * math.sin(a), 0))
-            r.tube(f"Hand{leg}", "skin", tuple(end + Vector((0, 0, 0.008))), tuple(end + d * 0.04 + Vector((0, 0, 0.004))), 0.007, 0.004, 4)
-    for leg, (_, attach, knee, end) in TOAD_HIND.items():
-        s = 1 if leg[1] == "L" else -1
-        r.ellipsoid(f"Thigh{leg}", "skin", tuple(attach.lerp(knee, 0.5)), (0.08, 0.035, 0.045), rotation=(0, 0.3, s * 0.4), segments=8, rings=4)
-        r.ellipsoid(f"Thigh{leg}", "dark", tuple(attach.lerp(knee, 0.55) + Vector((0, s * 0.03, 0.03))), (0.03, 0.012, 0.012), rotation=(0, 0, s * 0.4), segments=5, rings=3)  # a bar
-        r.tube(f"Shin{leg}", "skin", tuple(knee), tuple(end), 0.03, 0.02, 6)
-        r.ellipsoid(f"Foot{leg}", "skin", (-0.11, s * 0.145, 0.012), (0.07, 0.03, 0.012), rotation=(0, 0, s * 0.2), segments=7, rings=3)
-        for a in (-0.2, 0.05, 0.3, 0.55):
-            d = Vector((math.cos(a), s * math.sin(a), 0))
-            r.tube(f"Foot{leg}", "skin", (-0.06, s * 0.155, 0.008), tuple(Vector((-0.06, s * 0.155, 0.004)) + d * 0.05), 0.007, 0.004, 4)
-    return r.finish(collection)
+    return baked("Toad", bones, collection, body, "bog-toad", TOAD_FRONT, TOAD_HIND)
 
 
 def toad_solve(pose, front=None, hind=None):
     """Plant the hands and ankles at rest plus their offsets, the hind feet flat on the ground."""
-    solve_feet(pose, front or {}, TOAD_FRONT, TOAD_PIVOT, ("Arm", "Hand"), lean=0.6)
+    solve_feet(pose, front or {}, TOAD_FRONT, TOAD_PIVOT, ("Arm", "Hand"), lean=3.0)
     return solve_feet(pose, hind or {}, TOAD_HIND, TOAD_PIVOT, ("Thigh", "Shin"), flat="Foot", lean=3.0)
 
 
@@ -1756,7 +1656,7 @@ def toad_hop(p, height, reach=0.0):
     air = math.sin(math.pi * min(max((p - 0.3) / 0.45, 0.0), 1.0))
     z = -0.03 * crouch + height * air
     x = reach * curve(p, (0.3, 0), (0.75, 1)) - 0.015 * crouch
-    pitch = -14 * curve(p, (0.25, 0), (0.38, 1), (0.55, 0)) + 8 * curve(p, (0.55, 0), (0.72, 1), (0.85, 0))
+    pitch = -14 * curve(p, (0.25, 0), (0.38, 1), (0.55, 0)) + 5 * curve(p, (0.52, 0), (0.75, 1), (0.92, 0))
     takeoff, landing = curve(p, (0.32, 0), (0.42, 1)), curve(p, (0.68, 0), (0.75, 1))
     hands = (x * landing + (x + 0.06) * (1 - landing) * curve(p, (0.32, 0), (0.45, 1)), max(0.0, z - 0.005) * (1 - landing))
     ankles = (x * landing + (x - 0.1) * takeoff * (1 - landing), max(0.0, z + 0.02) * takeoff * (1 - landing))
@@ -1782,9 +1682,8 @@ def toad_clip(clip, u):
                 "Scale": {"Throat": 1.0 + 0.1 * max(0.0, wave(u, 4)) ** 2}}
         front, hind = {}, {}
         for leg, phase in (("FL", 0.0), ("HR", 0.0), ("FR", 0.5), ("HL", 0.5)):
-            theta = 2 * math.pi * (u + phase)
-            stride, lift = (0.05, 0.035) if leg[0] == "F" else (0.045, 0.03)
-            (front if leg[0] == "F" else hind)[leg] = (-stride * math.cos(theta), 0, lift * max(0.0, math.sin(theta)))
+            x, z = even_step(u + phase, 0.045, 0.035 if leg[0] == "F" else 0.03)
+            (front if leg[0] == "F" else hind)[leg] = (x, 0, z)
         return toad_solve(pose, front, hind)
     if clip == "Eat":
         # Watches, then snaps at a fly on the ground and gulps it down, the eyes pressing in as it swallows.
@@ -1807,15 +1706,18 @@ def toad_clip(clip, u):
                 "Jaw": [(Y, 4 * up)], "Scale": {"Throat": 1.0 + 0.5 * up}}
         return toad_solve(pose)
     if clip == "Attack_A":
-        # The spit: it draws back on its haunches, head tipped up, the throat swelling; then it snaps forward and up, the
-        # jaw gaping wide as the glob leaves at 13/24 and the throat empties.
-        draw = curve(t, (0, 0), (9, 1), (11, 1), (13, 0))
-        spit = curve(t, (11, 0), (13, 1), (16, 1), (21, 0))
+        # The spit: it sinks back on its haunches, head tipped up, the throat swelling, and drags its hands in under it; then the
+        # hind legs throw the whole body forward over hands that slap down ahead, the jaw gaping wide as the glob leaves at
+        # 13/24 and the throat empties. The body rides up over its hands with the recoil and the hands step back.
+        draw = curve(t, (0, 0), (8, 1), (11, 1), (13, 0))
+        spit = curve(t, (11, 0), (13, 1), (15, 0.9), (21, 0))
+        recoil = curve(t, (13, 0), (15, 1), (18, 0))
         pump = 0.1 * max(0.0, math.sin(2 * math.pi * t / 3)) * curve(t, (2, 0), (4, 1), (9, 1), (11, 0))
-        pose = {"Body": [("loc", (-0.04 * draw + 0.05 * spit, 0, -0.015 * draw + 0.03 * spit)), (Y, -14 * draw + 2 * spit)],
-                "Head": [(Y, -12 * draw - 10 * spit)], "Jaw": [(Y, 6 * draw + 34 * curve(t, (11.5, 0), (13, 1), (15, 1), (18, 0)))],
+        pose = {"Body": [("loc", (-0.05 * draw + 0.065 * spit - 0.02 * recoil, 0, -0.03 * draw + 0.022 * spit + 0.012 * recoil)), (Y, -9 * draw + spit - 4 * recoil)],
+                "Head": [(Y, -17 * draw - 14 * spit)], "Jaw": [(Y, 6 * draw + 38 * curve(t, (11.5, 0), (13, 1), (15, 1), (18, 0)))],
                 "Scale": {"Throat": 1.0 + 0.6 * draw + pump - 0.2 * curve(t, (12, 0), (13, 1), (16, 1), (20, 0))}}
-        return toad_solve(pose)
+        hands = {leg: stepping(t - lag, ((2, 5, -0.03, 0.02), (11, 13, 0.035, 0.035), (17, 20.5, 0, 0.03))) for leg, lag in (("FL", 0.0), ("FR", 0.5))}
+        return toad_solve(pose, {leg: (x, 0, z) for leg, (x, z) in hands.items()})
     if clip == "Attack_B":
         # The hop-bite: a crouch, a short hop forward (the consumer moves the root from 6 to 14) and the jaw snapping on
         # the landing at 14/24, then it settles.
@@ -1836,7 +1738,7 @@ def toad_clip(clip, u):
     flip = curve(t, (9, 0), (21, 1))
     settle = curve(t, (21, 0), (24, 1), (27, 0))
     roll = math.radians(178 * flip)
-    pose = {"Body": [("loc", (0, 0, 0.06 * math.sin(roll) - 0.04 * flip + 0.03 * puff * (1 - flip) + 0.01 * settle)), (Y, 6 * twitch), (X, -178 * flip)],
+    pose = {"Body": [("loc", (0, 0, 0.02 * math.sin(roll) + 0.03 * puff * (1 - flip) + 0.01 * settle)), (Y, 6 * twitch), (X, -178 * flip)],
             "Head": [(Y, -14 * flip)], "Jaw": [(Y, curve(t, (0, 0), (4, 20), (12, 8), (24, 14)))], "Scale": {"Throat": 1.0 + 0.4 * puff}}
     for leg in TOAD_FRONT:
         s = 1 if leg[1] == "L" else -1
@@ -1858,8 +1760,6 @@ def toad_clip(clip, u):
 # between, so the sheet stretches open and folds away with the wing. The origin is the bat's centre (the Body bone's
 # head), not the ground under it, because the game moves it through the air: Perch hangs from a grip point
 # ``gripHeight`` above the origin and the dead bat lies with the origin ``groundHeight`` above the ground (``flight``).
-BAT_PALETTE = {"fur": (0.33, 0.23, 0.16), "pale": (0.47, 0.36, 0.26), "dark": (0.12, 0.085, 0.07), "membrane": (0.27, 0.16, 0.13),
-               "mouth": (0.52, 0.22, 0.2), "tooth": (0.88, 0.85, 0.78), "eye": (0.02, 0.02, 0.02)}
 # The left wing's joints and digit tips at rest, spread flat (x forward, y out, z up); the right wing mirrors it.
 BAT_WING = {"shoulder": Vector((0.035, 0.045, 0.012)), "elbow": Vector((-0.005, 0.175, 0.012)), "wrist": Vector((0.05, 0.37, 0.012)),
             "Dig3": Vector((0.0, 0.66, 0.012)), "Dig4": Vector((-0.17, 0.56, 0.012)), "Dig5": Vector((-0.2, 0.4, 0.012))}
@@ -1909,40 +1809,7 @@ def build_bat(collection):
                   (f"Leg{side}", m(BAT_HIP), m(BAT_ANKLE), "Body"),
                   *((f"Mem{k}{side}", tuple(bat_plagio(bat_anchors(s), u, v)), tuple(bat_plagio(bat_anchors(s), u, v) + Vector((0.02, 0, 0))), "Body")
                     for k, u, v in BAT_MEMBRANE)]
-    r = Rig("Bat", BAT_PALETTE, bones)
-    r.ellipsoid("Body", "fur", (-0.005, 0, 0.0), (0.085, 0.048, 0.045), segments=12, rings=7)
-    r.ellipsoid("Body", "fur", (0.045, 0, 0.0), (0.05, 0.056, 0.048), segments=10, rings=6)  # the broad chest
-    r.ellipsoid("Body", "pale", (0.0, 0, -0.02), (0.075, 0.036, 0.03), segments=10, rings=5)  # belly
-    r.ellipsoid("Body", "dark", (0.062, 0, 0.02), (0.034, 0.05, 0.032), segments=8, rings=5)  # dark mantle over the shoulders
-    r.ellipsoid("Head", "dark", (0.1, 0, 0.012), (0.038, 0.034, 0.032), segments=10, rings=6)
-    r.tube("Head", "dark", (0.115, 0, 0.004), (0.158, 0, -0.006), 0.022, 0.013, 7)  # snub muzzle
-    r.ellipsoid("Head", "mouth", (0.135, 0, -0.012), (0.022, 0.013, 0.005), segments=6, rings=3)
-    r.tube("Head", "membrane", (0.155, 0, -0.002), (0.16, 0, 0.022), 0.01, 0.004, 5)  # nose-leaf
-    r.tube("Jaw", "dark", (0.112, 0, -0.016), (0.153, 0, -0.022), 0.016, 0.009, 6)
-    r.tube("Tail", "dark", tuple(BAT_TAIL[0]), tuple(BAT_TAIL[1]), 0.006, 0.002, 4)
-    for side, s in (("L", 1), ("R", -1)):
-        m = lambda p: tuple(bat_mirror(p, s))
-        r.ellipsoid("Head", "eye", (0.132, s * 0.02, 0.017), (0.006, 0.005, 0.006), segments=5, rings=3)
-        r.tube("Head", "tooth", (0.15, s * 0.008, -0.009), (0.151, s * 0.008, -0.026), 0.0032, 0.0007, 4)  # fangs
-        r.tube("Jaw", "tooth", (0.145, s * 0.007, -0.02), (0.146, s * 0.007, -0.008), 0.0025, 0.0006, 4)
-        # Big ears, tipped out, their inner faces pink.
-        r.ellipsoid(f"Ear{side}", "membrane", (0.092, s * 0.036, 0.068), (0.022, 0.006, 0.042), rotation=(-s * 0.4, 0.15, 0), segments=8, rings=5)
-        r.ellipsoid(f"Ear{side}", "mouth", (0.096, s * 0.034, 0.064), (0.015, 0.004, 0.03), rotation=(-s * 0.4, 0.15, 0), segments=6, rings=4)
-        r.tube(f"Arm{side}", "dark", m(w["shoulder"]), m(w["elbow"]), 0.013, 0.01, 6)
-        r.ellipsoid(f"Arm{side}", "fur", m(w["shoulder"] + Vector((-0.008, 0.03, 0))), (0.022, 0.035, 0.016), rotation=(0, 0, s * 0.3), segments=7, rings=4)
-        r.tube(f"Fore{side}", "dark", m(w["elbow"]), m(w["wrist"]), 0.011, 0.008, 6)
-        r.ellipsoid(f"Fore{side}", "dark", m(w["wrist"]), (0.012, 0.011, 0.01), segments=6, rings=4)
-        r.tube(f"Fore{side}", "dark", m(w["wrist"]), m(w["wrist"] + Vector((0.03, -0.004, 0.004))), 0.005, 0.0012, 4)  # thumb claw
-        for d in BAT_DIGITS:
-            r.tube(f"{d}{side}", "dark", m(w["wrist"]), m(w[d]), 0.0055, 0.002, 4)
-        r.ellipsoid(f"Leg{side}", "fur", m(BAT_HIP + Vector((-0.01, 0.005, 0))), (0.022, 0.016, 0.014), segments=6, rings=4)
-        r.tube(f"Leg{side}", "dark", m(BAT_HIP), m(BAT_ANKLE), 0.009, 0.006, 5)
-        along = (BAT_ANKLE - BAT_HIP).normalized()
-        for k in range(5):
-            toe = BAT_ANKLE + Vector((0, (k - 2) * 0.004, 0))
-            r.tube(f"Leg{side}", "dark", m(toe), m(toe + along * 0.012 + Vector((0, 0, -0.009))), 0.0028, 0.0008, 4)  # hooked toes
-    bat_membrane(r)
-    return r.finish(collection)
+    return baked("Bat", bones, collection, body, "cave-bat", BAT_WING, BAT_HIP, BAT_ANKLE, BAT_TAIL, {side: bat_membrane(side, s) for side, s in (("L", 1), ("R", -1))})
 
 
 def bat_polyline(points, u):
@@ -1996,90 +1863,57 @@ def bat_wing_fk(pose, side):
     return {"Arm": arm, "Fore": fore, "Dig5": fore @ turn(pose[f"Dig5{side}"]), "Leg": turn(pose[f"Leg{side}"])}
 
 
-def bat_membrane(r):
-    """The wing and tail membranes, one grid sheet per panel over (u, v) in the unit square. ``place(u, v)`` gives a
-    vertex's rest position and ``weigh(u, v)`` its bone weights; ``pinch`` folds an edge column (u = 0 or 1) to one point."""
-    bm, deform = r.bm, r.deform
-    group = {name: r.groups.index(name) for name in r.groups}
-    membrane = r.index["membrane"]
-
-    def sheet(place, weigh, nu, nv, pinch=()):
-        grid = []
-        for i in range(nu + 1):
-            u = i / nu
-            if u in pinch:
-                v = bm.verts.new(place(u, 0.0))
-                for bone, weight in weigh(u, 0.0).items():
-                    v[deform][group[bone]] = weight
-                grid.append([v] * (nv + 1))
-                continue
-            row = []
-            for j in range(nv + 1):
-                v = bm.verts.new(place(u, j / nv))
-                for bone, weight in weigh(u, j / nv).items():
-                    if weight > 1e-4:
-                        v[deform][group[bone]] = weight
-                row.append(v)
-            grid.append(row)
-        for i in range(nu):
-            for j in range(nv):
-                quad = []
-                for v in (grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]):
-                    if v not in quad:
-                        quad.append(v)
-                if len(quad) < 3:
-                    continue
-                face = bm.faces.new(quad)
-                face.normal_update()
-                if face.normal.z < 0:
-                    face.normal_flip()
-                face.material_index = membrane
+def bat_membrane(side, s):
+    """One side's wing and tail membranes at rest: per panel a grid of (position, bone weights) over (u, v) in the unit square.
+    Panels that meet share the points along their border, so the body recipe welds them into one sheet."""
+    w, m = BAT_WING, lambda p: bat_mirror(p, s)
+    lead = [m(w["shoulder"]), m(w["elbow"]), m(w["wrist"])]
+    lead_bone = lambda u: f"Arm{side}" if bat_polyline(lead, u)[1] == 0 else f"Fore{side}"
+    wrist, hip, ankle = m(w["wrist"]), m(BAT_HIP), m(BAT_ANKLE)
+    elbow = (lead[1] - lead[0]).length / ((lead[1] - lead[0]).length + (lead[2] - lead[1]).length)
+    along, down = (0.0, elbow / 2, elbow, (2 * elbow + 1) / 3, (elbow + 2) / 3, 1.0), (0.0, 0.25, 0.5, 0.75, 1.0)
+    sheet = lambda place, weigh, us, vs: [[(place(u, v), {bone: share for bone, share in weigh(u, v).items() if share > 1e-4}) for v in vs] for u in us]
 
     def mix(*pairs):
         out = {}
         for weight, weights in pairs:
-            for bone, w in weights.items():
-                out[bone] = out.get(bone, 0.0) + weight * w
+            for bone, share in weights.items():
+                out[bone] = out.get(bone, 0.0) + weight * share
         return out
 
-    w = BAT_WING
-    for side, s in (("L", 1), ("R", -1)):
-        m = lambda p: bat_mirror(p, s)
-        lead = [m(w["shoulder"]), m(w["elbow"]), m(w["wrist"])]
-        lead_bone = lambda u: f"Arm{side}" if bat_polyline(lead, u)[1] == 0 else f"Fore{side}"
-        wrist, ankle = m(w["wrist"]), m(BAT_ANKLE)
+    # The chiropatagium between the digits, fanned from the wrist, its trailing edge scalloped between the tips.
+    panels = []
+    for a, b, sag in (("Dig3", "Dig4", 0.22), ("Dig4", "Dig5", 0.16)):
+        ta, tb = m(w[a]), m(w[b])
+        panels.append(sheet(lambda u, v: wrist + (ta.lerp(tb, v) - wrist) * u * (1 - sag * math.sin(math.pi * v)), lambda u, v: {f"{a}{side}": 1 - v, f"{b}{side}": v}, down, down))
+    # The plagiopatagium, from the arm and forearm back to the trailing edge between the ankle and the fifth digit
+    # (``bat_plagio``). Its leading edge rides the arm and forearm, its outer column the fifth digit, its inner one the flank
+    # and ankle; inside, the weights blend over a lattice of helper bones (``BAT_MEMBRANE``) that follow the posed bones, so
+    # the sheet folds with the wing instead of swinging rigidly with the arm or the leg.
+    rest = bat_anchors(s)
+    columns = {0.5: ["Body", *(f"Mem{k}{side}" for k in (1, 2)), f"Dig5{side}"], 1.0: [f"Leg{side}", *(f"Mem{k}{side}" for k in (3, 4)), f"Dig5{side}"]}
 
-        # The plagiopatagium, from the arm and forearm back to the trailing edge between the ankle and the fifth digit
-        # (``bat_plagio``). Its leading edge rides the arm and forearm, its outer column the fifth digit, its inner one
-        # the flank and ankle; inside, the weights blend over a lattice of helper bones (``BAT_MEMBRANE``) that follow
-        # the posed bones, so the sheet folds with the wing instead of swinging rigidly with the arm or the leg.
-        rest = bat_anchors(s)
-        columns = {0.5: ["Body", *(f"Mem{k}{side}" for k in (1, 2)), f"Dig5{side}"], 1.0: [f"Leg{side}", *(f"Mem{k}{side}" for k in (3, 4)), f"Dig5{side}"]}
+    def row(v, u):
+        bones = columns[v]
+        x = u * (len(bones) - 1)
+        i = min(int(x), len(bones) - 2)
+        return mix((1 - (x - i), {bones[i]: 1.0}), (x - i, {bones[i + 1]: 1.0}))
 
-        def row(v, u):
-            bones = columns[v]
-            x = u * (len(bones) - 1)
-            i = min(int(x), len(bones) - 2)
-            return mix((1 - (x - i), {bones[i]: 1.0}), (x - i, {bones[i + 1]: 1.0}))
-
-        def plagio_weigh(u, v):
-            if v <= 0.5:
-                return mix((1 - v / 0.5, {lead_bone(u): 1.0}), (v / 0.5, row(0.5, u)))
-            return mix((1 - (v - 0.5) / 0.5, row(0.5, u)), ((v - 0.5) / 0.5, row(1.0, u)))
-
-        sheet(lambda u, v: bat_plagio(rest, u, v), plagio_weigh, 9, 6)
-        # The chiropatagium between the digits, fanned from the wrist, its trailing edge scalloped between the tips.
-        for a, b, sag in (("Dig3", "Dig4", 0.22), ("Dig4", "Dig5", 0.16)):
-            ta, tb = m(w[a]), m(w[b])
-            sheet(lambda u, v, ta=ta, tb=tb, sag=sag: wrist + (ta.lerp(tb, v) - wrist) * u * (1 - sag * math.sin(math.pi * v)),
-                  lambda u, v, a=a, b=b: {f"{a}{side}": 1 - v, f"{b}{side}": v}, 6, 4, pinch=(0.0,))
-        # The propatagium in front of the elbow, from the shoulder straight to the wrist.
-        sheet(lambda u, v: m(w["shoulder"]).lerp(wrist, u).lerp(bat_polyline(lead, u)[0], v) + Vector((0.012 * math.sin(math.pi * u) * (1 - v), 0, 0)),
-              lambda u, v: mix((1 - v, {f"Arm{side}": 1 - u, f"Fore{side}": u}), (v, {lead_bone(u): 1.0})), 10, 2, pinch=(0.0, 1.0))
-        # The tail membrane, from the leg to the tail, its trailing edge scalloped forward.
-        hip = m(BAT_HIP)
-        sheet(lambda u, v: hip.lerp(ankle, u).lerp(BAT_TAIL[0].lerp(BAT_TAIL[1], u), v) + Vector((0.025 * u * math.sin(math.pi * v), 0, 0)),
-              lambda u, v: {f"Leg{side}": 1 - v, "Tail": v}, 4, 3)
+    def weigh(u, v):
+        if v <= 0.5:
+            return mix((1 - v / 0.5, {lead_bone(u): 1.0}), (v / 0.5, row(0.5, u)))
+        return mix((1 - (v - 0.5) / 0.5, row(0.5, u)), ((v - 0.5) / 0.5, row(1.0, u)))
+    panels.append(sheet(lambda u, v: bat_plagio(rest, u, v), weigh, along, down))
+    # The skin between that inner column and the flank, down to the hip.
+    panels.append(sheet(lambda u, v: bat_plagio(rest, 0.0, v).lerp(lead[0].lerp(hip, v) - Vector((0, s * 0.015 * math.sin(math.pi * v), 0)), u),
+                        lambda u, v: mix((1 - u, weigh(0.0, v)), (u, {"Body": 1 - v, f"Leg{side}": v})), (0.0, 1.0), down))
+    # The propatagium in front of the elbow, from the shoulder straight to the wrist.
+    panels.append(sheet(lambda u, v: lead[0].lerp(wrist, u).lerp(bat_polyline(lead, u)[0], v) + Vector((0.012 * math.sin(math.pi * u) * (1 - v), 0, 0)),
+                        lambda u, v: mix((1 - v, {f"Arm{side}": 1 - u, f"Fore{side}": u}), (v, {lead_bone(u): 1.0})), along, (0.0, 1.0)))
+    # The tail membrane, from the leg to the tail, its trailing edge scalloped forward.
+    panels.append(sheet(lambda u, v: hip.lerp(ankle, u).lerp(BAT_TAIL[0].lerp(BAT_TAIL[1], u), v) + Vector((0.025 * u * math.sin(math.pi * v), 0, 0)),
+                        lambda u, v: {f"Leg{side}": 1 - v, "Tail": v}, (0.0, 0.5, 1.0), (0.0, 0.5, 1.0)))
+    return panels
 
 
 # A pose state: the body's offset (x, z) and turns (pitch nose-down, roll left wing up, yaw), the head's pitch, yaw and
@@ -2311,12 +2145,13 @@ CLIP_FRAMES = {
 }
 
 
-# Clips in which a sculpted beast leaves its feet, and the frames (from, fully, until, over) it lies on the ground (#968):
+# Clips in which a baked beast leaves its feet, and the frames (from, fully, until, over) it lies on the ground (#968):
 # its body is lifted out of the ground wherever it would sink in and let down onto it while it lies there.
 FALLS = {
     "spider": {"Death": (12, 20, 28, 28), "hit_knockback": (6, 10, 14, 17)},
     "marsh-lurker": {"Death": (12, 20, 30, 30), "hit_knockback": (6, 9, 14, 17)},
     "river-crayfish": {"Death": (12, 20, 30, 30)},
+    "bog-toad": {"Death": (12, 21, 30, 30)},
 }
 
 
@@ -2353,9 +2188,9 @@ def build_authored(animal, collection, source_path=None):
     for clip, count in CLIP_FRAMES[animal].items():
         action = bpy.data.actions.new(clip)
         slot_for(armature, action)
-        # The adder, toad and sculpted beasts key every frame: their planted feet and path-following body are solved per
-        # frame; the bat its fast wingbeats.
-        every = count <= 16 or clip in ONE_SHOT or animal in ("marsh-adder", "bog-toad", "cave-bat", *SCULPTED)
+        # The baked beasts key every frame: their planted feet and the adder's path-following body are solved per frame, and
+        # the bat beats its wings fast.
+        every = count <= 16 or clip in ONE_SHOT or animal in (*SCULPTED, *BODIED)
         fall = FALLS.get(animal, {}).get(clip)
         for frame in range(0, count + 1, 1 if every else 2):
             pose = pose_of(clip, frame / count)
@@ -2367,7 +2202,7 @@ def build_authored(animal, collection, source_path=None):
                 key_pose(armature, frame, pose)
             # The toad's throat pouch swells by scale (#783); key_pose skips the "Scale" entry, which names no bone.
             for bone, size in pose.get("Scale", {}).items():
-                armature.pose.bones[bone].scale = (size,) * 3
+                armature.pose.bones[bone].scale = [1 + (size - 1) * share for share in TOAD_SWELL]
                 armature.pose.bones[bone].keyframe_insert("scale", frame=frame)
         actions[clip] = action
     for action in actions.values():
@@ -2382,9 +2217,9 @@ def build_authored(animal, collection, source_path=None):
 # Material -> (detail, metres per texture repeat, roughness); detail None keeps a plain colour. Every animal lists every
 # material and every material ships nonmetallic: the Quaternius GLBs author metallic 0.4 and roughness 0.415, which a PBR
 # renderer draws as dull metal. Each detailed material multiplies its colour by a small tileable greyscale detail texture
-# (glTF baseColorTexture times baseColorFactor), so coats read as hair or wool, the toad as warty hide, the adder as
-# scales and the birds as feathers at the game camera rather than smooth plastic or metal. The BAKED animals (#968) are not
-# here: they carry their own atlas. The textures are shared by kind, so the bundle carries each once.
+# (glTF baseColorTexture times baseColorFactor), so coats read as hair or wool and the birds as feathers at the game camera
+# rather than smooth plastic or metal. The BAKED animals (#968, #1299) are not here: they carry their own atlas. The textures
+# are shared by kind, so the bundle carries each once.
 EYE = (None, 0, 0.3)
 COAT = lambda tile=0.3, roughness=0.9: ("hair", tile, roughness)
 FEATHERS = lambda palette, animal: {f"{animal.capitalize()}-{key}": (("feather", 0.05 if animal == "songbird" else 0.1, 0.9) if key not in ("beak", "leg", "eye")
@@ -2396,14 +2231,6 @@ ORGANIC = {
     "wolf": {"Main": COAT(0.22), "Main_Light": COAT(0.22), "Eyes_Black": EYE, "Nose": (None, 0, 0.5)},
     "rat": {"Grey": COAT(0.1), "Pink": ("skin", 0.06, 0.7)},
     "rabbit": {"Rabbit-fur": COAT(0.1), "Rabbit-pale": COAT(0.1), "Rabbit-pink": ("skin", 0.06, 0.7), "Rabbit-dark": EYE},
-    "marsh-adder": {"Adder-scale": ("scales", 0.08, 0.6), "Adder-zig": ("scales", 0.08, 0.6), "Adder-belly": ("scales", 0.08, 0.55),
-                    "Adder-eye": (None, 0, 0.25), "Adder-mouth": ("skin", 0.04, 0.5), "Adder-tongue": (None, 0, 0.5), "Adder-fang": (None, 0, 0.45)},
-    # #783: a coarse grizzled coat and the toad's wet-matte warty hide.
-    "bog-toad": {"Toad-skin": ("hide", 0.1, 0.6), "Toad-dark": ("hide", 0.1, 0.6), "Toad-belly": ("skin", 0.08, 0.55), "Toad-throat": ("skin", 0.06, 0.5),
-                 "Toad-eye": (None, 0, 0.25), "Toad-pupil": EYE, "Toad-mouth": ("skin", 0.05, 0.5)},
-    # #784: a soft, dense coat and dull leather wings and ears, finely wrinkled and veined.
-    "cave-bat": {"Bat-fur": COAT(0.08, 0.92), "Bat-pale": COAT(0.08, 0.92), "Bat-dark": ("skin", 0.05, 0.75), "Bat-membrane": ("membrane", 0.16, 0.78),
-                 "Bat-mouth": ("skin", 0.04, 0.55), "Bat-tooth": (None, 0, 0.45), "Bat-eye": EYE},
     **{bird: FEATHERS(BIRD_SPECS[bird]["palette"], bird) for bird in BIRDS},
 }
 # The authored animals built from rigid parts shade smooth within SMOOTH_ANGLE and keep sharp creases (tube caps) beyond
@@ -2443,32 +2270,13 @@ def detail_texel(kind, x, y):
         m = tile_noise(x, y, 6, 6, 12)
         b = 0.9 + 0.16 * (m - 0.5) + 0.08 * (tile_noise(x, y, 48, 48, 13) - 0.5)
         return b * (1.0 + 0.04 * (0.5 - m)), b, b * (0.97 + 0.06 * m)
-    if kind == "feather":  # overlapping rows of round-tipped feathers, darker at each tip's rim, with barbs along v
-        row = math.floor(y * 8)
-        fx = x * 6 + 0.5 * (row % 2)
-        cx, cy = fx - math.floor(fx) - 0.5, y * 8 - row
-        rim = smoothstep(0.7, 0.95, cy + 1.2 * cx * cx)
-        b = (0.98 - 0.3 * rim + 0.1 * (tile_noise(x, y, 48, 6, 14) - 0.5)) * (0.9 + 0.16 * tile_noise(x, y, 4, 4, 15))
-        return b, b * 0.98, b * 0.95
-    if kind == "hide":  # the toad's warty amphibian hide: raised pale-topped warts with dark rims over large mottling
-        w = 0.65 * tile_noise(x, y, 14, 14, 16) + 0.35 * tile_noise(x, y, 28, 28, 17)
-        wart, rim = smoothstep(0.58, 0.7, w), smoothstep(0.5, 0.58, w) - smoothstep(0.58, 0.66, w)
-        b = (0.92 + 0.22 * wart - 0.22 * rim) * (0.78 + 0.34 * tile_noise(x, y, 3, 3, 18))
-        return b * (1.0 - 0.04 * wart), b, b * (0.92 + 0.06 * wart)
-    if kind == "membrane":  # the bat's wing leather: fine elastin wrinkles across x, a faint network of veins and a soft mottle
-        wrinkle = 0.5 + 0.5 * math.cos(2 * math.pi * (12 * x + 0.8 * tile_noise(x, y, 3, 6, 24)))
-        vein = 1 - smoothstep(0.0, 0.04, abs(tile_noise(x, y, 5, 5, 25) - 0.5))
-        b = (0.95 - 0.12 * wrinkle - 0.2 * vein + 0.08 * (tile_noise(x, y, 64, 64, 26) - 0.5)) * (0.86 + 0.24 * tile_noise(x, y, 3, 3, 27))
-        return b * (1.0 + 0.05 * vein), b * (0.97 - 0.04 * vein), b * (0.95 - 0.04 * vein)
-    # scales: staggered rows of keeled oval scales across v, each darker at its rim, with a slight per-scale tint
-    row = math.floor(y * 10)
-    fx = x * 8 + 0.5 * (row % 2)
-    cell = math.floor(fx)
-    cx, cy = fx - cell - 0.5, y * 10 - row - 0.5
-    rim = smoothstep(0.32, 0.5, math.hypot(cx * 1.15, cy))
-    tint = lattice(cell % 8, row % 10, 23)
-    b = (1.0 - 0.36 * rim + 0.12 * (0.5 - abs(cx)) - 0.06) * (0.9 + 0.14 * tint)
-    return b, b * 0.98, b * 0.93
+    # feather: overlapping rows of round-tipped feathers, darker at each tip's rim, with barbs along v
+    row = math.floor(y * 8)
+    fx = x * 6 + 0.5 * (row % 2)
+    cx, cy = fx - math.floor(fx) - 0.5, y * 8 - row
+    rim = smoothstep(0.7, 0.95, cy + 1.2 * cx * cx)
+    b = (0.98 - 0.3 * rim + 0.1 * (tile_noise(x, y, 48, 6, 14) - 0.5)) * (0.9 + 0.16 * tile_noise(x, y, 4, 4, 15))
+    return b, b * 0.98, b * 0.95
 
 
 def smoothstep(a, b, v):
@@ -2634,7 +2442,7 @@ def generate(output_path, arguments, inputs):
     use_farm(inputs.load_source("farm"))
     animal = arguments["animal"]
     if "sculpts" in inputs:
-        use_sculpts(inputs.load_source("sculpts"), inputs.load_source("monsters"), inputs.load_source("bake"))
+        use_sculpts(*(inputs.load_source(name) for name in ("sculpts", "monsters", "bake", "bodies") if name in inputs))
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     for action in list(bpy.data.actions):

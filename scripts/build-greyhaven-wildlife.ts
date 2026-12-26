@@ -5,8 +5,9 @@
 // (adapters/blender/farm_animals.py) as its declared Python input `farm`: the stag, doe, fox, wolf and rat over their hash-pinned
 // CC0 Quaternius catalog payloads (imported offline from hydrated LFS storage), the rabbit, four birds, marsh lurker, adder, river
 // crayfish, bog toad and cave bat authored by the recipe itself, and the spider adapted from its CC0 Quaternius mesh. The
-// spider, marsh lurker, crayfish and doe (#968) also take wildlife_sculpts.py, monsters.py and skinned_bake.py. The boar, the bear (#961),
-// the badger, the lynx and the highland ram (#1298) are runs of wildlife_beasts.py on the shared quadruped.py instead. Those nine bake their surface into one atlas and ship KTX2 textures
+// spider, marsh lurker, crayfish and doe (#968) also take wildlife_sculpts.py, monsters.py and skinned_bake.py, and the bog toad, cave
+// bat and marsh adder (#1299) wildlife_bodies.py besides. The boar, the bear (#961),
+// the badger, the lynx and the highland ram (#1298) are runs of wildlife_beasts.py on the shared quadruped.py instead. Those twelve bake their surface into one atlas and ship KTX2 textures
 // and a level-of-detail chain (scripts/creature-lods.ts). Each GLB is checked through scene.import.gltf@2 and exported as a gltf-resources-v1
 // bundle packed to <directory>/greyhaven.wildlife.tar, next to the measured greyhaven-wildlife-descriptor-v1,
 // lineage.json and export.ref.json.
@@ -105,8 +106,14 @@ export const BAKED: Partial<Record<string, readonly CreaturePose[]>> = {
   "river-crayfish": [{ clip: "Walk", at: 0.25 }, { clip: "Alert", at: 0.4 }, { clip: "Attack_A", at: 0.75 }, { clip: "Death", at: "end" }],
   doe: [{ clip: "Walk", at: 0.3 }, { clip: "Walk", at: 0.8 }, { clip: "Eat", at: 2 }],
 };
-/** Every animal with one baked material and a level-of-detail chain, by either recipe. */
-export const LEVELED = { ...BEASTS, ...BAKED };
+/** The animals wildlife_bodies.py builds round wildlife.py's own rigs, with the same baking tools (#1299), leveled in the same way. */
+export const BODIED: Partial<Record<string, readonly CreaturePose[]>> = {
+  "bog-toad": [{ clip: "Walk", at: 0.3 }, { clip: "Attack_A", at: 0.5417 }, { clip: "Attack_B", at: 0.3333 }, { clip: "Death", at: "end" }],
+  "cave-bat": [{ clip: "Perch", at: 0 }, { clip: "Fly", at: 0.2083 }, { clip: "Dive_Contact", at: 0.3333 }, { clip: "Death", at: "end" }],
+  "marsh-adder": [{ clip: "Idle_Coil_Loop", at: 0 }, { clip: "Slither_Loop", at: 0.5 }, { clip: "Warn_Hiss_Loop", at: 0.3 }, { clip: "Strike", at: 0.2083 }],
+};
+/** Every animal with one baked material and a level-of-detail chain, by any of the recipes. */
+export const LEVELED = { ...BEASTS, ...BAKED, ...BODIED };
 /** The kit standard's map size for the beasts' size class (docs/kit-standard.md#creatures-and-characters) and the bake's samples per texel. */
 const BEAST_TEXTURES = { textureSize: 512, bakeSamples: 8 } as const;
 export const ONE_SHOT_CLIPS = [
@@ -140,16 +147,17 @@ function single(result: AssetOperationResult): AssetRef {
 
 export function createWildAnimalAssetSpec({ animal, file, sourceSha256, scriptSha256, farmSha256, baking, blenderVersion }: {
   animal: WildAnimal; file: string | null; sourceSha256: string | null; scriptSha256: string; farmSha256: string;
-  /** The hashes of the BAKED animals' extra recipes. The doe also runs without them, in her source's flat colours (scripts/build-wildlife-coat.ts). */
-  baking?: Record<"sculpts" | "monsters" | "bake", string>;
+  /** The hashes of the BAKED and BODIED animals' extra recipes. The doe also runs without them, in her source's flat colours (scripts/build-wildlife-coat.ts). */
+  baking?: Record<"sculpts" | "monsters" | "bake" | "bodies", string>;
   blenderVersion: string;
 }) {
-  const baked = baking && animal in BAKED;
+  const baked = baking && (animal in BAKED || animal in BODIED);
   return parseAssetSpec({
     schemaVersion: 1, assetId: wildKey(animal), generator: { id: "external.blender.script", version: "1" }, randomness: { mode: "none" },
     inputs: {
       script: { path: "wildlife.py", sha256: scriptSha256 }, farm: { path: "farm_animals.py", sha256: farmSha256 },
       ...(baked ? { sculpts: { path: "wildlife_sculpts.py", sha256: baking.sculpts }, monsters: { path: "monsters.py", sha256: baking.monsters }, bake: { path: "skinned_bake.py", sha256: baking.bake } } : {}),
+      ...(baked && animal in BODIED ? { bodies: { path: "wildlife_bodies.py", sha256: baking.bodies } } : {}),
       ...(file && sourceSha256 ? { source: { path: file, sha256: sourceSha256 } } : {}),
     }, models: {},
     // Cycles resolves a few rays that graze an edge differently between runs, so a baked texel may come out one level apart
@@ -176,8 +184,8 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
   const catalog = createAssetCatalog({ providers: providers.providers, sources: sources.sources });
   const recipe = await readBlenderRecipeSource("wildlife.py");
   const farm = await readBlenderRecipeSource("farm_animals.py");
-  const [beasts, rig, bake, sculpts, monsters] = await Promise.all(["wildlife_beasts.py", "quadruped.py", "skinned_bake.py", "wildlife_sculpts.py", "monsters.py"].map((file) => readBlenderRecipeSource(file)));
-  const baking = { sculpts: sculpts!.sha256, monsters: monsters!.sha256, bake: bake!.sha256 };
+  const [beasts, rig, bake, sculpts, monsters, bodies] = await Promise.all(["wildlife_beasts.py", "quadruped.py", "skinned_bake.py", "wildlife_sculpts.py", "monsters.py", "wildlife_bodies.py"].map((file) => readBlenderRecipeSource(file)));
+  const baking = { sculpts: sculpts!.sha256, monsters: monsters!.sha256, bake: bake!.sha256, bodies: bodies!.sha256 };
   const io = new NodeIO();
   const built = [];
   for (const entry of WILD_ANIMALS) {
@@ -191,7 +199,8 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
     } : {
       workspace, files: {
         "wildlife.py": recipe.bytes, "farm_animals.py": farm.bytes, ...(source ? { [entry.file!]: await resolveAssetObject(root, source) } : {}),
-        ...(entry.animal in BAKED ? { "wildlife_sculpts.py": sculpts!.bytes, "monsters.py": monsters!.bytes, "skinned_bake.py": bake!.bytes } : {}),
+        ...(entry.animal in BAKED || entry.animal in BODIED ? { "wildlife_sculpts.py": sculpts!.bytes, "monsters.py": monsters!.bytes, "skinned_bake.py": bake!.bytes } : {}),
+        ...(entry.animal in BODIED ? { "wildlife_bodies.py": bodies!.bytes } : {}),
       },
       spec: createWildAnimalAssetSpec({ animal: entry.animal, file: entry.file, sourceSha256: source?.sha256 ?? null, scriptSha256: recipe.sha256, farmSha256: farm.sha256, baking, blenderVersion: recipe.blenderVersion }),
     });
@@ -216,7 +225,8 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
     ...recipeRef, sculpts: { script: "adapters/blender/wildlife_sculpts.py", sha256: sculpts!.sha256 },
     monsters: { script: "adapters/blender/monsters.py", sha256: monsters!.sha256 }, bake: bakeRef,
   };
-  const recipeOf = (animal: WildAnimal) => animal in BEASTS ? beastRef : animal in BAKED ? bakedRef : recipeRef;
+  const bodiedRef = { ...bakedRef, bodies: { script: "adapters/blender/wildlife_bodies.py", sha256: bodies!.sha256 } };
+  const recipeOf = (animal: WildAnimal) => animal in BEASTS ? beastRef : animal in BODIED ? bodiedRef : animal in BAKED ? bakedRef : recipeRef;
   const descriptor = {
     schema: WILD_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", facing: "+Z", handedness: "right", origin: "footprint-ground-center",
     placement: "Cosmetic wildlife and the hostile creatures' presentation. The consumer owns world placement, wandering, flight paths, fleeing, collision, combat and gameplay; none is implied here.",
@@ -252,7 +262,7 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
         center: (observations.idleBounds.min as number[]).map((low, axis) => +((low + observations.idleBounds.max[axis]) / 2).toFixed(5)),
         size: (observations.idleBounds.min as number[]).map((low, axis) => +(observations.idleBounds.max[axis] - low).toFixed(5)),
       },
-      // The LEVELED animals (#961, #968) follow the kit LOD policy (#960): lod1-lod3 keep LOD0's vertices, skin and clips.
+      // The LEVELED animals (#961, #968, #1298, #1299) follow the kit LOD policy (#960): lod1-lod3 keep LOD0's vertices, skin and clips.
       ...(lods ? {
         lods: lods.variants.slice(1).map(({ variant, triangles, errorM }) => ({ variant, triangles, errorM: +(errorM ?? 0).toFixed(5) })),
         lodChain: lods.chain,
