@@ -4,10 +4,11 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "The release name, the versioned tar URL and its sha256, in that order, as consumers.json pinFile entries write them.",
+      "description": "The release name, the versioned tar URL and its sha256, in that order, as consumers.json pinFile entries write them; or the versioned SHA256SUMS URL and its sha256, for a consumer that downloads a release file by file.",
       "managerFilePatterns": ["/(^|/)[^/]+\\.pin\\.json$/"],
       "matchStrings": [
-        "\"release\":\\s*\"(?<depName>[a-z0-9-]+)\",\\s*\"tarUrl\":\\s*\"https://github\\.com/moritzbrantner/asset-tooling/releases/download/(?<currentValue>[a-z0-9-]+-v\\d+)/[^\"]+\",\\s*\"tarSha256\":\\s*\"(?<currentDigest>[0-9a-f]{64})\""
+        "\"release\":\\s*\"(?<depName>[a-z0-9-]+)\",\\s*\"tarUrl\":\\s*\"https://github\\.com/moritzbrantner/asset-tooling/releases/download/(?<currentValue>[a-z0-9-]+-v\\d+)/[^\"]+\",\\s*\"tarSha256\":\\s*\"(?<currentDigest>[0-9a-f]{64})\"",
+        "\"release\":\\s*\"(?<depName>[a-z0-9-]+)\",\\s*\"filesUrl\":\\s*\"https://github\\.com/moritzbrantner/asset-tooling/releases/download/(?<currentValue>[a-z0-9-]+-v\\d+)/SHA256SUMS\",\\s*\"filesSha256\":\\s*\"(?<currentDigest>[0-9a-f]{64})\""
       ],
       "datasourceTemplate": "github-release-attachments",
       "packageNameTemplate": "moritzbrantner/asset-tooling",

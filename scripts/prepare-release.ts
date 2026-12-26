@@ -21,8 +21,8 @@ export type Pin =
   | { type: "manifest-sha256"; path: string; after: string };
 // `format` is a shell command run in the consumer checkout after the pins are rewritten, for consumers whose
 // formatter checks the pinned copies (release JSON is copied byte for byte otherwise).
-// `updates: "renovate"` marks a consumer that pins one immutable `<release>-v<N>` build by its tar URL and sha256 in
-// `pinFile`, and lets Renovate move the pin (renovate/asset-releases.json). Publishing never waits for it.
+// `updates: "renovate"` marks a consumer that pins one immutable `<release>-v<N>` build by its tar URL and sha256, or
+// by those of its SHA256SUMS, in `pinFile`, and lets Renovate move the pin (renovate/asset-releases.json). Publishing never waits for it.
 export type Consumer = {
   repo: string;
   release: string;

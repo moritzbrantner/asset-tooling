@@ -52,10 +52,11 @@ describe("prepare-release", () => {
     }
   });
 
-  test("the committed consumer list reads the generic male body unpinned everywhere", async () => {
+  test("the committed consumer list keeps mmorpg on a version of the generic male body and lets arpg read it live", async () => {
     const found = findConsumers(await loadConsumers(), "humanoid-body-male");
     expect(found.pinned).toEqual([]);
-    expect(found.unpinned.map((c) => c.repo)).toEqual(expect.arrayContaining(["moenarch-games/mmorpg", "moenarch-games/arpg"]));
+    expect(found.renovate.map((c) => c.repo)).toEqual(["moenarch-games/mmorpg"]);
+    expect(found.unpinned.map((c) => c.repo)).toContain("moenarch-games/arpg");
   });
 
   test("rewrites the tar sha256 after its anchor and copies pinned release files", async () => {
