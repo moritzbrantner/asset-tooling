@@ -238,7 +238,7 @@ Other work on the machine moved the rock graph's totals by more than the starts 
 
 ### A preview session
 
-A run builds the core's blocks and the group's family before it evaluates the group, and for a large family that is the whole wait: Town House took 32.1 s to build its 2,181 nodes and 0.05 s to evaluate ([#1451](https://github.com/moritzbrantner/asset-tooling/issues/1451) has the reason). A warm Blender does not change that, because it starts every request from Blender's factory state. A preview session keeps the trees instead, so a changed value is answered from them:
+A run builds the core's blocks and the group's family before it evaluates the group, and for a large family that is the whole wait: Town House took 32.1 s to build its 2,181 nodes and 0.05 s to evaluate ([#1451](https://github.com/moritzbrantner/asset-tooling/issues/1451) has the reason). That was Town House as one tree; as [its parts](#the-parts-of-a-house) the family builds in about 4.5 s, and the times below are from before. A warm Blender does not change that, because it starts every request from Blender's factory state. A preview session keeps the trees instead, so a changed value is answered from them:
 
 ```ts
 import { openGeometryPreview } from "asset-tooling/src/geometry-preview.ts"; // beside geometry-nodes.ts
@@ -726,7 +726,7 @@ A layer of cracks is the absolute value of the Noise Texture node's noise, times
 
 ## Town House
 
-[Town House](../adapters/blender/geometry_nodes/buildings.py) builds the outside of a timber-framed house: a stone ground floor with one door, upper floors that jetty out over it, and a gable roof that flares at the eaves. It takes no geometry. The house stands on the ground at the centre of its footprint, its front towards glTF +Z and its ridge along X. All sizes are metres.
+[Town House](../adapters/blender/geometry_nodes/buildings.py) builds the outside of a timber-framed house: a stone ground floor with one door, upper floors that jetty out over it, and a gable roof that flares at the eaves. It takes no geometry. The house stands on the ground at the centre of its footprint, its front towards glTF +Z and its ridge along X. All sizes are metres. It is [its parts](#the-parts-of-a-house) wired together: twelve groups that a graph can use one by one, to change a window or leave the timbers out.
 
 ![French Houses above, Town House as it was until 2026-12-24 in the middle and as it is below: four seeds with two floors above the ground](../review/town-house/2-floors-up-oracle-before-after.jpg)
 
@@ -758,6 +758,7 @@ Each part has its material slot with a plain colour, and the slots arrive in the
 | Chimney, Stone | the stacks, the stones in the ground floor | stone |
 | Planter | flower boxes | wood |
 | Leaves, Flowers | what grows in them | foliage |
+| Shutter | the shutters a [Window](#the-parts-of-a-house) may have; none on Town House | wood |
 
 Its oracle ([oracle parity](oracle-parity.md)) is the pinned [French House](#world-mesh-sources), whose arrangement and proportions it follows. None of its meshes or nodes are used. Some of its rules are written anew in the group, read from its nodes (it is MIT) and checked on its houses: a frame's members are squares set on edge, 80 mm from the middle to a corner; each beam along a floor's edges draws its own radius from 45 to 80 mm; a window stands halfway up its floor; windows go by the metre of wall and keep their size on a floor that leans (over 24 of its four-floor houses the number of windows follows the lean, r = 0.78, and a window is 0.48 to 0.52 m or 1.14 to 1.20 m wide on every floor); its eaves hang 0.03 to 0.24 m under the top floor line whatever the pitch; and its slopes round off under a crest of ridge tiles 0.07 m wide. For a house like the oracle's, set Window Spacing 1.55, Jetty 0.17, Lean 0.08, Roof Height 2.26, Roof Variation 0.11, Overhang 0.55, Reveal 0.08, with Width 5.86, Depth 2.8, Ground Height 2.55 and Floor Height 1.7. Its glass lies 20 mm before the wall, which that Reveal gives. Its timbers stand as far out on a low floor as on a high one, while this group's grow with Floor Height: at another floor height, set Relief to 1.7 divided by it. The oracle's own Floors leaves out the ground floor.
 
@@ -773,6 +774,103 @@ It does not meet every limit yet, so graphs keep the French House:
 The gaps in how much houses differ come from one difference. The group spreads a floor's windows evenly along a side, and French Houses gives every window place its own chance and then thins them out. Its houses therefore differ more in how much window and frame they carry, at every number of floors.
 
 **Not included:** interiors, brackets under the jetty and boarded gables. The dormers have gable roofs where the oracle's are arched, the plants are blocks, and tiles, stones and boxes are fewer and plainer than the oracle's. The footprint is a rectangle, while the oracle's is slightly askew. Openings sit in the middle of their bay. Windows are spread evenly along a side and are nearly all as tall, where the oracle's fall by chance and are 0.66 to 0.94 m tall.
+
+### The parts of a house
+
+A house is built by part groups, each a node that does one thing. Town House is those groups wired together inside Blender, so there is one source: what a graph of the parts builds and what the one group builds are the same nodes.
+
+![The house as a graph of its parts in ProcGen Studio's editor](../review/town-house/parts-graph.jpg)
+
+| Group | Settings | Reads | Hands on |
+| --- | --- | --- | --- |
+| **House Plan** | Seed, Width, Depth, Ground Height, Floor Height, Window Spacing, Jetty, Lean, Floors | | **Bays** [points]: every bay of every wall. **Eaves** [curve]: the line the roof sits on. **Outline** [curve]: every bay's rectangle on its wall, to look at; no part reads it. It builds no mesh. |
+| **Door** | Width and Height (shares of its floor's height), Relief | Bays | **Mesh**: the door in the bay the seed picks, behind the wall, with its frame. **Bays**, the door's own marked as taken. |
+| **Window** | Width, Height, Panes Across, Panes Down, Frame, Bar (metres), Relief, Reveal, Sill, Shutters | | **Mesh**: one window, upright at the origin. |
+| **Windows** | Windows, Gable Windows, Wide Windows (shares) | Bays, Gable Bays, Window, Wide Window, Gable Window | **Mesh**: the window in every bay it picks, made the size of each opening. **Bays**, those marked as taken. **Sills** [points]: where the windows are. |
+| **Walls** | | Bays | **Mesh**: a panel for every bay, cut round the opening where the bay was taken, and the jetty's underside. |
+| **Timber Frame** | Relief | Bays | **Mesh**: floor bands, posts and braces. |
+| **Wall Stones** | Stones | Bays | **Mesh**: stones in the ground floor's blank wall. |
+| **Flower Boxes** | Flower Boxes | Sills | **Mesh**: boxes under upper windows. |
+| **Roof** | Roof Height, Roof Variation, Roof Flare, Overhang, Tile Course, Dormers, Chimneys | Eaves | **Mesh**: slab, tiles, ridge, and the gables and walls that close it. **Gable Bays** [points]: the opening it left in each gable. **Dormer Places**, **Chimney Places** [points]. |
+| **Dormers** | | Places | **Mesh**: a dormer at four in five of the places. |
+| **Chimneys** | | Places | **Mesh**: a stack with a cap at every place. |
+| **Join Parts** | | Part 1 to Part 10 | **Mesh**: the house, one slot per material name, flat faces, no working fields. |
+
+![The walls; with the door and the windows; with timbers, stones and flower boxes; and the roof with its dormers and chimney](../review/town-house/parts-in-3d.jpg)
+
+![House Plan on its own in the viewer: the outline of every bay, and the eaves](../review/town-house/parts-plan-in-viewer.jpg)
+
+![The one Town House group, the graph of its parts, and the same graph with another Window: three panes by four, a thinner frame, a sill board and shutters](../review/town-house/parts-one-group-graph-other-windows.jpg)
+
+- **Why the walls come after the windows.** A wall has to be left open where a door or a window goes, and a door stands behind it. Which bays those are is only known once Door and Windows have picked. So House Plan hands on bays and no mesh; Door and Windows each take bays, mark them and hand the rest on; Walls, Timber Frame and Wall Stones read the bays after both.
+- **Why the roof has the gables.** A gable's outline is the roof's, so the roof closes itself: any roof on the same eaves brings gables that fit it. It leaves an opening in each where it has room, and hands that on as a bay for Windows to fill.
+- **To change the windows,** change a Window node or feed another one into Windows. A window keeps its Width, less in a narrow bay, and its Height but for the few the seed makes shorter or taller. Frame and bars keep their width whatever the size: only the panes take up the rest. Town House gives its three windows the sizes of its floor height: Width 0.30 of it (a wide one 0.67), Height 0.455, Frame 0.094, Bar 0.034, with two panes by three, four by three in a wide window and two by two under a gable. Sill and Shutters are a Window's own and off in Town House.
+- **The seed is the plan's.** House Plan hands its Seed on with the bays and the eaves, and every part draws from it. A part has no seed of its own.
+- **Material slots.** Each part paints its faces and also writes the slot's number on them (`part_slot`). Files give the materials of two inputs a slot each even where they have one name, so Join Parts, and Windows for the windows it is given, paint again by that number. The joined house then has one slot per name, in the order of those numbers, whatever the parts were.
+- **The graph** is ProcGen Studio's `projects/geometry/house.workflow.json`. `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/town-house-parts.test.ts` runs the parts one by one through files for four houses of one to four floors and compares the joined mesh with Town House's for the same settings: the same triangles in every slot, the slots in the same order, no place apart at all (the limit is a thousandth of a millimetre). Triangles without area, up to one in seventy of a tiled house's in the one group, are no part of either side: a file's reader drops them. Walls that are handed the bays without `house_open`, and timbers without `house_jetty`, build another house, and the comparison says which slot differs. Another Window fed into the same Windows node changes the frames and adds the shutters, and nothing else.
+- **Time.** A run builds its whole family's node trees first. Blender takes longer for every node the more nodes a tree already has, so twelve trees are quicker to build than one. On a shared 16-core machine at load 21 to 27 (2026-12-25, three rounds, one after the other in turn), Town House as the one tree of 2,181 nodes it was took 43.4, 48.3 and 47.5 s to build, and the family as it is now 4.29, 4.45 and 4.52 s:
+
+  | Tree | Seconds | Nodes |
+  | --- | --- | --- |
+  | The three groups the parts share (the mapping onto a wall, an opening, the roof's surface) | 0.49 | 287 |
+  | House Plan | 1.05 | 374 |
+  | Door | 0.05 | 77 |
+  | Window | 0.11 | 109 |
+  | Windows | 0.46 | 219 |
+  | Walls | 0.22 | 178 |
+  | Timber Frame | 0.46 | 241 |
+  | Wall Stones | 0.06 | 103 |
+  | Flower Boxes | 0.08 | 98 |
+  | Roof | 1.30 | 386 |
+  | Dormers | 0.11 | 119 |
+  | Chimneys | 0.01 | 44 |
+  | Join Parts | 0.06 | 82 |
+  | Town House, the parts wired together | 0.01 | 22 |
+
+  A graph of fourteen nodes builds the family once per node that runs, so its first run costs fourteen builds where the one group costs one. After a change, only the changed node and those that read it run again: another Window reruns Window, Windows and Join Parts.
+
+### Between the parts of a building
+
+What travels between parts is geometry with named fields, through the [files](#geometry-interchange) a graph passes from node to node. A part of another style reads and writes the same fields: a sash window is a mesh with `window_fit` and `window_size` and goes into the same Windows node; a slate roof reads the same eaves; a terrace's plan hands on bays on its own wall lines. A field that is missing reads as 0, so a plan without a jetty or a lean leaves those out.
+
+Every part lays its pieces out flat on their wall, as (u, v, d): metres along it, metres up, and metres before it. A point then stands in the world at
+
+```text
+off   = house_upper · (house_jetty + house_lean · (min(v, house_eave) − house_ground))
+place = house_origin + house_along · (u + clamp(hold / house_half, −1, 1) · off) + out · (off + d) + up · v
+```
+
+where `out` is `house_along` turned a quarter to the right. `hold` is the point's own u for what stretches with a wall that leans (walls, bands), and for what keeps its size (an opening with its frame, a post, a flower box) the one place it is held at.
+
+**A bay** is a point of a point cloud, at the middle of its foot. All fields are floats on the points unless a vector is named.
+
+| Field | Meaning |
+| --- | --- |
+| `house_origin`, `house_along` (vectors) | Its wall's line on the ground: a place on it, where u is 0, and its direction, left to right seen from outside. |
+| `house_half` | Half the wall's length on the ground. |
+| `house_upper`, `house_jetty`, `house_lean`, `house_ground`, `house_eave` | Whether the bay is on a wall that stands out; by how many metres at `house_ground`; how many more for every metre of height; and the heights between which the wall leans. |
+| `house_side`, `house_floor`, `house_bay`, `house_bays` | Which wall (0 the front, then a quarter turn each), which floor (0 the ground floor), which place along the wall, and how many bays that floor has on that wall. They number what the seed draws for the bay. |
+| `house_left`, `house_wide`, `house_low`, `house_high` | The bay's rectangle on its wall laid flat: u of its left edge, its width, v of its foot, its height. |
+| `house_room`, `house_headroom` | The width and the height an opening with its frame may take: clear of the posts at the bay's ends and of the band over it. |
+| `house_metres` | How much wall the bay stands for against a bay at the foot of the upper walls: windows go by the metre of wall. |
+| `house_seed`, `house_storey` | The plan's seed, and the floor height that members are sized by. |
+| `house_open`, `house_door` | 1 once a part has taken the bay for an opening, and whether that is the door. Walls leaves a taken bay open. |
+| `house_pane`, `house_sill`, `house_head`, `house_frame` | The opening: its width round the bay's middle, v of its sill and its head above the bay's foot, and the width of the frame round it. |
+| `house_broad`, `house_attic` | Whether the window is a wide one, and whether the bay is a gable's opening, which widens with its wall. |
+
+**The eaves** are one closed curve of four points, the corners of the walls' top, with `house_foot` (vector: the corner of the ground plan under it), `house_seed` and `house_storey`. A roof's ridge runs along X.
+
+**A place on a roof** is a point on its surface with `house_seed` and `house_storey`. A dormer's place is the foot of its front, with `house_along` (vector, as a wall's), `house_run` (metres level to the ridge) and `house_rise` (metres of roof above it). A chimney's has `house_ridge`, the ridge's height.
+
+**A window** is a mesh, upright, its glass towards −Y and the middle of its sill at the origin, with
+
+| Field | On | Meaning |
+| --- | --- | --- |
+| `window_size` (vector) | faces | The glass it was made for, width and height, and the width of its frame. |
+| `window_fit` (vector) | corners | The shares of the opening's width and height that the corner moves with. In an opening of another size the corner stands at its share of that opening, as far off it as it stood off its share in the window as made. A frame's corner has 0 or 1, a bar's the share it stands at, a shutter's left edge −0.5. |
+| `part_slot` | faces | The number of the face's material slot, from 1: Wall, Ground Wall, Frame, Glass, Door, Trim, Stone, Planter, Leaves, Flowers, Roof, Dormer Roof, Chimney, Shutter. Every part's mesh carries it. |
+
+Working fields are named `house_*`, and a part takes them off the meshes it hands on. To add a part, write a function in the family module that makes a `Part`, declares its sockets and builds between `start()` and `handed_on()`, and name it in `PARTS` and `GROUPS`; a part of another family copies the fields above, not the module.
 
 ## Tree
 
