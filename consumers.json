@@ -136,8 +136,8 @@
     {
       "repo": "moenarch-games/mmorpg",
       "release": "greyhaven-wildlife",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
