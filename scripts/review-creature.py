@@ -28,10 +28,11 @@ parser.add_argument("--clip", default="Idle")
 parser.add_argument("--frame", type=int, default=0)
 parser.add_argument("--yaw", type=float, default=60)
 parser.add_argument("--strips", type=int, default=0)
+parser.add_argument("--lift", type=float, default=0, help="metres to raise a flier, whose origin is its centre, off the ground")
 parser.add_argument("files", nargs="+")
 options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
 TILE = (230, 180) if options.strips else (420, 440)
-FILL = 0.55 if options.strips else 0.8  # of the zoomed tile
+FILL = 0.8  # of the zoomed tile
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -93,7 +94,15 @@ def load(path):
     play(rig, clips[options.clip])
     for obj in added:
         obj.hide_render = True
+        if not obj.parent:
+            obj.location.z += options.lift
     return meshes, rig, clips
+
+
+def shown(action):
+    """The frames of a clip its strip shows."""
+    first, last = action.frame_range
+    return [round(first + (last - first) * i / (options.strips - 1)) for i in range(options.strips)]
 
 
 def corners(meshes):
@@ -123,7 +132,16 @@ scene.frame_set(options.frame)
 yaw = math.radians(options.yaw)
 away = Vector((math.cos(yaw) * math.cos(PITCH), -math.sin(yaw) * math.cos(PITCH), math.sin(PITCH)))
 turn = (-away).to_track_quat("-Z", "Y")
-points = [p for meshes in creatures for p in corners(meshes)]
+points = []
+for meshes, rig, clips in loaded:
+    if options.strips:  # room for every pose the strips show
+        for action in clips.values():
+            play(rig, action)
+            for frame in shown(action):
+                scene.frame_set(frame)
+                points += corners(meshes)
+    else:
+        points += corners(meshes)
 low, high = (Vector(f(p[k] for p in points) for k in range(3)) for f in (min, max))
 target = (low + high) / 2
 camera.rotation_euler = turn.to_euler()
@@ -142,10 +160,8 @@ if options.strips:
             obj.hide_render = False
         for name in sorted(clips, key=str.lower):
             play(rig, clips[name])
-            first, last = clips[name].frame_range
             row = []
-            for i in range(options.strips):
-                frame = round(first + (last - first) * i / (options.strips - 1))
+            for i, frame in enumerate(shown(clips[name])):
                 scene.frame_set(frame)
                 text = label(scene, f"{name} {frame}" if i == 0 else str(frame), 0.09)
                 row.append(shaded())

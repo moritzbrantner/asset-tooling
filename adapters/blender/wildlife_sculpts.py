@@ -189,8 +189,11 @@ class Skin:
         self.bm = bmesh.new()
         self.layer = self.bm.loops.layers.uv.verify()
         self.chart = 0
+        self.held = []  # per vertex its bones and their shares, where the builder names them
 
-    def ring(self, points):
+    def ring(self, points, weights=None):
+        """New vertices at ``points``; ``weights`` holds each one's bones ({name: share})."""
+        self.held += weights or [None] * len(points)
         return [self.bm.verts.new(p) for p in points]
 
     def face(self, corners, uvs):
@@ -223,19 +226,26 @@ class Skin:
                 self.face([row[k % len(row)] for row, k, _ in corners], [at for _, _, at in corners])
 
     def fan(self, ring, tip):
-        """Close ``ring`` at the point ``tip``, as an island of its own seen from outside."""
+        """Close ``ring`` at the point ``tip``, which moves with the ring's first vertex, as an island of its own seen from outside."""
         self.chart += 1
         middle = sum((v.co for v in ring), Vector()) / len(ring)
-        hub = self.bm.verts.new(tip)
+        self.bm.verts.index_update()
+        hub = self.ring([tip], [self.held[ring[0].index]])[0]
         x = (ring[0].co - middle).normalized()
         normal = sum(((a.co - middle).cross(b.co - middle) for a, b in zip(ring, ring[1:] + ring[:1])), Vector()).normalized()
         flat = lambda v: (self.chart * 10 + (v.co - middle).dot(x), (v.co - middle).dot(normal.cross(x)))
         for a, b in zip(ring, ring[1:] + ring[:1]):
             self.face((a, b, hub), (flat(a), flat(b), flat(hub)))
 
-    def object(self, name):
-        bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces[:])
-        return mesh_object(name, self.bm)
+    def object(self, name, outward=True):
+        """The mesh, bound where the builder named the bones. Its faces are turned outward; an open sheet is not
+        ``outward`` and keeps the sides its builder gave it."""
+        if outward:
+            bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces[:])
+        obj = mesh_object(name, self.bm)
+        bones = sorted({bone for held in self.held if held for bone in held})
+        bind(obj, [(bone, np.array([(held or {}).get(bone, 0.0) for held in self.held])) for bone in bones])
+        return obj
 
 
 def baked_part(name, high, low, kind):

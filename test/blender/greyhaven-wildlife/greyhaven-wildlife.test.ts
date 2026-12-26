@@ -1,6 +1,6 @@
 // Greyhaven wildlife (#667, #715, #722, #778, #779, #782, #783, #784, docs/greyhaven-wildlife.md): the recipe turns six hash-pinned CC0 Quaternius sources and
 // fifteen authored animals (the boar and the bear on the shared quadruped, #961) into a verified gltf-resources-v1 bundle of grounded, forward-facing, metre-sized skinned animals
-// with in-place Idle, Walk and Eat clips (and Fly on the birds), and replays byte for byte but for a few baked texels of the six baked ones (#961, #968). The build skips unless
+// with in-place Idle, Walk and Eat clips (and Fly on the birds), and replays byte for byte but for a few baked texels of the twelve baked ones (#961, #968, #1298, #1299). The build skips unless
 // ASSET_TOOLING_BLENDER names a Blender and the canonical sources are hydrated (git lfs pull).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -13,7 +13,7 @@ import { KHRTextureBasisu } from "@gltf-transform/extensions";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { readAssetBundleAttachment, readAssetBundleGltf, verifyAssetBundle, type GltfResourcesBundleManifest } from "../../../src/asset-bundle.js";
 import {
-  BAKED, BEASTS, LEVELED, REACTING, REACTION_CLIPS, WILD_ANIMALS, WILD_CLIPS, WILD_DESCRIPTOR_ATTACHMENT, WILD_DESCRIPTOR_FILE, WILD_DESCRIPTOR_SCHEMA, WILD_RELEASE,
+  BAKED, BEASTS, BODIED, LEVELED, REACTING, REACTION_CLIPS, WILD_ANIMALS, WILD_CLIPS, WILD_DESCRIPTOR_ATTACHMENT, WILD_DESCRIPTOR_FILE, WILD_DESCRIPTOR_SCHEMA, WILD_RELEASE,
   buildGreyhavenWildlife, createBeastAssetSpec, createWildAnimalAssetSpec, fights, wildKey,
 } from "../../../scripts/build-greyhaven-wildlife.ts";
 import { CREATURE_LOD_VARIANTS } from "../../../scripts/creature-lods.ts";
@@ -35,7 +35,7 @@ const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to 
 const HEIGHTS: Partial<Record<string, number>> = { stag: 2.0, doe: 1.45, fox: 0.5, rabbit: 0.3, boar: 0.95, crow: 0.3, duck: 0.36, heron: 0.95, songbird: 0.17, wolf: 0.9, rat: 0.3, bear: 1.3, spider: 0.45, "marsh-lurker": 0.3, lynx: 0.8, "highland-ram": 1.0, badger: 0.35, "river-crayfish": 0.32, "bog-toad": 0.35 };
 
 test("each wildlife spec runs the packaged recipe with the farm recipe, over its pinned source or none when authored", () => {
-  const base = { scriptSha256: "a".repeat(64), farmSha256: "c".repeat(64), baking: { sculpts: "d".repeat(64), monsters: "e".repeat(64), bake: "f".repeat(64) }, blenderVersion: "5.2.2" };
+  const base = { scriptSha256: "a".repeat(64), farmSha256: "c".repeat(64), baking: { sculpts: "d".repeat(64), monsters: "e".repeat(64), bake: "f".repeat(64), bodies: "9".repeat(64) }, blenderVersion: "5.2.2" };
   const sourced = createWildAnimalAssetSpec({ animal: "stag", file: "source.glb", sourceSha256: "b".repeat(64), ...base });
   assert.deepEqual(sourced.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, animal: "stag" } });
   assert.deepEqual(Object.keys(sourced.inputs).sort(), ["farm", "script", "source"]);
@@ -45,6 +45,10 @@ test("each wildlife spec runs the packaged recipe with the farm recipe, over its
   assert.deepEqual(Object.keys(BAKED).sort(), ["doe", "marsh-lurker", "river-crayfish", "spider"]);
   const lurker = createWildAnimalAssetSpec({ animal: "marsh-lurker", file: null, sourceSha256: null, ...base });
   assert.deepEqual(Object.keys(lurker.inputs).sort(), ["bake", "farm", "monsters", "script", "sculpts"]);
+  // The toad, bat and adder (#1299) take those and their own bodies.
+  assert.deepEqual(Object.keys(BODIED).sort(), ["bog-toad", "cave-bat", "marsh-adder"]);
+  const toad = createWildAnimalAssetSpec({ animal: "bog-toad", file: null, sourceSha256: null, ...base });
+  assert.deepEqual(Object.keys(toad.inputs).sort(), ["bake", "bodies", "farm", "monsters", "script", "sculpts"]);
   assert.equal(WILD_ANIMALS.find((item) => item.animal === "spider")!.sourceId, "quaternius.easy-enemy-spider-glb");
   // The boar, the bear (#961), the badger, the lynx and the ram (#1298) are their own recipe, with the shared quadruped and the shared bake as inputs.
   assert.deepEqual(Object.keys(BEASTS).sort(), ["badger", "bear", "boar", "highland-ram", "lynx"]);
