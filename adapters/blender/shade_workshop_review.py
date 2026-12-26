@@ -5,7 +5,8 @@
 Views: ``pieces-<group>`` (every piece of a group), ``figure`` (the lay figure's poses in the room and flattened on the
 wall), ``room`` (a room as the game lays it out, from its camera, lit by the kit's lamp alone) and ``wall`` (the same,
 square to the wall, where the shadow-player is), and ``works-<kind>`` (a lamp that moves by itself: ``trolley``, ``hoist``,
-``pendulum``, ``lantern``). Reads the normal maps in object space, as render-engine does. The lamp's
+``pendulum``, ``lantern``), and ``moves-<carrier>-<moment>`` (what carries a cast in front of a still lamp, at three
+moments of its way: ``cart``, ``hoist``, ``swing``, ``table``). Reads the normal maps in object space, as render-engine does. The lamp's
 flame is this script's: the kit draws none. Nothing here is part of a release.
 """
 import math
@@ -17,14 +18,16 @@ from mathutils import Matrix, Vector
 
 AXES = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 GROUPS = {
-    "cast": [("steps", 0, 0), ("arch", 2.6, 0), ("hand", 5.0, 0), ("drum", 6.9, 0), ("amphora", 7.7, 0.3), ("dress.mask", 8.35, 0), ("dress.shelf", 9.3, 0)],
+    "cast": [("steps", 0, 0), ("arch", 2.6, 0), ("hand", 5.0, 0), ("drum", 6.9, 0), ("amphora", 7.7, 0.3), ("dress.mask", 8.35, 0), ("dress.shelf", 9.3, 0), ("frieze", 11.3, 0), ("wing", 13.1, 0)],
     "wood": [("crate", 0, 0), ("door.frame", 1.6, 0), ("window.frame", 2.7, 0), ("window.leaf", 4.15, 0), ("dress.tools", 5.3, 0), ("ledge.bracket", 6.0, 0), ("floor.board.0", 7.5, 0.6), ("floor.board.1", 7.5, 0.3), ("floor.board.2", 7.5, 0), ("floor.board.3", 7.5, -0.3)],
     "metal": [("lamp.stand", 0, 0), ("lamp.low", 0.55, 0), ("lamp.lantern", 1.0, 0), ("lamp.head", 1.5, 0), ("crank", 2.05, 0), ("window.pull", 2.55, 0), ("lamp.pole", 2.9, 0), ("rail.bar", 3.05, 0), ("rail.hanger", 4.2, 0), ("turntable", 5.6, 0)],
     "works": [("clockwork", 0, 0), ("clockwork.key", 0.45, 0), ("trolley.lamp", 1.05, 0), ("rail.stop", 1.5, 0), ("hoist.pulley", 1.9, 0), ("hoist.lamp", 2.8, 0), ("hoist.weight", 3.15, 0), ("hoist.stop", 3.4, 0),
               ("pendulum.pivot", 3.75, 0), ("pendulum.lamp", 4.25, 0), ("lantern.housing", 4.8, 0)],
+    "carriers": [("cart", 0, 0), ("track.bar", 1.1, 0), ("track.sleeper", 2.4, 0), ("track.stop", 3.0, 0), ("table", 4.1, 0), ("table.base", 6.1, 0), ("cradle", 8.2, 0), ("cradle.frame", 10.2, 0), ("beam", 11.4, 0)],
 }
+MOMENTS = 3
 RAISED = {"dress.mask": 1.0, "dress.shelf": 0.9, "dress.tools": 1.0, "ledge.bracket": 0.8, "rail.bar": 0.6, "lamp.head": 0.5, "window.frame": 0.3, "window.leaf": 0.3, "clockwork.key": 0.5, "trolley.lamp": 0.45, "rail.stop": 0.5, "hoist.pulley": 0.75, "hoist.lamp": 0.45,
-          "hoist.weight": 0.75, "hoist.stop": 0.5, "pendulum.pivot": 0.5, "pendulum.lamp": 0.45, "lantern.housing": 0.45}
+          "hoist.weight": 0.75, "hoist.stop": 0.5, "pendulum.pivot": 0.5, "pendulum.lamp": 0.45, "lantern.housing": 0.45, "cradle": 0.5, "cradle.frame": 0.7, "beam": 0.7}
 # The figure's joints and its poses, as the game's client sets them (radians).
 HIP, KNEE, ASIDE, SHOULDER, SHOULDER_ASIDE, ELBOW, NECK = 0.70, 0.37, 0.075, 1.045, 0.155, 0.225, 1.12
 POSES = {
@@ -253,10 +256,56 @@ def works(stage, kind):
     stage.bulb(at)
 
 
+def carrier(stage, kind, moment):
+    """A cast on what moves it, as the game lays it out, in front of a lamp that stands still; ``moment`` of its way from
+    one end to the other."""
+    top = 5.2
+    stage.clear(0.16)
+    stage.box((0, 0, -0.2), (9, top, 0), stage.plaster)
+    stage.box((-0.2, 0, -0.2), (0, top, 6), stage.brick)
+    stage.box((9, 0, -0.2), (9.2, top, 6), stage.brick)
+    stage.box((-0.2, -0.4, 0), (9.2, -0.055, 6), stage.ground)
+    for row in range(25):
+        for k in range(5):
+            stage.put(f"floor.board.{(row * 3 + k * 5) % 4}", (0.9 + 1.8 * k, 0, 0.12 + 0.24 * row), 0, (0.9, 1, 1))
+    share, z = moment / (MOMENTS - 1), 1.7
+    stage.put("clockwork", (7.8, 0, 3.4))
+    stage.put("clockwork.key", (7.8, 0.72, 3.57))
+    if kind == "cart":
+        a, b = 1.7, 6.3
+        x = a + (b - a) * share
+        stage.put("track.bar", (a - 0.75, 0, z), 0, (b - a + 1.5, 1, 1))
+        for k in range(int((b - a + 1.5) / 0.6) + 1):
+            stage.put("track.sleeper", (a - 0.7 + 0.6 * k, 0, z))
+        stage.put("track.stop", (a - 0.75, 0, z))
+        stage.put("track.stop", (b + 0.75, 0, z), math.pi)
+        stage.put("cart", (x, 0, z))
+        stage.put("steps", (x, 0.24, z))
+    elif kind == "table":
+        stage.put("table.base", (4.2, 0, z))
+        stage.put("table", (4.2, 0, z), share * math.pi / 2)
+        stage.put("frieze", (4.2, 0.24, z), share * math.pi / 2)
+    else:
+        x, y = (4.2, 0.25 + 1.5 * share) if kind == "hoist" else (4.2 + 3.6 * math.sin(0.42 * (2 * share - 1)), 4.35 - 3.6 * math.cos(0.42 * (2 * share - 1)))
+        above = 4.2 if kind == "hoist" else x
+        stage.put("beam", (0, top - 0.18, z), 0, (9, 1, 1))
+        stage.put("cradle.frame", (4.2, top - 0.33, z))
+        for dx in (-0.7, 0.7):
+            for dz in (-0.5, 0.5):
+                foot, head = Vector((x + dx, y + 0.1, z + dz)), Vector((4.2 + dx, top - 0.33, z + dz))
+                lean = math.atan2(foot.x - head.x, head.y - foot.y)
+                stage.link(stage.kit["cradle.rope"], shift(*foot) @ turn(z=lean) @ Matrix.Diagonal((1, (head - foot).length, 1, 1)))
+        stage.put("cradle", (x, y, z))
+        stage.put("wing" if kind == "swing" else "hand", (x, y + 0.1, z))
+    stage.put("lamp.stand", (4.2, 0, 4.6))
+    stage.bulb((4.2, 1.6, 4.6))
+
+
 def main():
     path, out, *views = sys.argv[sys.argv.index("--") + 1:]
     stage = Stage(path)
-    for view in views or ["pieces-cast", "pieces-wood", "pieces-metal", "pieces-works", "works-trolley", "works-hoist", "works-pendulum", "works-lantern", "figure", "room", "wall"]:
+    for view in views or ["pieces-cast", "pieces-wood", "pieces-metal", "pieces-works", "works-trolley", "works-hoist", "works-pendulum", "works-lantern",
+                          "pieces-carriers", *(f"moves-{kind}-{k}" for kind in ("cart", "hoist", "swing", "table") for k in range(MOMENTS)), "figure", "room", "wall"]:
         target = f"{out}/{view}.jpg"
         if view.startswith("pieces-"):
             stage.studio()
@@ -268,12 +317,17 @@ def main():
                     if piece == name:
                         stage.bulb((x, height, z), 0.5)
             middle = (min(x for _, x, _ in row) + max(x for _, x, _ in row)) / 2 + 0.1
-            wide = max(x for _, x, _ in row) - min(x for _, x, _ in row) + (0.9 if view == "pieces-works" else 2.0)
+            wide = max(x for _, x, _ in row) - min(x for _, x, _ in row) + (0.9 if view == "pieces-works" else 2.4 if view == "pieces-cast" else 2.0)
             away = wide / 2 / math.tan(math.radians(12)) / (16 / 9)
             stage.look((middle + away * 0.12, 0.8 + away * 0.24, away), (middle, 0.72, 0), target, 24.0)
         elif view.startswith("works-"):
             works(stage, view[6:])
             stage.figure("walk", (6.9, 0, 3.4), -math.pi / 2)
+            stage.look((4.5, 4.4, 14.6), (4.5, 2.1, 1.6), target, 28.0)
+        elif view.startswith("moves-"):
+            _, kind, moment = view.split("-")
+            carrier(stage, kind, int(moment))
+            stage.figure("stand", (6.9, 0, 3.6), -math.pi / 2)
             stage.look((4.5, 4.4, 14.6), (4.5, 2.1, 1.6), target, 28.0)
         elif view == "figure":
             stage.studio()
