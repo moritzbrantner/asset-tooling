@@ -136,3 +136,50 @@ test("front details survive facade reduction and an undersized budget fails", as
   indices.setArray(new Uint16Array([0, 1, 2]));
   expect(score(doc)).toBeLessThan(0.75);
 });
+
+import { finishLayers, stockAtlas, surfacePixels } from "../src/stock-surface.ts";
+test("stock surfaces share repeatable masks across architectural and game materials", () => {
+  const atlas = stockAtlas();
+  expect(atlas.rgba.length).toBe(4 * atlas.tiles.length * atlas.resolution ** 2);
+  expect(finishLayers({ layers: { rain: 0 } })).toBeUndefined();
+  for (const layers of [{ soot: -1 }, { wear: Infinity }, { rain: 1.1 }, { trim: 0, typo: 1 }])
+    expect(() => finishLayers({ layers })).toThrow();
+  for (const name of ["Steel", "Gunmetal"]) {
+    const original = surfacePixels(name, 0);
+    const altered = surfacePixels(name, 0, finishLayers({ layers: { oxidation: 0.9, trim: 0.45 } }));
+    expect(Buffer.compare(altered.normal, original.normal)).not.toBe(0);
+    expect(Buffer.compare(altered.colour, original.colour)).not.toBe(0);
+    expect(altered.orm).not.toBeNull();
+    expect(Buffer.compare(original.normal, surfacePixels(name, 0).normal)).toBe(0);
+    const rain = surfacePixels(name, 0, finishLayers({ layers: { rain: 1 } }));
+    expect(Buffer.compare(rain.normal, original.normal)).toBe(0);
+    expect(Buffer.compare(rain.colour, original.colour)).not.toBe(0);
+  }
+});
+
+import { Document } from "@gltf-transform/core";
+import { repairStockUVs } from "../scripts/stock-uv.ts";
+
+test("repair a collapsed UV without moving a corner or changing the adjacent triangle", async () => {
+  const doc = new Document();
+  const buffer = doc.createBuffer();
+  const mesh = doc.createMesh();
+  doc.createScene().addChild(doc.createNode().setMesh(mesh));
+  const p = doc.createPrimitive().setMaterial(doc.createMaterial().setNormalTexture(doc.createTexture()));
+  mesh.addPrimitive(p);
+  p.setIndices(doc.createAccessor().setBuffer(buffer).setType("SCALAR").setArray(new Uint16Array([0,1,2,2,1,3])));
+  p.setAttribute("POSITION", doc.createAccessor().setBuffer(buffer).setType("VEC3")
+    .setArray(new Float32Array([0,0,0, 1,0,0, 0,1,0, 1,1,0])));
+  p.setAttribute("NORMAL", doc.createAccessor().setBuffer(buffer).setType("VEC3")
+    .setArray(new Float32Array([0,0,1, 0,0,1, 0,0,1, 0,0,1])));
+  p.setAttribute("TEXCOORD_0", doc.createAccessor().setBuffer(buffer).setType("VEC2")
+    .setArray(new Float32Array([0,0, 1,0, 0,1, 0,1])));
+  const corners = (key:string) => Array.from(p.getIndices()!.getArray()!, i => p.getAttribute(key)!.getElement(i,[]));
+  const points = corners("POSITION"), before = corners("TEXCOORD_0");
+  expect(await repairStockUVs(doc)).toBe(1);
+  expect(corners("POSITION")).toEqual(points);
+  expect(corners("TEXCOORD_0").slice(0,3)).toEqual(before.slice(0,3));
+  expect(corners("TEXCOORD_0").slice(3)).not.toEqual(before.slice(3));
+  expect(p.getAttribute("TANGENT")).toBeTruthy();
+  expect(await repairStockUVs(doc)).toBe(0);
+});

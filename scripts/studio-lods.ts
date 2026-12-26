@@ -1,3 +1,4 @@
+import { repairStockUVs } from "./stock-uv.ts";
 // Derive a separate render-engine kit from the static meshes in a Studio bake.
 import { getBounds, NodeIO, type Document, type Primitive } from "@gltf-transform/core";
 import { joinPrimitives, compactPrimitive, simplifyPrimitive, prune } from "@gltf-transform/functions";
@@ -539,6 +540,9 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
       document = await io.readBinary(glb);
     } else if (level !== "lod0") {
       ({ glb, document } = await reduce(work, source, key + "." + level, ratio, levels[0]!.triangles, levels.at(-1)!.triangles));
+    }
+    if (level !== "lod0" && (profile === "stock" || profile === "stock-fit" || profile === "facade")) {
+      if (await repairStockUVs(document)) glb = await io.writeBinary(document);
     }
     const root = document.getRoot();
     if (root.listScenes().length !== 1 || root.listSkins().length || root.listAnimations().length || root.listMeshes().some(mesh =>

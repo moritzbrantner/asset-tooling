@@ -1,3 +1,4 @@
+import { repairStockUVs } from "./stock-uv.ts";
 import { NodeIO, getBounds } from "@gltf-transform/core";
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -165,6 +166,7 @@ async function packPart(root: string, key: string, stage: string, chains: string
         if (variant === "default") {
           if (entry.sha256 !== levels[0]!.sha256) throw new Error("Stale chain " + key);
         } else {
+          await repairStockUVs(checked);
           docs[variant] = checked;
           levels.push(await writeLevel(stage, key, variant, checked, await io.writeBinary(checked)));
         }
