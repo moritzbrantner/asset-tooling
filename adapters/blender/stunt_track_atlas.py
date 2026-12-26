@@ -142,8 +142,11 @@ def road(name, size):
         streak = noise(size, 40, 17, 2, stretch=(1, 0.05))
         image = image * (1 - 0.26 * lane * (0.55 + 0.9 * streak))[..., None]
         part = (ahead * 2) % 1
-        joint = np.maximum(band(part, 0, 0.0016, 0.0022), band(part, 1, 0.0016, 0.0022))
-        image = blend(image, 0x23262B, 0.9 * joint)
+        # A joint every 8 m, filled with tar: a hand wide with a worn edge. Thinner and blacker it is one dark row of pixels from
+        # the chase camera, and looks like a fault of the drawing.
+        wide = 0.007 + 0.006 * (noise(size, 40, 15, 2) - 0.5)
+        joint = np.maximum(band(part, 0, wide, 0.006), band(part, 1, wide, 0.006))
+        image = blend(image, 0x383D44, 0.75 * joint)
         worn = np.clip(0.80 + 1.5 * (noise(size, 34, 19, 3) - 0.36), 0, 1)
         for side in (0, 1):
             edge = np.abs(side - x)
@@ -153,7 +156,7 @@ def road(name, size):
         # Two dashes and an arrow head between them, all pointing the way.
         dash = band(x, 0.5, 0.0055, 0.0012) * band((ahead * 2) % 1, 0.5, 0.2, 0.002)
         image = blend(image, 0xE9EAE6, dash * worn)
-        height = 1.5 * grain + 1.1 * fine - 0.8 * lane - 6.0 * joint
+        height = 1.5 * grain + 1.1 * fine - 0.8 * lane - 1.2 * joint
         return image, height
     bend = 0.02 * (noise(size, 2, 21, 2) - 0.5)
     rut = np.maximum(band(x + bend, 0.33, 0.03, 0.06), band(x + bend, 0.67, 0.03, 0.06))

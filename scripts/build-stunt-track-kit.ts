@@ -24,10 +24,10 @@ export const STUNT_TRACK_CEILINGS: Record<string, readonly [number, number, numb
   track: [7200, 3200, 1300],
   "car.body": [6000, 1600, 700], "car.light": [500, 130, 130], "car.wheel": [1100, 450, 180],
   gate: [900, 220, 180], pylon: [220, 90, 60], sign: [160, 60, 60],
-  rock: [2000, 560, 180], bank: [650, 180, 50], land: [600, 300, 130], tower: [1000, 500, 230], wind: [400, 220, 120], sea: [500, 180, 130], stand: [600, 270, 210],
+  rock: [2000, 560, 180], bank: [650, 180, 50], land: [600, 300, 130], tower: [1000, 500, 230], wind: [400, 220, 120], sea: [500, 180, 130], stand: [600, 270, 210], mark: [300, 200, 130],
 };
 /** The families besides the pieces of track, which track_pieces.py lists. */
-export const STUNT_TRACK_FAMILIES = ["car", "gates", "rocks", "harbour"] as const;
+export const STUNT_TRACK_FAMILIES = ["car", "gates", "rocks", "harbour", "marks"] as const;
 export const STUNT_TRACK_SKINS = ["signal", "tide", "gorse", "kelp", "chalk"] as const;
 export const STUNT_TRACK_VARIANTS = ["default", "lod1", "lod2"] as const;
 /** One rolling release, never numbered. */
@@ -52,7 +52,7 @@ type Json = Record<string, any>;
 type Vec3 = [number, number, number];
 export const stuntTrackKey = (piece: string) => `stunt.${piece}`;
 /** Whether a piece holds only what shines; the lighthouse, `tower.light`, does not. */
-export const shines = (piece: string) => /-light$|^car\.light$|-lamp$/.test(piece);
+export const shines = (piece: string) => /-light$|^car\.light$|-lamp$|^mark\./.test(piece);
 export const ceilingOf = (piece: string) => STUNT_TRACK_CEILINGS[piece.replace(/^(car\.[a-z]+).*/, "$1")] ?? STUNT_TRACK_CEILINGS[piece.split(".")[0]!]!;
 
 type Inputs = { script: BlenderSpecInput } & Record<string, BlenderSpecInput>;
@@ -229,7 +229,7 @@ export async function buildStuntTrackKit({ outDir, log = () => {}, families }: {
     facing: "-Z is the way along a piece of track, through a gate and of the car's front. A sign and a stand look to +Z.",
     normals: "normalTexture is tangent space over TEXCOORD_0; the meshes carry no TANGENT, so make MikkTSpace tangents.",
     light: "An asset with `light`, and a track's part `pad-light`, holds only what shines: draw it unlit, in its texture's colour times what the game gives it.",
-    placement: "A track asset's nodes are its parts, in one frame: draw `road` (tarmac) or `dirt`, always `girder`, `rail` where there are rails, `pad` and `pad-light` where there is one. The origin is the middle of the edge where a car comes in. The next piece's origin lies at `exit` (half cells right, levels up, half cells ahead), turned by `turn` right quarter turns; its `enters` must be this one's `leaves`. A gate stands on the road's middle, square to it. pylon.shaft may be stretched along Y; pylon.head hangs under a road's middle, pylon.foot stands at sea level, y = 0. Rocks, banks, land, towers and what floats have y = 0 at sea level and reach below it.",
+    placement: "A track asset's nodes are its parts, in one frame: draw `road` (tarmac) or `dirt`, always `girder`, `rail` where there are rails, `pad` and `pad-light` where there is one. The origin is the middle of the edge where a car comes in. The next piece's origin lies at `exit` (half cells right, levels up, half cells ahead), turned by `turn` right quarter turns; its `enters` must be this one's `leaves`. A gate stands on the road's middle, square to it. pylon.shaft may be stretched along Y; pylon.head hangs under a road's middle, pylon.foot stands at sea level, y = 0. Rocks, banks, land, towers and what floats have y = 0 at sea level and reach below it. The marks are for a track editor: mark.cell is centred on a cell of the grid, mark.join and mark.open stand where a piece joins, looking along the road, mark.plumb is one level high, mark.foot lies under it and mark.fault points at its origin.",
     car: { ...STUNT_TRACK_CAR, skins: [...STUNT_TRACK_SKINS], hubs: [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => round3([x! * STUNT_TRACK_CAR.track, STUNT_TRACK_CAR.wheelRadius, z! * STUNT_TRACK_CAR.axle])) },
     wind: { hub: round3([0, STUNT_TRACK_HUB, -2.6]) },
     lodSelection: {

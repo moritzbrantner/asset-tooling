@@ -25,6 +25,8 @@ Keys are `shade-workshop.kit.<piece>`, with `.<variant>` where there are several
 | `hand` | 1.7 × 1.43 × 0.6 | 2886 | pushed; the finger's shadow is a beam |
 | `arch` | 2.4 × 1.9 × 0.4 | 1336 | pushed; its shadow is a bridge |
 | `drum` | 0.9 × 0.8 × 0.9 | 716 | a column drum, pushed |
+| `frieze` | 2.2 × 1 × 0.48 | 2084 | pushed; broadside its shadow is a bridge, end on a narrow post |
+| `wing` | 1.6 × 1.72 × 0.6 | 1676 | pushed; broadside its shadow is a stair, end on a thin post |
 | `amphora` | 0.4 × 0.62 × 0.4 | 764 | carried |
 | `lamp.stand`, `lamp.low`, `lamp.lantern` | 1.54, 0.54 and 0.43 high | 748–1652 | dragged, dragged, carried |
 | `lamp.head`, `lamp.pole`, `rail.bar`, `rail.hanger`, `crank` | | 36–764 | a lamp on a mast or a rail, and what moves it |
@@ -32,6 +34,10 @@ Keys are `shade-workshop.kit.<piece>`, with `.<variant>` where there are several
 | `trolley.lamp`, `rail.stop` | 0.35 across | 1312, 248 | a lamp on two wheels that runs under `rail.bar`, and the buffers at the ends of its way |
 | `hoist.lamp`, `hoist.weight`, `hoist.pulley`, `hoist.cord`, `hoist.guide`, `hoist.stop` | | 28–1038 | a lamp that sinks as its counterweight rises, down a rod with a collar at each end of the way |
 | `pendulum.lamp`, `pendulum.pivot`, `pendulum.rod` | | 28–652 | a lamp that swings |
+| `cart` | 1.5 × 0.24 × 1.1 | 2540 | carries a cast along a track |
+| `track.bar`, `track.sleeper`, `track.stop` | | 60–356 | the cart's track and the buffers at its ends |
+| `table`, `table.base` | 1.44 across, 0.24 high | 2062, 992 | turns a cast; the ring of marks on its base shows how far |
+| `cradle`, `cradle.frame`, `cradle.rope`, `beam` | 1.5 × 1.1 | 36–1332 | a platform on four ropes that rises and sinks or swings, and the timber it hangs from |
 | `lantern.housing` | 0.34 × 0.48 × 0.34 | 1232 | a lantern with one open side, which turns |
 | `turntable` | 2.2 across | 1598 | under a thing that only turns |
 | `door.frame`, `window.frame`, `window.leaf`, `window.pull` | | 240–676 | the way out; a window with its shutters |
@@ -42,6 +48,7 @@ Keys are `shade-workshop.kit.<piece>`, with `.<variant>` where there are several
 - **Things** state their solid boxes in `collisionProxies` and the convex pieces of their shadow in `shadowHull`. The game projects those hulls from its lamps; it does not read a shadow map.
 - **Lamps** state in `light` where they burn. They are slim and cast nothing in the game. The kit draws no flame: the game adds what glows.
 - **Lamps that move** come in parts that move on their own. The game lays rail, cord, rod and guide as long as the way is, and moves the lamp, the counterweight and the key; `placement` says where each part turns or hangs. A buffer or a collar stands at each end, so that the way can be read in the room.
+- **What carries a cast** (`cart`, `table`, `cradle`) states its deck in `collisionProxies` and `shadowHull` as a thing does, and its deck's height is where a cast's floor goes. The game lays track, ropes and beam as long as the way is.
 - **The figure** comes as ten rigid parts, which the game poses with the descriptor's `joints`: standing, walking, jumping, pushing, carrying, and turning into the wall. The same parts pressed flat and black are its shadow, so both forms have one silhouette.
 - **Rooms** are generated in any size, so floors, ledges, masts and rails are laid out and scaled by the game. `placement` says where each such piece has its origin.
 
@@ -53,6 +60,17 @@ Keys are `shade-workshop.kit.<piece>`, with `.<variant>` where there are several
 | --- | --- |
 | ![A lamp on a rail with a buffer at each end](../review/shade-workshop/works-trolley.jpg) | ![A lamp on a hoist, its counterweight risen](../review/shade-workshop/works-hoist.jpg) |
 | ![A lamp on a rod, swung out](../review/shade-workshop/works-pendulum.jpg) | ![A lantern with one open side, turned to the wall](../review/shade-workshop/works-lantern.jpg) |
+
+![What carries a cast](../review/shade-workshop/pieces-carriers.jpg)
+
+One lamp stands still and the cast moves; the same wall at two moments:
+
+| | |
+| --- | --- |
+| ![A cart with the steps at one end of its track](../review/shade-workshop/moves-cart-0.jpg) | ![The cart at the other end](../review/shade-workshop/moves-cart-2.jpg) |
+| ![The frieze on the table, broadside to the wall](../review/shade-workshop/moves-table-0.jpg) | ![The frieze end on](../review/shade-workshop/moves-table-2.jpg) |
+| ![The hand on a platform, down](../review/shade-workshop/moves-hoist-0.jpg) | ![The platform risen](../review/shade-workshop/moves-hoist-2.jpg) |
+| ![The wing on a swinging platform](../review/shade-workshop/moves-swing-0.jpg) | ![The platform swung the other way](../review/shade-workshop/moves-swing-2.jpg) |
 
 **Levels:** none. A room holds a handful of pieces, all of them within about 15 m of the camera.
 

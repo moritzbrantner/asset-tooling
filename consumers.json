@@ -352,10 +352,28 @@
     {
       "repo": "moenarch-games/siege",
       "release": "siege-castle",
-      "note": "scripts/fetch-castle-kit.sh checks the rolling tar against the pin; run scripts/gen-parts.py after moving it",
+      "note": "scripts/fetch-kits.sh checks the rolling tar against the pin; run scripts/gen-parts.py after moving it",
       "pins": [
         { "type": "tar-sha256", "path": "assets/siege-castle.pin.json", "after": "\"sha256\": \"" },
         { "type": "manifest-sha256", "path": "assets/siege-castle.pin.json", "after": "\"manifestSha256\": \"" }
+      ]
+    },
+    {
+      "repo": "moenarch-games/siege",
+      "release": "siege-garrison",
+      "note": "scripts/fetch-kits.sh checks the rolling tar against the pin",
+      "pins": [
+        { "type": "tar-sha256", "path": "assets/siege-garrison.pin.json", "after": "\"sha256\": \"" },
+        { "type": "manifest-sha256", "path": "assets/siege-garrison.pin.json", "after": "\"manifestSha256\": \"" }
+      ]
+    },
+    {
+      "repo": "moenarch-games/siege",
+      "release": "siege-tower",
+      "note": "scripts/fetch-kits.sh checks the rolling tar against the pin",
+      "pins": [
+        { "type": "tar-sha256", "path": "assets/siege-tower.pin.json", "after": "\"sha256\": \"" },
+        { "type": "manifest-sha256", "path": "assets/siege-tower.pin.json", "after": "\"manifestSha256\": \"" }
       ]
     },
     {

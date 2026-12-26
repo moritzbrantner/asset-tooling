@@ -1,6 +1,6 @@
 # Stunt-track kit
 
-Road pieces that tile exactly, a racing car in five skins, gates and a tidal coast, for the arcade time-attack racer [Race Master](https://github.com/moenarch-games/race-master) ([#1420](https://github.com/moritzbrantner/asset-tooling/issues/1420)), built to the [kit standard](kit-standard.md). It is one rolling release, `stunt-track-kit` (`stunt-track.kit.tar`): 42 pieces of track and 35 other pieces on one opaque material. The recipes are [`track_pieces.py`](../adapters/blender/track_pieces.py) (the shape of every piece of track, plain Python), [`stunt_track_kit.py`](../adapters/blender/stunt_track_kit.py) (what is drawn) and [`stunt_track_atlas.py`](../adapters/blender/stunt_track_atlas.py) (the atlas, painted with numpy). Nothing in it comes from a third party.
+Road pieces that tile exactly, a racing car in five skins, gates and a tidal coast, for the arcade time-attack racer [Race Master](https://github.com/moenarch-games/race-master) ([#1420](https://github.com/moritzbrantner/asset-tooling/issues/1420)), built to the [kit standard](kit-standard.md). It is one rolling release, `stunt-track-kit` (`stunt-track.kit.tar`): 42 pieces of track and 41 other pieces on one opaque material. The recipes are [`track_pieces.py`](../adapters/blender/track_pieces.py) (the shape of every piece of track, plain Python), [`stunt_track_kit.py`](../adapters/blender/stunt_track_kit.py) (what is drawn) and [`stunt_track_atlas.py`](../adapters/blender/stunt_track_atlas.py) (the atlas, painted with numpy). Nothing in it comes from a third party.
 
 ## Build
 
@@ -37,6 +37,7 @@ Keys are `stunt.<piece>`.
 - **`car.body-<skin>`** (`signal`, `tide`, `gorse`, `kelp`, `chalk`), **`car.wheel`** about its hub with the axle along X, alike from both sides, and **`car.light`**. The descriptor's `car` has the hubs.
 - **`gate.start`**, **`gate.check`**, **`gate.finish`**, each with a `-light`; **`pylon.shaft`** (4 m, may be stretched along Y), **`pylon.head`** (hangs under the road's middle), **`pylon.foot`** (at sea level); **`sign.left`**, **`sign.right`**.
 - **`rock.stack-1`** to **`-4`**, **`rock.arch`**, **`bank.sand-1`**, **`-2`**, **`land.head-1`**, **`-2`** (far coast, already hazy), **`tower.light`** with **`tower.light-lamp`**, **`tower.crane`**, **`wind.tower`** with **`wind.rotor`** (turns about Z at the descriptor's `wind.hub`), **`stand.seats`**, **`sea.buoy`**, **`sea.boat`**. All have y = 0 at sea level and reach below it.
+- **`mark.cell`** (the edge of a grid cell), **`mark.plumb`** (one level of a plumb line) with **`mark.foot`** (where it meets the sea), **`mark.join`** (a frame about the end of a road), **`mark.open`** (arrows ahead of an open end) and **`mark.fault`** (an exclamation mark that points at its origin): what a track editor draws over a track. White, to be tinted.
 
 An asset with `light: true`, and the part `pad-light`, holds only what shines. Draw it unlit; a game can tint it, for example to show that a gate was passed.
 
@@ -60,6 +61,6 @@ Levels follow the descriptor's `lodSelection` and per-piece `lods`. A level that
 <blender> -b --factory-startup -P adapters/blender/stunt_track_review.py -- <directory> pieces car-chase skins ...
 ```
 
-Review images are in [`review/stunt-track-kit/`](../review/stunt-track-kit/), Cycles renders of the recipes: `pieces.jpg` (every piece of track), `joins.jpg` (eight chains of pieces, from tarmac to dirt, with and without rails, into banks, walls, loops, climbs and jumps), `car-chase.jpg` (from the game's camera), `car-front.jpg`, `skins.jpg`, `levels.jpg`, `gates.jpg`, `below.jpg` (pylons and the girder), `coast.jpg` and `harbour.jpg`. The game shows a whole track in its [own pictures](https://github.com/moenarch-games/race-master/tree/main/docs/pictures).
+Review images are in [`review/stunt-track-kit/`](../review/stunt-track-kit/), Cycles renders of the recipes: `pieces.jpg` (every piece of track), `joins.jpg` (eight chains of pieces, from tarmac to dirt, with and without rails, into banks, walls, loops, climbs and jumps), `car-chase.jpg` (from the game's camera), `car-front.jpg`, `skins.jpg`, `levels.jpg`, `gates.jpg`, `below.jpg` (pylons and the girder), `coast.jpg`, `harbour.jpg` and `marks.jpg` (the marks for a track editor). The game shows a whole track in its [own pictures](https://github.com/moenarch-games/race-master/tree/main/docs/pictures).
 
 ![The car from the game's camera on the way into a banked bend](../review/stunt-track-kit/car-chase.jpg)

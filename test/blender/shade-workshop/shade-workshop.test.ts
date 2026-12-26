@@ -13,10 +13,13 @@ import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/repo
 
 type Point = [number, number, number];
 
-const THINGS = ["amphora", "arch", "crate", "drum", "hand", "steps"];
+const CASTS = ["amphora", "arch", "crate", "drum", "frieze", "hand", "steps", "wing"];
+/** What carries a cast that moves casts a shadow of its own. */
+const CARRIERS = ["cart", "cradle", "table"];
+const THINGS = [...CASTS, ...CARRIERS];
 const LAMPS = ["lamp.lantern", "lamp.low", "lamp.stand"];
 const FIGURE = ["arm", "chest", "forearm", "hat", "head", "hips", "scarf", "shin", "tail", "thigh"].map((part) => `figure.${part}`);
-const REST = ["clockwork", "clockwork.key", "crank", "door.frame", "dress.mask", "dress.shelf", "dress.tools", "floor.board", "hoist.cord", "hoist.guide", "hoist.lamp", "hoist.pulley", "hoist.stop", "hoist.weight", "lamp.head", "lamp.pole", "lantern.housing", "ledge.bracket", "pendulum.lamp", "pendulum.pivot", "pendulum.rod", "rail.bar", "rail.hanger", "rail.stop", "trolley.lamp", "turntable", "window.frame", "window.leaf", "window.pull"];
+const REST = ["beam", "clockwork", "clockwork.key", "cradle.frame", "cradle.rope", "crank", "door.frame", "dress.mask", "dress.shelf", "dress.tools", "floor.board", "hoist.cord", "hoist.guide", "hoist.lamp", "hoist.pulley", "hoist.stop", "hoist.weight", "lamp.head", "lamp.pole", "lantern.housing", "ledge.bracket", "pendulum.lamp", "pendulum.pivot", "pendulum.rod", "rail.bar", "rail.hanger", "rail.stop", "table.base", "track.bar", "track.sleeper", "track.stop", "trolley.lamp", "turntable", "window.frame", "window.leaf", "window.pull"];
 
 const dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
@@ -51,7 +54,7 @@ test("a point's distance from a hull", () => {
 
 test("the review shows every piece", async () => {
   const review = await readFile("adapters/blender/shade_workshop_review.py", "utf8");
-  // A cord, a rod and a guide are bare sticks: the views of the lamps in a room show them.
+  // A cord, a rope, a rod and a guide are bare sticks: the views of what moves in a room show them.
   for (const piece of [...THINGS, ...LAMPS, ...REST]) assert.match(review, new RegExp(`"${piece.replaceAll(".", "\\.")}["\\d.]`), piece);
 });
 
