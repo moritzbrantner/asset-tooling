@@ -527,6 +527,19 @@ def build(piece, collection, level=0, location=(0, 0, 0)):
 
 # ---------------------------------------------------------------- icon
 
+def without_times(png):
+    """``png`` without its text, time and EXIF chunks; pixels and colour space stay. Blender writes the date and Cycles
+    the render's duration into them, whatever the scene's stamp settings say, so two renders of the same pixels would
+    have different bytes."""
+    kept, offset = [png[:8]], 8
+    while offset < len(png):
+        end = offset + 12 + int.from_bytes(png[offset:offset + 4], "big")
+        if png[offset + 4:offset + 8] not in (b"tEXt", b"iTXt", b"zTXt", b"tIME", b"eXIf"):
+            kept.append(png[offset:end])
+        offset = end
+    return b"".join(kept)
+
+
 def render_icon(obj, path):
     """A transparent ``ICON_EDGE`` px inventory icon of ``obj``: three-quarter view from above, key and rim light."""
     scene = bpy.context.scene
@@ -572,7 +585,7 @@ def render_icon(obj, path):
     with open(path, "rb") as handle:
         data = handle.read()
     os.remove(path)
-    return base64.b64encode(data).decode("ascii")
+    return base64.b64encode(without_times(data)).decode("ascii")
 
 
 def validate(arguments, inputs):
