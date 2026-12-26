@@ -564,6 +564,7 @@ test("an input of the wrong geometry kind is rejected before Blender runs, namin
     ["Dormers", "Places", "points", "curve"], ["Chimneys", "Places", "points", "mesh"],
     ...Array.from({ length: 10 }, (_, part): [string, string, string, keyof typeof given] => ["Join Parts", `Part ${part + 1}`, "mesh", part % 2 ? "curve" : "points"]),
     ["Repeat Part", "Part", "mesh", "curve"], ["Part Bounds", "Part", "mesh", "points"],
+    ["Radial Repeat", "Part", "mesh", "curve"], ["Wheel Bounds", "Part", "mesh", "points"],
     ...Array.from({ length: 12 }, (_, i): [string, string, string, keyof typeof given] => ["Fit Parts", `Piece ${i + 1}`, "mesh", i % 2 ? "curve" : "points"]),
   ];
   const listing = await listGeometryNodeGroups({ cacheDirectory: cache });

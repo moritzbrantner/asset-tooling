@@ -26,9 +26,14 @@ function surface(name: string) {
     let relief = grain * .11 + patina * .06;
     let tint = 211 + grain * 29 + patina * 14;
     if (name === "Oak") {
-      const ring = Math.sin(tau * (16 * u + .48 * Math.sin(tau * v) + .21 * patina));
-      relief += .22 * ring;
-      tint += ring * 25 - 10;
+      // Long fibres bend round a knot. Integer wave counts keep opposite edges continuous.
+      const distance = Math.hypot(Math.sin(Math.PI * (u - .36)), .42 * Math.sin(Math.PI * (v - .58)));
+      const knot = Math.exp(-56 * distance * distance);
+      const fibre = u + .009 * Math.sin(tau * (v + 2 * u)) + .003 * patina + .04 * knot;
+      const bands = Math.sin(tau * (11 * fibre + .27 * Math.sin(3 * tau * fibre)));
+      const streak = Math.pow(.5 + .5 * Math.sin(tau * 28 * fibre + bands), 6);
+      relief += .04 * bands - .09 * streak - .11 * knot;
+      tint += 9 * bands - 33 * streak - 55 * knot - 4;
     } else if (name === "Stone") {
       const course = Math.floor(v * 6);
       if (fract(v * 6) < .075 || fract(u * 3 + course / 2) < .04) {
@@ -46,7 +51,7 @@ function surface(name: string) {
       if (radius < .037) {
         relief += .8;
         tint += 30;
-      } else if (radius < .05 || u < .012) {
+      } else if (radius < .05 || (name === "Iron" && u < .012)) {
         relief -= .38;
         tint -= 54;
       }
@@ -66,13 +71,14 @@ function surface(name: string) {
 
 const io = new NodeIO();
 const roles = ["display", "collision", "hit", "hurt"];
-type Step = { id: string; outputs: { key: string; glb: { path: string } }[] };
+type Step = { id: string; group: string; outputs: { key: string; glb: { path: string } }[] };
 
 export async function finishStock(run: string, out: string) {
   const { nodes }: { nodes: Step[] } = JSON.parse(await readFile(resolve(run, "geometry.json"), "utf8"));
   const files = [];
   for (const role of roles) {
-    const source = nodes.find(node => node.id === role)?.outputs.find(o => o.key === "mesh");
+    const step = nodes.find(node => node.id === role);
+    const source = step?.outputs.find(o => o.key === "mesh");
     if (!source) {
       if (role === "display") throw new Error("Missing display.mesh");
       continue;
@@ -97,7 +103,12 @@ export async function finishStock(run: string, out: string) {
         mat.setBaseColorTexture(texture("colour")).setNormalTexture(texture("normal"));
       }
       await doc.transform(dedup(), join(), unweld(), tangents({ generateTangents }), weld(), prune());
-    } else if (triangles !== 12) throw new Error(role + " must be a Part Bounds box");
+    } else {
+      const wheel = role === "collision" && step?.group === "Wheel Bounds";
+      if (wheel ? triangles !== 44 : step?.group !== "Part Bounds" || triangles !== 12) {
+        throw new Error("Unexpected proxy geometry for " + role);
+      }
+    }
     const path = role + ".glb";
     await mkdir(out, { recursive: true });
     const bytes = await io.writeBinary(doc);
@@ -107,7 +118,8 @@ export async function finishStock(run: string, out: string) {
     });
     if (issues.numErrors || issues.numWarnings) throw new Error(path + ": " + JSON.stringify(issues.messages));
     await writeFile(resolve(out, path), bytes);
-    files.push({ role, path, triangles, ...bounds });
+    const shape = role === "display" ? "mesh" : step?.group === "Wheel Bounds" ? "cylinder-x" : "box";
+    files.push({ role, path, shape, triangles, ...bounds });
   }
   await writeFile(resolve(out, "parts.json"), JSON.stringify({ files }, null, 2) + "\n");
   return files;
