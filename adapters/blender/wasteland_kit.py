@@ -1174,9 +1174,168 @@ def buggy(p):
             "gun": {"pivot": [x, y, 0], "muzzle": [x + 1.4, y + 0.33, 0]}}
 
 
+def ram(p):
+    """The Rustmarch's own: a wall-breaker on six wheels, a plough of girders ahead and a short thick gun on top."""
+    for name, x in (("front", 1.70), ("middle", 0.0), ("rear", -1.70)):
+        for side, z in (("l", -1.14), ("r", 1.14)):
+            wheel(p, f"wheel.{name}.{side}", x, z, 0.70, 0.48)
+    # The hull: sloped plate over plate, higher behind.
+    p.prism([(-2.55, 0.62), (2.15, 0.62), (2.60, 1.10), (1.35, 1.86), (-2.20, 2.02), (-2.70, 1.50)], -0.88, 0.88, "armour", side="armour", tops={2: "sheet", 3: "rust"})
+    for side in (-1, 1):
+        lo, hi = sorted((side * 0.88, side * 1.42))
+        # Skirts over the wheels, a third of each still to be seen under them.
+        for i, (x0, x1, low, cell) in enumerate(((-2.50, -0.88, 0.98, "rust"), (-0.84, 0.80, 0.92, "armour"), (0.84, 2.42, 1.0, "container"))):
+            p.box((x0, low, hi - 0.07 if side > 0 else lo), (x1, 1.55, hi if side > 0 else lo + 0.07), cell, bottom=p.level < 2)
+        p.box((-2.52, 1.52, lo), (2.40, 1.60, hi), "dark-steel", bottom=p.level < 2)
+        p.tribe().box((-2.30, 1.605, lo + 0.05), (-0.40, 1.63, hi - 0.05), "flag")
+        corners = [(-0.78, 1.0, side * 1.43), (0.74, 1.0, side * 1.43), (0.74, 1.48, side * 1.43), (-0.78, 1.48, side * 1.43)]
+        p.poly(corners if side > 0 else corners[::-1], "flag")
+        p.plain()
+        # Two stacks a side.
+        for x in (-2.30, -1.90):
+            p.tube((x, 1.6, side * 0.70), (x - 0.12, 2.95 if x < -2 else 2.70, side * 0.78), 0.11, p.at(8, 5, 3), "rusty")
+            if p.level < 1:
+                p.tube((x - 0.10, 2.52, side * 0.765), (x - 0.13, 3.0 if x < -2 else 2.75, side * 0.785), 0.145, 8, "dark-steel")
+    # The plough.
+    for side in (-1, 1):
+        blade = [(2.62, 0.18, side * 1.55), (3.55, 0.18, 0), (3.30, 1.32, 0), (2.50, 1.45, side * 1.50)]
+        back = [(x - 0.14, y, z) for x, y, z in blade]
+        p.poly(blade if side < 0 else blade[::-1], "rust")
+        p.poly(back[::-1] if side < 0 else back, "iron")
+        if p.level < 2:
+            for a, b in zip(blade, blade[1:] + blade[:1]):
+                p.beam(a, b, 0.14, 0.14, "dark-steel", caps=p.level < 1)
+            p.beam((2.1, 0.75, side * 0.6), (2.75, 0.75, side * 0.9), 0.16, 0.16, "rusty")
+            for t in (0.25, 0.5, 0.75):
+                a, b = v(blade[0]).lerp(v(blade[1]), t), v(blade[3]).lerp(v(blade[2]), t)
+                p.beam(a, b, 0.09, 0.09, "steel", up=(1, 0, 0), caps=False)
+            p.box((2.42, 1.42, side * 1.1 - 0.15), (2.70, 1.55, side * 1.1 + 0.15), "yellow")
+    # The driver looks out through a slit.
+    if p.level < 2:
+        p.slab((2.02, 1.52, 0), (0.10, 0.17, 1.1), "black", pitch=-31)
+        p.box((-2.76, 0.9, -0.6), (-2.62, 1.45, 0.6), "grate")
+    p.glow()
+    for z in (-0.72, 0.72):
+        p.box((2.28, 1.36, z - 0.11), (2.42, 1.50, z + 0.11), "lamp-warm")
+        if p.level < 2:
+            p.box((-2.76, 1.36, z - 0.08), (-2.68, 1.46, z + 0.08), "lamp-red")
+    p.plain()
+    if p.level < 1:
+        # What it takes along: a wheel, chains and tools on the back.
+        p.lathe((-1.62, 1.98, 0.0), (-1.62, 2.18, 0.0), [(0, 0.40), (0.05, 0.46), (0.15, 0.46), (0.2, 0.40)], 12, "rubber")
+        p.round_picture((-1.62, 2.181, 0.0), 0.40, 12, "tyre", (0, 1, 0))
+        for i in range(9):
+            p.slab((2.0 - 0.5 * i, 1.30, 0.905), (0.09, 0.09, 0.06), "steel")
+            p.slab((2.0 - 0.5 * i, 1.30, -0.905), (0.09, 0.09, 0.06), "steel")
+    # The gun turns in a drum of plate.
+    x, y = -0.05, 1.93
+    p.on("gun", "body", (x, y, 0))
+    p.lathe((x, y - 0.06, 0), (x, y + 1, 0), [(0, 0.98), (0.30, 0.98), (0.64, 0.74)], p.at(12, 8, 6), "armour", last="rust", phase=math.pi / 12)
+    p.tribe().box((x - 0.52, y + 0.585, -0.42), (x + 0.30, y + 0.62, 0.42), "flag", bottom=False)
+    p.plain()
+    p.box((x + 0.45, y + 0.06, -0.34), (x + 1.10, y + 0.52, 0.34), "dark-steel", bottom=True)
+    p.tube((x + 1.05, y + 0.29, 0), (x + 2.35, y + 0.29, 0), 0.15, p.at(10, 6, 4), "iron", caps="black")
+    if p.level < 2:
+        p.tube((x + 2.02, y + 0.29, 0), (x + 2.42, y + 0.29, 0), 0.215, p.at(10, 6), "dark-steel", caps="black")
+        p.tube((x + 1.05, y + 0.29, 0), (x + 1.40, y + 0.29, 0), 0.21, p.at(10, 6), "rusty", caps=True)
+        p.lathe((x - 0.32, y + 0.57, -0.1), (x - 0.32, y + 1, -0.1), [(0, 0.27), (0.12, 0.25)], p.at(9, 5), "steel", last=True)
+    p.on("body")
+    return {"wheels": [name for name in p.nodes if name.startswith("wheel")], "seats": [], "exhaust": [-2.42, 2.98, 0.78],
+            "gun": {"pivot": [x, y, 0], "muzzle": [round(x + 2.45, 3), round(y + 0.29, 3), 0]}}
+
+
+def spoked(p, name, x, z, radius):
+    """A tall wheel of bent tube with spokes, for soft ground."""
+    p.on(name, "body", (x, radius, z))
+    sides, out = p.at(18, 11, 7), math.copysign(1, z)
+    inner, outer = z - out * 0.15, z + out * 0.15
+    p.lathe((x, radius, inner), (x, radius, outer), [(0, radius), (0.30, radius)], sides, "rusty")
+    if p.level < 1:
+        # Its inside, seen through the spokes.
+        p.lathe((x, radius, inner), (x, radius, outer), [(0.30, radius * 0.88), (0, radius * 0.88)], sides, "dark-steel")
+    for side, at in ((1, outer), (-1, inner)):
+        ring = [(x + math.cos(2 * math.pi * i / sides) * radius, radius + math.sin(2 * math.pi * i / sides) * radius, at) for i in range(sides)]
+        hole = [(x + math.cos(2 * math.pi * i / sides) * radius * 0.86, radius + math.sin(2 * math.pi * i / sides) * radius * 0.86, at) for i in range(sides)]
+        if p.level > 0:
+            p.poly(ring if side * out > 0 else ring[::-1], "wood")
+            continue
+        for i in range(sides):
+            j = (i + 1) % sides
+            quad = [ring[i], ring[j], hole[j], hole[i]]
+            p.poly(quad if side * out > 0 else quad[::-1], "iron")
+    if p.level < 1:
+        for i in range(4):
+            a = math.pi * i / 4
+            d = v(math.cos(a), math.sin(a), 0) * radius * 0.9
+            p.beam(v(x, radius, z) - d, v(x, radius, z) + d, 0.09, 0.09, "wood", up=(0, 0, 1), caps=False)
+    if p.level < 2:
+        p.tube((x, radius, z - out * 0.22), (x, radius, z + out * 0.24), 0.15, p.at(7, 4), "copper", caps=True)
+    p.on("body")
+
+
+def wain(p):
+    """The Saltwalkers' own: a wagon on tall wheels under two sails that comb water from the air."""
+    for name, x in (("front", 2.10), ("middle", -0.55), ("rear", -2.75)):
+        for side, z in (("l", -1.30), ("r", 1.30)):
+            spoked(p, f"wheel.{name}.{side}", x, z, 0.82)
+    for z in (-0.62, 0.62):
+        p.beam((-3.45, 0.88, z), (2.75, 0.88, z), 0.18, 0.22, "wood")
+    if p.level < 2:
+        for x in (2.10, -0.55, -2.75):
+            p.tube((x, 0.82, -1.15), (x, 0.82, 1.15), 0.08, p.at(6, 4), "iron")
+    # The bed lies as a truck's does, for the same loads.
+    p.box((-3.35, 0.96, -1.10), (0.50, 1.08, 1.10), "planks", bottom=p.level < 1)
+    for side in (-1, 1):
+        lo, hi = sorted((side * 1.05, side * 1.12))
+        for x0, x1, cell in ((-3.35, -1.45, "planks"), (-1.40, 0.50, "film")):
+            p.box((x0, 1.06, lo), (x1, 1.55, hi), cell, bottom=True)
+        if p.level < 2:
+            for x in (-3.32, -1.42, 0.48):
+                p.beam((x, 0.95, side * 1.14), (x, 1.85, side * 1.20), 0.08, 0.08, "wood")
+            p.tribe().box((-3.1, 1.16, hi - 0.02 if side > 0 else lo - 0.02), (-1.7, 1.46, hi + 0.02 if side > 0 else lo + 0.02), "flag")
+            p.plain()
+    p.box((-3.42, 1.06, -1.08), (-3.36, 1.50, 1.08), "planks", bottom=True)
+    # A house of cloth over the driver.
+    p.box((0.62, 0.96, -1.02), (2.92, 1.70, 1.02), "white", top="planks", bottom=p.level < 1)
+    p.sheet(lambda s, t: (0.50 + 2.55 * s, 1.72 + 1.02 * math.sin(math.pi * min(1, max(0, 0.06 + 0.88 * t))) + 0.06 * math.sin(3 * math.pi * s), 1.10 - 2.20 * t), p.at(3, 2, 1), p.at(6, 4, 3), "tarp", thick=0.03)
+    if p.level < 2:
+        p.picture([(2.93, 1.12, 0.62), (2.93, 1.12, -0.62), (2.93, 1.64, -0.62), (2.93, 1.64, 0.62)], "grille")
+        p.poly([(2.90, 1.72, 0.80), (2.90, 1.72, -0.80), (2.90, 2.45, -0.45), (2.90, 2.45, 0.45)], "glass")
+        for z in (-1.09, 1.09):
+            p.tube((0.80, 1.22, z), (2.70, 1.22, z), 0.17, p.at(8, 5), "pale-cloth", caps="blue")
+    p.glow()
+    for z in (-0.82, 0.82):
+        p.box((2.92, 1.22, z - 0.11), (3.0, 1.42, z + 0.11), "lamp-warm")
+    p.plain()
+    # Two masts, a sail on each: one the tribe's, one that drips.
+    for x, high, cell, own in ((0.55, 6.3, "flag", True), (-3.05, 5.2, "film", False)):
+        p.tube((x, 0.9, 0), (x, high, 0), 0.085, p.at(7, 4, 3), "wood")
+        long = 2.9 if own else 2.3
+        p.tube((x + 0.25, high - 0.35, 0), (x - long, 2.72, 0.55), 0.05, p.at(5, 3, 3), "wood")
+        if own:
+            p.tribe()
+        base = 2.62
+        p.sheet(lambda s, t, x=x, high=high, long=long: (x - 0.08 - long * (1 - t) * s, base + (high - 0.5 - base) * t + 0.06 * s, 0.10 + (0.62 * math.sin(math.pi * s) * (1 - t) + 0.5 * s * (1 - t))), p.at(5, 3, 2), p.at(5, 3, 2), cell, thick=0.02)
+        p.plain()
+        if p.level < 2:
+            # Threads along which the dew runs, and the trough it drips into.
+            for s in (0.3, 0.6, 0.9):
+                p.beam((x - long * s, base, 0.35), (x - long * s, base - 0.45, 0.10), 0.02, 0.02, "pale-cloth", caps=False)
+            p.beam((x - 0.1, 2.12, 0.08), (x - long, 2.04, 0.08), 0.20, 0.09, "copper")
+            for z in (-1.15, 1.15):
+                p.beam((x, high - 0.3, 0), (x - 0.5, 1.6, z), 0.02, 0.02, "leather", caps=False)
+    if p.level < 1:
+        for x, z in ((-3.62, -0.55), (-3.62, 0.1), (-3.62, 0.72)):
+            drum(p, x, 0.92, z, 0.24, 0.62, "blue", lid=False)
+        p.box((-3.95, 0.82, -0.95), (-3.35, 0.92, 1.0), "planks", bottom=True)
+        for i in range(5):
+            p.box((0.75 + 0.42 * i, 2.70, -0.05), (0.80 + 0.42 * i, 2.86, 0.05), "wood")
+    return {"wheels": [name for name in p.nodes if name.startswith("wheel")], "seats": [], "bed": {"min": [-3.35, 1.08, -1.02], "max": [0.50, 1.55, 1.02]}}
+
+
 def wreck(p, of):
     """What is left of a vehicle: burnt, sunk on its rims, with parts missing."""
-    long, wide = (5.4, 2.1) if of == "truck" else (3.6, 1.6)
+    long, wide = {"truck": (5.4, 2.1), "buggy": (3.6, 1.6), "ram": (5.2, 2.3), "wain": (6.0, 2.2)}[of]
     p.moved(y=-0.06, yaw=4, roll=7)
     if of == "truck":
         for z in (-0.5, 0.5):
@@ -1187,6 +1346,25 @@ def wreck(p, of):
         p.slab((-0.6, 1.0, -1.10), (1.2, 0.46, 0.07), "container", roll=-30)
         p.slab((2.1, 1.42, 0.2), (0.95, 0.05, 1.5), "rust", pitch=34, yaw=8)
         rims = ((1.8, 0.98), (-0.95, -0.98), (-2.05, 0.98))
+    elif of == "ram":
+        p.prism([(-2.55, 0.32), (2.15, 0.32), (2.60, 0.80), (1.35, 1.50), (-2.20, 1.66), (-2.70, 1.16)], -0.88, 0.88, "scorched", side="rust", tops={3: "black"})
+        p.slab((0.3, 1.72, 0.55), (1.5, 0.42, 1.4), "rust", yaw=24, roll=38)
+        p.tube((0.9, 1.75, 0.75), (2.1, 1.05, 1.35), 0.15, p.at(8, 5, 4), "scorched", caps=True)
+        p.slab((3.0, 0.42, -0.5), (0.12, 1.1, 1.7), "rust", yaw=28, roll=6, pitch=-24)
+        for x in (-2.30, -1.90):
+            p.tube((x, 1.4, -0.70), (x - 0.4, 2.2, -0.95), 0.11, p.at(7, 4, 3), "rusty")
+        rims = ((1.7, 1.14), (0.0, -1.14), (-1.7, 1.14))
+    elif of == "wain":
+        for z in (-0.62, 0.62):
+            p.beam((-3.45, 0.52, z), (2.75, 0.52, z), 0.18, 0.22, "scorched")
+        p.box((-3.35, 0.60, -1.10), (0.30, 0.70, 1.10), "scorched")
+        p.box((0.62, 0.60, -1.02), (2.92, 1.24, 1.02), "scorched", top="black")
+        for x in ((0.8, 1.8, 2.8) if p.level < 2 else (0.8, 2.8)):
+            p.pipe([(x, 1.2, -1.0), (x, 1.9, -0.6), (x, 2.15, 0.1)], 0.04, "scorched", sides=(5, 4, 3))
+        p.beam((0.5, 0.7, 0), (0.1, 3.1, 0.5), 0.16, 0.16, "scorched")
+        p.beam((-3.0, 0.75, -0.3), (0.6, 1.5, -1.5), 0.14, 0.14, "wood")
+        p.sheet(lambda s, t: (-2.6 + 2.6 * s, 1.0 + 0.5 * math.sin(3 * s) * (1 - t) - 0.72 * t, 0.6 + 1.5 * t), p.at(4, 3, 2), p.at(3, 2, 1), "tarp", thick=0.02)
+        rims = ((2.1, 1.3), (-0.55, -1.3), (-2.75, 1.3))
     else:
         p.prism([(-1.0, 0.30), (1.15, 0.30), (1.70, 0.48), (1.70, 0.62), (0.75, 0.80), (0.70, 0.46), (-0.95, 0.46)], -0.52, 0.52, "scorched", side="rust")
         p.box((-1.52, 0.42, -0.32), (-0.82, 0.88, 0.32), "scorched")
@@ -1292,6 +1470,7 @@ def bundle(p, good):
 SIZES = {
     "camp": (8.0, 3.8, 6.8), "shelter": (6.8, 2.6, 4.4), "greenhouse": (8.4, 2.4, 4.8), "condenser": (3.0, 5.2, 3.0), "workshop": (8.4, 4.0, 6.4),
     "storehouse": (6.8, 3.4, 5.2), "barracks": (8.4, 3.2, 5.2), "infirmary": (6.4, 2.8, 4.8), "guard-post": (2.6, 4.8, 2.6),
+    "lantern-house": (6.0, 7.2, 6.0), "deep-well": (5.2, 4.4, 5.2), "eyrie": (3.4, 8.4, 3.4),
 }
 FOOT = -0.8  # foundations reach into uneven ground
 
@@ -1807,11 +1986,191 @@ def guard_post(p, w, h, d):
     return {"doors": [[-1.9, 0, 0]], "stand": [[0.45, deck + 0.12, 0]], "muzzle": [1.95, deck + 1.06, -0.54]}
 
 
+def round_wall(p, radius, y0, y1, sides, cell, phase=0.0, thick=0.0):
+    p.lathe((0, y0, 0), (0, y0 + 1, 0), [(0, radius), (y1 - y0, radius * (1 - thick))], sides, cell, phase=phase)
+
+
+def lantern(p, x, y, z, size, cell="lamp-warm", cap="dark-steel"):
+    """A caged light hanging with its middle at x, y, z."""
+    half = size / 2
+    p.glow().loft([(y - half, x, z, half * 0.55, half * 0.55), (y - half * 0.3, x, z, half, half), (y + half * 0.5, x, z, half * 0.9, half * 0.9), (y + half, x, z, half * 0.4, half * 0.4)][::p.at(1, 1, 3)], p.at(8, 6, 4), cell, first=True, last=True)
+    p.plain()
+    if p.level < 1:
+        p.loft([(y + half * 0.85, x, z, half * 0.75, half * 0.75), (y + half * 1.35, x, z, half * 0.12, half * 0.12)], 6, cap, first=True)
+        p.loft([(y - half * 1.15, x, z, half * 0.3, half * 0.3), (y - half * 0.9, x, z, half * 0.6, half * 0.6)], 6, cap, first=True)
+
+
+def lantern_house(p, w, h, d):
+    """The Lanternfolk's own: a round school under a lamp that can be seen from afar."""
+    r, wall = w / 2 - 0.45, h * 0.36
+    n, turn = p.at(10, 8, 6), math.pi / 10
+    p.lathe((0, FOOT, 0), (0, 1, 0), [(0, w / 2 + 0.1), (0.14 - FOOT, w / 2 + 0.1), (0.14 - FOOT, 0.0)], n, "concrete", phase=turn)
+    p.lathe((0, 0.12, 0), (0, 1, 0), [(0, r), (wall, r * 0.98)], n, "white", phase=turn)
+    if p.level < 2:
+        # Posts between the walls, a window or a door in each of them.
+        for i in range(n):
+            a = turn + 2 * math.pi * (i + (0.0 if p.level else 0)) / n
+            x, z = math.sin(a) * r * 1.02, math.cos(a) * r * 1.02
+            p.beam((x, 0.1, z), (x, wall + 0.25, z), 0.16, 0.16, "wood")
+        for yaw, name, wide, high, y in ((0, "+x", 1.25, 1.9, 0.14), (180, "-x", 1.25, 1.9, 0.14)):
+            p.moved(0, 0, 0, yaw)
+            p.onto(r * 0.965, y, 0, "+x", wide, high, "hatch")
+            p.still()
+        for yaw in ((36, 72, 108, 144, 216, 252, 288, 324) if p.level < 1 else (72, 108, 252, 288)):
+            p.moved(0, 0, 0, yaw)
+            p.glow().onto(r * 0.965, 1.05, 0, "+x", 0.95, 0.75, "lamp-warm")
+            p.plain()
+            if p.level < 1:
+                for q in (-0.5, 0, 0.5):
+                    p.beam((r * 0.965 + 0.06, 1.02, q), (r * 0.965 + 0.06, 1.84, q), 0.06, 0.06, "wood", caps=False)
+            p.still()
+    # A tent of the tribe's colour around the tower.
+    p.tribe().lathe((0, wall + 0.05, 0), (0, 20, 0), [(0, w / 2 + 0.12), (0.42, r * 0.80), (1.30, 1.02)], n, "flag", phase=turn)
+    p.plain()
+    if p.level < 2:
+        p.lathe((0, wall + 0.05, 0), (0, -5, 0), [(0, w / 2 + 0.10), (0.02, r * 0.9)], n, "wood", phase=-turn)
+        for i in range(n if p.level < 1 else 0):
+            a = turn + 2 * math.pi * i / n
+            s, c = math.sin(a), math.cos(a)
+            p.pipe([(s * (w / 2 + 0.13), wall + 0.10, c * (w / 2 + 0.13)), (s * r * 0.81, wall + 0.51, c * r * 0.81), (s * 1.03, wall + 1.40, c * 1.03)], 0.045, "wood", sides=(4,))
+    # The tower and its lamp behind glass.
+    y = wall + 1.1
+    p.lathe((0, y, 0), (0, 20, 0), [(0, 1.02), (h * 0.70 - y, 0.80)], p.at(10, 6, 5), "white")
+    p.lathe((0, h * 0.70, 0), (0, 20, 0), [(0, 0.8), (0.02, 1.18), (0.12, 1.18), (0.12, 0.6)], p.at(10, 6, 5), "dark-steel")
+    p.glow().lathe((0, h * 0.72, 0), (0, 20, 0), [(0, 0.62), (0.35, 0.86), (h * 0.14, 0.86), (h * 0.18, 0.55)], p.at(10, 6, 5), "lamp-warm")
+    p.plain()
+    if p.level < 2:
+        for i in range(6):
+            a = 2 * math.pi * i / 6
+            x, z = math.cos(a) * 0.98, math.sin(a) * 0.98
+            p.beam((x, h * 0.71, z), (x, h * 0.91, z), 0.07, 0.07, "dark-steel", caps=False)
+    p.lathe((0, h * 0.90, 0), (0, 20, 0), [(0, 1.22), (0.22, 0.75), (0.62, 0.10), (1.05, 0.04)], p.at(10, 6, 5), "copper", first="black")
+    # Where the young sit outside, under small lamps.
+    if p.level < 2:
+        for side in (-1, 1):
+            for x in (-1.5, 1.5):
+                p.beam((x, 0, side * (d / 2 + 0.15)), (x, 2.5, side * (d / 2 + 0.25)), 0.08, 0.08, "wood")
+                lantern(p, x, 2.35, side * (d / 2 + 0.02), 0.34)
+            p.beam((-1.5, 2.55, side * (d / 2 + 0.25)), (1.5, 2.55, side * (d / 2 + 0.25)), 0.05, 0.05, "wood")
+            if p.level < 1:
+                p.box((-1.1, 0.12, side * (d / 2 - 0.02) - 0.14), (1.1, 0.42, side * (d / 2 - 0.02) + 0.14), "planks")
+    return {"doors": [[w / 2 + 0.5, 0, 0], [-w / 2 - 0.5, 0, 0]]}
+
+
+def deep_well(p, w, h, d):
+    """Thornwell's own: a ring of stone, a headframe with its wheel, and beds that drink from it."""
+    n = p.at(12, 8, 6)
+    foundation(p, w - 0.3, d - 0.3, cell="rock", top=0.10, over=0.1)
+    # The shaft and its rim, laid stone by stone.
+    p.lathe((0, 0.05, 0), (0, 1, 0), [(0, 1.55), (0.80, 1.45), (0.84, 1.08), (0.40, 1.06)], n, "rock")
+    p.glow().lathe((0, 0.46, 0), (0, 1, 0), [(0, 1.06), (0.001, 0.0)], n, "lamp-blue")
+    p.plain()
+    if p.level < 1:
+        for i in range(12):
+            a = 2 * math.pi * i / 12
+            p.slab((math.cos(a) * 1.27, 0.93, math.sin(a) * 1.27), (0.42, 0.18, 0.62), "concrete" if i % 3 else "rock", yaw=-math.degrees(a) + between(-5, 5, "stone", i))
+    # Four legs meet over it.
+    top = h * 0.93
+    for x in (-1, 1):
+        for z in (-1, 1):
+            p.beam((x * 2.05, FOOT, z * 1.75), (x * 0.26, top, z * 0.34), 0.20, 0.20, "wood")
+        if p.level < 2:
+            p.beam((x * 1.42, 1.72, -1.24), (x * 1.42, 1.72, 1.24), 0.12, 0.12, "wood", caps=False)
+    if p.level < 2:
+        for z in (-1, 1):
+            p.beam((-1.42, 1.72, z * 1.24), (1.42, 1.72, z * 1.24), 0.12, 0.12, "wood", caps=False)
+    p.box((-0.55, top - 0.05, -0.50), (0.55, top + 0.13, 0.50), "wood", bottom=p.level < 2)
+    # The wheel under the roof, its rope, and a bucket on the way up.
+    hub = v(0, top - 0.62, 0)
+    p.lathe(hub + v(0, 0, -0.10), hub + v(0, 0, 1), [(0, 0.62), (0.05, 0.54), (0.15, 0.54), (0.20, 0.62)], p.at(14, 9, 6), "rusty", first="iron", last="iron")
+    p.tube(hub + v(0, 0, -0.55), hub + v(0, 0, 0.55), 0.06, p.at(6, 4, 3), "dark-steel")
+    if p.level < 2:
+        p.tube((0.54, 0.5, 0), (0.54, hub.y, 0), 0.03, p.at(5, 3), "straw")
+        p.tube((-0.54, 1.55, 0), (-0.54, hub.y, 0), 0.03, p.at(5, 3), "straw")
+        p.lathe((-0.54, 1.12, 0), (-0.54, 2, 0), [(0, 0.17), (0.40, 0.23)], p.at(9, 6), "blue", first=True, last="lamp-blue")
+    # A roof of the tribe's colour, open to all sides.
+    p.tribe().loft([(top + 0.12, 0, 0, 1.75, 1.75), (top + 0.42, 0, 0, 1.05, 1.05), (top + 0.95, 0, 0, 0.06, 0.06)], p.at(8, 8, 4), "flag", first="flag", phase=math.pi / 8)
+    p.plain()
+    # Runnels to four beds in the corners, thick with green.
+    for i, (x, z) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+        bx, bz = x * (w / 2 - 0.55), z * (d / 2 - 0.50)
+        p.box((bx - 0.62, 0.0, bz - 0.52), (bx + 0.62, 0.36, bz + 0.52), "rock", top="soil")
+        for k in range(p.at(5, 2, 1)):
+            q = (k - p.at(5, 2, 1) / 2 + 0.5) * p.at(0.26, 0.55, 0)
+            p.lump((bx + q, 0.55, bz + between(-0.2, 0.2, "bed", i, k)), (0.32 if p.level < 2 else 0.6, between(0.30, 0.55, "bush", i, k), 0.34), p.at(6, 5, 4), 3, "leaf", ("bush", i, k), rough=0.25, sink=-0.5)
+            if p.level < 1:
+                p.lump((bx + q, 0.98, bz + between(-0.2, 0.2, "fruit", i, k)), (0.08, 0.09, 0.08), 5, 3, "fruit" if k % 2 else "yellow", ("f", i, k), rough=0.1)
+        if p.level < 2:
+            p.beam((x * 1.05, 0.16, z * 1.0), (bx - x * 0.5, 0.16, bz - z * 0.4), 0.20, 0.10, "blue")
+    return {"doors": [[w / 2 + 0.4, 0, 0], [-w / 2 - 0.4, 0, 0]], "work": [[1.95, 0.1, 0], [-1.95, 0.1, 0]]}
+
+
+def eyrie(p, w, h, d):
+    """The Kestrels' own: a nest on three long legs, under a pair of wings."""
+    deck = h * 0.74
+    legs = [(math.cos(a) , math.sin(a)) for a in (math.radians(60), math.radians(180), math.radians(300))]
+    for x, z in legs:
+        p.box((x * 1.75 - 0.28, FOOT, z * 1.75 - 0.28), (x * 1.75 + 0.28, 0.14, z * 1.75 + 0.28), "concrete")
+        p.beam((x * 1.75, 0, z * 1.75), (x * 0.42, deck, z * 0.42), 0.17, 0.17, "bone")
+    p.tube((0, 0, 0), (0, deck, 0), 0.10, p.at(7, 4, 3), "dark-steel")
+    if p.level < 2:
+        for y0 in (1.4, 3.1, 4.7):
+            s = 1.75 - (1.75 - 0.42) * y0 / deck
+            for i in range(3):
+                (ax, az), (bx, bz) = legs[i], legs[(i + 1) % 3]
+                p.beam((ax * s, y0, az * s), (bx * s, y0, bz * s), 0.07, 0.07, "wood", caps=False)
+                p.beam((ax * s, y0, az * s), (0, y0 + 0.5, 0), 0.05, 0.05, "wood", caps=False)
+    # The nest: woven of what lies about, wider above.
+    n = p.at(12, 8, 6)
+    p.lathe((0, deck - 0.35, 0), (0, 20, 0), [(0, 0.45), (0.35, 1.22), (1.0, 1.52), (1.05, 1.40), (0.40, 1.15), (0.36, 0.0)], n, "brown-cloth" if p.level > 1 else "planks", first="wood")
+    if p.level < 2:
+        for i in range(p.at(26, 11)):
+            a, y = between(0, 360, "twig", i), deck + between(-0.10, 0.62, "twig", i, "y")
+            r = 1.24 + 0.33 * (y - deck + 0.1)
+            t = math.radians(a)
+            p.slab((math.cos(t) * r, y, math.sin(t) * r), (0.055, 0.055, between(1.1, 1.8, "twig", i, "l")), ("wood", "bone", "rusty")[i % 3], yaw=-a + between(-8, 8, "twig", i, "w"), pitch=0, roll=between(-16, 16, "twig", i, "r"))
+    # A back rest and two wings of cloth feathers that keep off the sun.
+    p.tube((-0.55, deck, 0), (-0.55, h * 1.02, 0), 0.07, p.at(6, 4, 3), "bone")
+    top = h * 1.0
+    for side in (-1, 1):
+        count = p.at(6, 4, 2)
+        for i in range(count):
+            s = i / max(1, count - 1)
+            root = v(0.62 - 1.25 * s, top + 0.10 - 0.05 * s, side * 0.05)
+            tip = v(0.35 - 2.15 * s, top + 0.62 - 0.55 * s, side * (2.05 - 0.6 * s))
+            wide = p.at(0.30, 0.42, 0.75)
+            corners = [root + v(wide, 0, 0), tip + v(wide * 0.25, 0, 0), tip - v(wide * 0.5, 0.02, 0), root - v(wide, 0.02, 0)]
+            if i < count - (1 if count > 2 else 0):
+                p.tribe()
+            for around in (corners, corners[::-1]):
+                p.poly(around, "flag" if i < count - (1 if count > 2 else 0) else "black")
+            p.plain()
+        if p.level < 2:
+            p.beam((0.65, top + 0.12, side * 0.05), (0.45, top + 0.66, side * 2.08), 0.07, 0.07, "bone")
+            p.beam((-0.55, h * 0.86, 0), (0.45, top + 0.36, side * 1.1), 0.05, 0.05, "wood", caps=False)
+    p.tube((-0.55, top, 0), (0.75, top + 0.10, 0), 0.06, p.at(6, 4, 3), "bone")
+    # Glasses on a swivel, a rest for a long rifle, a small cold lamp.
+    if p.level < 2:
+        p.box((0.95, deck + 0.78, 0.32), (1.55, deck + 0.90, 0.48), "iron", bottom=True)
+        p.tube((1.45, deck + 0.85, 0.40), (2.20, deck + 0.90, 0.40), 0.03, p.at(6, 3), "iron", caps=True)
+        p.tube((1.0, deck + 0.92, -0.42), (1.62, deck + 0.98, -0.42), 0.09, p.at(8, 5), "black", caps="glass")
+        p.glow().tube((1.625, deck + 0.98, -0.42), (1.635, deck + 0.98, -0.42), 0.07, p.at(8, 5), "lamp-cold", caps=True)
+        p.plain()
+    lamp(p, -0.55, h * 1.02 + 0.12, 0, (0.16, 0.2, 0.16), "lamp-cold")
+    if p.level < 1:
+        for k in range(15):
+            y = 0.5 + 0.38 * k
+            p.beam((-0.02, y, -0.24), (-0.02, y, 0.24), 0.04, 0.04, "wood", caps=False)
+    return {"doors": [[w / 2 + 0.4, 0, 0]], "stand": [[0.45, round(deck + 0.05, 3), 0.40], [0.45, round(deck + 0.05, 3), -0.42]], "muzzle": [2.25, round(deck + 0.90, 3), 0.40]}
+
+
 BUILDINGS = {"camp": camp, "shelter": shelter, "greenhouse": greenhouse, "condenser": condenser, "workshop": workshop,
-             "storehouse": storehouse, "barracks": barracks, "infirmary": infirmary, "guard-post": guard_post}
+             "storehouse": storehouse, "barracks": barracks, "infirmary": infirmary, "guard-post": guard_post,
+             "lantern-house": lantern_house, "deep-well": deep_well, "eyrie": eyrie}
 # What each is built of, for its frame and its ruin.
 WALLS = {"camp": ("sheet", "armour"), "shelter": ("container", "rust"), "greenhouse": ("film", "sheet"), "condenser": ("white", "copper"), "workshop": ("container", "rust"),
-         "storehouse": ("white", "sheet"), "barracks": ("armour", "concrete"), "infirmary": ("white", "film"), "guard-post": ("sheet", "rust")}
+         "storehouse": ("white", "sheet"), "barracks": ("armour", "concrete"), "infirmary": ("white", "film"), "guard-post": ("sheet", "rust"),
+         "lantern-house": ("white", "planks"), "deep-well": ("rock", "planks"), "eyrie": ("planks", "tarp")}
 
 
 def frame(p, name, w, h, d):
@@ -1889,6 +2248,8 @@ def broken_floor(p, w, d, key):
 def ruin(p, name, w, h, d):
     """What fire and shells leave of a building."""
     broken_floor(p, w, d, name)
+    # What stood high falls first.
+    h = {"eyrie": 2.6, "lantern-house": 4.6}.get(name, h)
     walls = WALLS[name]
     nx, nz = max(2, round(w / 1.5)), max(2, round(d / 1.5))
     edge = [(-w / 2 + 0.1 + (w - 0.2) * i / nx, d / 2 - 0.1) for i in range(nx)] + [(w / 2 - 0.1, d / 2 - 0.1 - (d - 0.2) * i / nz) for i in range(nz)]
@@ -1920,6 +2281,14 @@ def ruin(p, name, w, h, d):
     p.plain()
     if name == "condenser":
         p.lathe((-0.9, 0.55, -0.6), (1.6, 0.75, 0.9), [(0, 0.62), (1.6, 0.55), (2.3, 0.3)], p.at(10, 6, 4), "white", first="black", last="black")
+    if name == "lantern-house":
+        p.lathe((-1.6, 0.9, 1.0), (1.4, 1.3, -0.4), [(0, 0.95), (1.9, 0.80), (2.0, 1.15), (2.1, 1.15)], p.at(10, 6, 5), "white", first="black", last="black")
+    if name == "deep-well":
+        p.lathe((0, 0.05, 0), (0, 1, 0), [(0, 1.55), (0.55, 1.45), (0.55, 1.08), (0.2, 1.06)], p.at(12, 8, 6), "rock", last="black")
+        p.beam((-1.9, 0.2, -1.4), (1.2, 1.5, 0.7), 0.2, 0.2, "scorched")
+    if name == "eyrie":
+        for x, z in ((1.5, 0.6), (-0.4, 1.7), (-1.2, -1.3)):
+            p.beam((0.2, 0.1, 0.1), (x * 1.7, between(0.4, 1.6, "leg", x), z * 1.7), 0.17, 0.17, "bone")
     if name == "guard-post":
         p.beam((-1.1, 0.1, -1.0), (0.9, 1.9, 0.8), 0.16, 0.16, "rusty")
         p.beam((1.0, 0.1, -1.0), (-0.6, 1.4, 1.2), 0.16, 0.16, "rusty")
@@ -2110,6 +2479,395 @@ def road(p, which):
     return {}
 
 
+# -- what tells the peoples apart ---------------------------------------------------------------------------------------
+#
+# A clan's camp, sign and dress are pieces of their own, put over the shared ones: `camp.<clan>` stands around and on a
+# `building.camp`, `banner.<clan>` beside any building, and `garb.<clan>.<sex>` hangs on the limbs of a survivor of any trade.
+# Each clan has one outline that recurs in all three, and a game gives the tribe's colour.
+
+CLANS = ("lanternfolk", "rustmarch", "saltwalkers", "thornwell", "kestrels")
+
+
+def both(p, corners, cell):
+    """A flat piece seen from either side."""
+    p.poly(corners, cell)
+    p.poly(corners[::-1], cell)
+
+
+def cord(p, a, b, sag, steps, radius=0.03, cell="leather"):
+    """A slack rope; returns the places along it."""
+    a, b = v(a), v(b)
+    at = [a.lerp(b, i / steps) - UP * sag * 4 * (i / steps) * (1 - i / steps) for i in range(steps + 1)]
+    if p.level < 2:
+        for q, r in zip(at, at[1:]):
+            p.beam(q, r, radius, radius, cell, caps=False)
+    return at
+
+
+def camp_lanternfolk(p):
+    """A mast with a wheel of lamps over the hall, and lines of light out to every corner."""
+    top, hub = 3.0, 8.6
+    p.tube((0.4, top, 0), (0.4, hub + 0.7, 0), 0.11, p.at(8, 5, 4), "wood")
+    lantern(p, 0.4, hub + 1.25, 0, 1.05)
+    n = p.at(10, 8, 6)
+    r = 2.35
+    rim = [v(0.4 + math.cos(2 * math.pi * i / n) * r, hub - 0.35, math.sin(2 * math.pi * i / n) * r) for i in range(n)]
+    for i, q in enumerate(rim):
+        p.beam(q, rim[(i + 1) % n], 0.11, 0.11, "wood", caps=False)
+        if p.level < 2:
+            if i % 2 == 0:
+                p.beam((0.4, hub - 0.3, 0), q, 0.08, 0.08, "wood", caps=False)
+            p.beam(q, (0.4, hub + 0.55, 0), 0.025, 0.025, "leather", caps=False)
+        lantern(p, q.x, q.y - 0.42, q.z, 0.52)
+    # A skirt of cloth under the wheel, the tribe's.
+    p.tribe().lathe((0.4, hub - 1.75, 0), (0.4, 20, 0), [(0, 1.45), (0.95, 0.95), (1.45, 0.14)], p.at(10, 7, 5), "flag")
+    p.lathe((0.4, hub - 1.75, 0), (0.4, -20, 0), [(0, 1.45), (0.001, 0.2)], p.at(10, 7, 5), "flag")
+    p.plain()
+    for x in (-5.0, 5.2):
+        for z in (-4.7, 4.7):
+            p.beam((x, FOOT, z), (x * 1.02, 4.3, z * 1.03), 0.15, 0.15, "wood")
+            p.beam((x * 1.02, 4.2, z * 1.03), (x * 0.90, 4.55, z * 0.93), 0.09, 0.09, "wood")
+            lantern(p, x * 0.90, 4.0, z * 0.93, 0.78)
+            line = cord(p, (x * 1.02, 4.3, z * 1.03), (0.4 + math.copysign(1.6, x), hub - 0.4, math.copysign(1.6, z)), 0.7, p.at(6, 3, 2))
+            for q in line[1:-1]:
+                lamp(p, q.x, q.y - 0.18, q.z, (0.22, 0.28, 0.22))
+    if p.level < 1:
+        # Seats around a fire bowl before the door.
+        for i in range(5):
+            a = math.radians(-70 + 35 * i)
+            p.slab((4.7 + math.cos(a) * 1.35, 0.22, math.sin(a) * 1.35), (0.34, 0.44, 0.75), "planks", yaw=-math.degrees(a))
+        p.lathe((4.7, 0.1, 0), (4.7, 1, 0), [(0, 0.2), (0.35, 0.45), (0.4, 0.45), (0.3, 0.0)], 9, "copper")
+        lantern(p, 4.7, 0.62, 0, 0.42)
+    return {}
+
+
+def cog(p, middle, radius, thick, teeth, cell, axis="z", face="iron"):
+    """A toothed wheel standing up, its axle along ``axis``."""
+    x, y, z = middle
+    before = p.frame
+    p.moved(x, y, z, 90 if axis == "x" else 0)
+    n = p.at(teeth * 2, teeth, 8)
+    p.lathe((0, 0, -thick / 2), (0, 0, 1), [(0, radius * 0.86), (thick, radius * 0.86)], n, cell, first=face, last=face)
+    if p.level < 2:
+        for i in range(teeth):
+            a = 360 * i / teeth
+            q = v(math.cos(math.radians(a)), math.sin(math.radians(a)), 0) * radius * 0.92
+            p.slab(q, (radius * 0.24, radius * 0.30, thick), cell, pitch=a)
+        p.tube((0, 0, -thick * 0.8), (0, 0, thick * 0.8), radius * 0.2, p.at(8, 5), "copper", caps=True)
+    p.frame = before
+
+
+def camp_rustmarch(p):
+    """Four stacks, a great cog, and a fence of bonnets and doors: the hall is an engine house."""
+    for i, (z, high) in enumerate(((-2.0, 7.4), (-0.7, 8.4), (0.7, 7.8), (2.0, 6.8))):
+        p.lathe((-3.0, 1.8, z), (-3.0, 20, z), [(0, 0.50), (high - 2.5, 0.38), (high - 2.45, 0.52), (high - 1.8, 0.52)], p.at(10, 6, 5), "rusty", last="black")
+        if p.level < 2:
+            p.lathe((-3.0, high * 0.62, z), (-3.0, 20, z), [(0, 0.47), (0.30, 0.47)], p.at(10, 6), "dark-steel")
+        p.glow().lathe((-3.0, high - 0.02, z), (-3.0, 20, z), [(0, 0.36), (0.02, 0.0)], p.at(10, 6, 5), "lamp-warm")
+        p.plain()
+    p.beam((-3.0, 5.0, -2.3), (-3.0, 5.0, 2.3), 0.16, 0.22, "dark-steel")
+    p.tribe()
+    cog(p, (0.9, 4.25, 2.55), 1.55, 0.30, 10, "flag-plain", face="flag")
+    p.plain()
+    # A boom that holds an engine out over the yard.
+    p.beam((2.2, 2.8, -1.8), (2.2, 6.6, -1.8), 0.26, 0.26, "yellow")
+    p.beam((1.0, 6.5, -1.5), (6.6, 7.2, -3.2), 0.22, 0.30, "yellow")
+    p.beam((2.2, 6.6, -1.8), (4.6, 6.95, -2.55), 0.10, 0.60, "yellow")
+    if p.level < 2:
+        p.beam((6.2, 7.1, -3.1), (6.2, 4.6, -3.1), 0.05, 0.05, "iron", caps=False)
+        p.beam((2.2, 6.6, -1.8), (5.0, 7.0, -2.7), 0.04, 0.04, "iron", caps=False)
+    p.box((5.75, 3.75, -3.45), (6.65, 4.60, -2.75), "dark-steel", top="grate", bottom=True)
+    # The fence: what used to be cars, stood on end along the back and the far side.
+    cells = ("rust", "container", "armour", "sheet", "orange", "rust", "blue")
+    spots = [(-4.6 + 1.42 * i, -4.75, 0) for i in range(7)] + [(-5.55, -3.7 + 1.45 * i, 90) for i in range(6)]
+    for i, (x, z, yaw) in enumerate(spots):
+        high = between(1.5, 2.25, "fence", i)
+        p.slab((x, high / 2 - 0.05, z), (1.34, high, 0.12), cells[i % 7], yaw=yaw + between(-6, 6, "fence", i, "y"), pitch=between(-5, 5, "fence", i, "p"))
+        if p.level < 1:
+            p.beam((x, 0.1, z), (x * 1.09, high + 0.75, z * 1.1), 0.09, 0.09, "steel")
+            if i % 3 == 0:
+                p.moved(x, 0, z, yaw)
+                p.lathe((0, 0.95, 0.07), (0, 0.95, 1), [(0, 0.34), (0.16, 0.34)], 10, "rubber", last=True)
+                p.still()
+    if p.level < 1:
+        for i, (x, z) in enumerate(((5.5, 3.2), (5.9, 2.5), (5.1, 3.9))):
+            p.moved(x, 0, z)
+            for k in range(3 - i):
+                p.lathe((0, 0.24 * k, 0), (0, 5, 0), [(0, 0.40), (0.04, 0.46), (0.18, 0.46), (0.22, 0.40)], 10, "rubber", last="black")
+            p.still()
+    for z in (-2.6, 2.6):
+        lamp(p, -3.0, 5.35, z * 0.9, (0.3, 0.3, 0.3), "lamp-red")
+    return {}
+
+
+def camp_saltwalkers(p):
+    """The hall lies under sail: two masts, three great sheets, ropes to pegs, and wheels that are never far."""
+    for x, high in ((-3.6, 8.2), (3.9, 9.4)):
+        p.tube((x, 0, 0), (x, high, 0), 0.13, p.at(8, 5, 4), "wood")
+        if p.level < 1:
+            p.beam((x, high - 0.9, -0.9), (x, high - 0.9, 0.9), 0.08, 0.08, "wood")
+    # Two sheets down to the ground at either side, the tribe's and bare cloth, and one that stands like a sail.
+    for side, own in ((1, True), (-1, False)):
+        if own:
+            p.tribe()
+        def drape(s, t, side=side):
+            x = -5.4 + 10.8 * s
+            ridge = 5.6 + 1.2 * s - 1.1 * math.sin(math.pi * s)
+            edge = 1.55 + 0.75 * abs(2 * s - 1) + 0.9 * math.sin(math.pi * s)
+            q = t if side > 0 else 1 - t
+            return (x * (1 - 0.10 * (1 - q)), edge + (ridge - edge) * q ** 1.4, side * (5.7 * (1 - q) + 0.06))
+        p.sheet(drape, p.at(9, 5, 3), p.at(5, 3, 2), "flag" if own else "tarp", thick=0.03)
+        p.plain()
+        for s in (0, 0.5, 1):
+            q = v(drape(s, 0 if side > 0 else 1))
+            foot = v(q.x * 1.08, 0, q.z + side * 0.95)
+            if p.level < 2:
+                p.beam(q, foot, 0.035, 0.035, "leather", caps=False)
+                p.beam(foot + UP * 0.25, foot - UP * 0.4, 0.09, 0.09, "wood")
+            p.beam((q.x, 0, q.z), q, 0.09, 0.09, "wood", caps=False)
+    sail = lambda s, t: (3.75 - 3.9 * (1 - t) * s, 6.6 + 2.6 * t + 0.15 * s, 0.55 * math.sin(math.pi * s) * (1 - t) + 0.15)
+    p.tribe().sheet(sail, p.at(5, 3, 2), p.at(4, 3, 2), "flag", thick=0.02)
+    p.plain()
+    if p.level < 2:
+        cord(p, (-3.6, 8.1, 0), (3.9, 9.2, 0), 0.5, p.at(6, 3))
+    for x, z, lean in ((-5.6, 2.9, 14), (-5.7, 0.9, 10), (5.9, -2.7, -12)):
+        p.moved(x, 0.78, z, 90, 0, lean)
+        n = p.at(14, 9, 6)
+        p.lathe((0, 0, -0.08), (0, 0, 1), [(0, 0.80), (0.16, 0.80)], n, "wood", first="rusty", last="rusty")
+        p.still()
+    if p.level < 1:
+        # Bundles, roped and ready.
+        for i, (x, z) in enumerate(((5.7, 1.4), (5.9, 2.2), (5.6, 3.0), (-5.6, -2.4), (-5.8, -3.2))):
+            p.moved(x, 0.32, z, between(0, 180, "roll", i))
+            p.tube((-0.65, 0, 0), (0.65, 0, 0), 0.30, 8, ("pale-cloth", "tarp", "brown-cloth")[i % 3], caps="straw")
+            p.still()
+        for i in range(4):
+            drum(p, 5.2 + 0.55 * (i % 2), 0, -3.6 - 0.6 * (i // 2), 0.26, 0.8, "blue", lid=False)
+    return {}
+
+
+def bramble(p, a, b, high, key, seed=0):
+    """A stretch of thorn hedge between two places on the ground."""
+    a, b = v(*a), v(*b)
+    count = p.at(3, 2, 1)
+    for i in range(count):
+        at = a.lerp(b, (i + 0.5) / count)
+        reach = (b - a).length / count * 0.62
+        p.lump((at.x, high * 0.30, at.z), (max(0.55, reach), high * between(0.62, 0.85, key, seed, i), max(0.55, reach)), p.at(7, 6, 5), p.at(4, 3, 3), "leaf", (key, seed, i), rough=0.30, sink=-0.4)
+    if p.level < 1:
+        for i in range(3):
+            s = (i + 0.5) / 3
+            at = a.lerp(b, s)
+            lean = v(between(-0.7, 0.7, key, seed, i, "x"), high * between(1.0, 1.5, key, seed, i, "y"), between(-0.7, 0.7, key, seed, i, "z"))
+            p.lathe(at, at + lean, [(0, 0.07), (lean.length, 0.005)], 4, "madder-cloth" if i % 2 else "wood")
+
+
+def camp_thornwell(p):
+    """A ring of thorn around the hall, a living roof, and an arch of green to go in by."""
+    n = p.at(18, 14, 12)
+    ring = []
+    for i in range(n + 1):
+        a = 2 * math.pi * i / n
+        x, z = math.cos(a), math.sin(a)
+        square = (abs(x) ** 4 + abs(z) ** 4) ** -0.25
+        ring.append((x * square * 6.4, 0, z * square * 5.7))
+    for i in range(n):
+        a = 2 * math.pi * (i + 0.5) / n
+        # Ways in ahead and at both doors.
+        if math.cos(a) > 0.93 or abs(math.sin(a)) > 0.965:
+            continue
+        bramble(p, ring[i], ring[i + 1], 1.55, "hedge", i)
+    # The roof grows: beds of green over the back, with a band of the tribe's cloth between them.
+    for i, (x, y, z, rx, rz) in enumerate(((-2.7, 3.05, 1.35, 1.35, 1.05), (-2.6, 3.05, -1.4, 1.3, 1.05), (1.2, 3.05, 1.25, 1.35, 1.05), (1.9, 3.0, -1.2, 1.15, 1.0), (-1.2, 3.85, 0, 1.1, 1.05))):
+        p.lump((x, y, z), (rx, 0.62, rz), p.at(8, 6, 5), p.at(4, 3, 3), "leaf", ("roof", i), rough=0.22, sink=-0.3)
+        if p.level < 1:
+            for k in range(5):
+                a = 1.26 * k + i
+                p.lump((x + math.cos(a) * rx * 0.6, y + 0.50, z + math.sin(a) * rz * 0.6), (0.16, 0.17, 0.16), 5, 3, ("fruit", "yellow", "fruit", "orange")[k % 4], ("fruit", i, k), rough=0.1)
+        if p.level < 2:
+            for side in (-1, 1):
+                if side * z > 0.5:
+                    p.sheet(lambda s, t, x=x, side=side: (x - 0.7 + 1.4 * (s if side > 0 else 1 - s), 1.0 + 2.05 * t, side * (3.32 - 1.05 * max(0, t - 0.45))), p.at(3, 2), p.at(3, 2), "leaf", thick=0.0)
+    # The arch, and cloth of the tribe hung in it.
+    steps = p.at(9, 6, 4)
+    arch = [(5.9, 4.1 * math.sin(math.pi * i / steps) ** 0.7 if 0 < i < steps else 0.0, -2.25 * math.cos(math.pi * i / steps)) for i in range(steps + 1)]
+    for a, b in zip(arch, arch[1:]):
+        p.beam(a, b, 0.34, 0.34, "wood", up=(1, 0, 0), caps=False)
+    for i, q in enumerate(arch[1:-1]):
+        p.lump(q, (0.55, 0.50, 0.52), p.at(6, 5, 4), 3, "leaf", ("arch", i), rough=0.35, sink=-0.8)
+    p.tribe()
+    p.sheet(lambda s, t: (5.9 + 0.12 * math.sin(5 * s), 2.35 + 1.5 * t, 1.1 - 2.2 * s), p.at(4, 2, 1), 1, "flag", thick=0.03)
+    p.sheet(lambda s, t: (6.0 + 0.12 * math.sin(5 * s), 2.35 + 1.5 * t, -1.1 + 2.2 * s), p.at(4, 2, 1), 1, "flag")
+    p.box((-0.65, 3.02, -2.0), (0.10, 3.12, 2.0), "flag", bottom=False)
+    p.plain()
+    for z in (-2.2, 2.2):
+        lamp(p, 6.15, 1.55, z, (0.2, 0.3, 0.2), "lamp-blue")
+    return {}
+
+
+def feather(p, root, tip, wide, cell="flag", tribe=True, toward=(1, 0.35, 0)):
+    """A long blade of cloth that shows its breadth ``toward`` a side and its back."""
+    root, tip = v(root), v(tip)
+    along = (tip - root)
+    side = along.cross(v(toward)).normalized() * wide / 2
+    middle = root.lerp(tip, 0.72)
+    if tribe:
+        p.tribe()
+    both(p, [root - side * 0.4, root + side * 0.4, middle + side, tip, middle - side], cell)
+    p.plain()
+
+
+def camp_kestrels(p):
+    """Three spires with wings, high over the hall, and a look-out's perch between them."""
+    for i, (x, z, high) in enumerate(((-4.6, 4.3, 9.0), (4.9, -4.3, 11.2), (-3.9, -4.4, 7.6))):
+        lean = 0.35 if i % 2 else -0.3
+        for k in range(3):
+            a = 2 * math.pi * k / 3 + i
+            p.beam((x + math.cos(a) * 0.85, FOOT, z + math.sin(a) * 0.85), (x + lean * 0.5, high * 0.72, z), 0.13, 0.13, "bone")
+        p.tube((x + lean * 0.4, high * 0.6, z), (x + lean, high, z), 0.09, p.at(6, 4, 3), "bone")
+        if p.level < 2:
+            for y in (1.5, 3.0):
+                s = 0.85 * (1 - y / (high * 0.72))
+                pts = [(x + math.cos(2 * math.pi * k / 3 + i) * s, y, z + math.sin(2 * math.pi * k / 3 + i) * s) for k in range(3)]
+                for a, b in zip(pts, pts[1:] + pts[:1]):
+                    p.beam(a, b, 0.07, 0.07, "wood", caps=False)
+        # Wings of three blades to either side of each spire.
+        count = p.at(4, 3, 2)
+        for side in (-1, 1):
+            for k in range(count):
+                y = high - 0.25 - (high * 0.24) * k / count
+                long = 2.5 - 1.3 * k / count
+                feather(p, (x + lean, y, z), (x + lean - 0.25 - 0.55 * k, y + 0.95 - 1.1 * k / count, z + side * long), 0.62 if p.level < 2 else 1.0, "flag" if k < count - 1 or p.level > 1 else "black", tribe=k < count - 1 or p.level > 1, toward=(0.6, 0.75, 0.3))
+    # A black awning drawn tight from spire to spire, and the perch.
+    deck = 5.3
+    for x, z in ((-1.6, -0.9), (-1.6, 0.9), (0.4, 0)):
+        p.beam((x, 2.9, z), (-0.8 + (x + 0.8) * 0.5, deck, z * 0.5), 0.10, 0.10, "bone")
+    p.lathe((-0.8, deck - 0.1, 0), (-0.8, 20, 0), [(0, 0.5), (0.2, 1.05), (0.75, 1.25), (0.75, 1.1), (0.22, 0.9), (0.2, 0)], p.at(10, 7, 5), "planks", first="wood")
+    for a, b, c in (((-4.4, 5.2, 4.2), (-3.8, 5.0, -4.2), (3.9, 3.2, 0.0)),):
+        both(p, [a, b, c], "slate-cloth")
+    if p.level < 2:
+        for a, b in (((-4.9, 8.6, 4.3), (-0.8, deck + 0.6, 0)), ((5.2, 10.8, -4.3), (-0.8, deck + 0.6, 0)), ((-4.2, 7.2, -4.4), (-0.8, deck + 0.6, 0))):
+            line = cord(p, a, b, 0.5, p.at(6, 3))
+            if p.level < 1:
+                for i, q in enumerate(line[1:-1]):
+                    feather(p, q, q + v(0, -0.75, 0.06), 0.24, "bone" if i % 2 else "black", tribe=False)
+        for z in (-0.35, 0.35):
+            p.tube((0.1, deck + 0.85, z), (0.62, deck + 0.90, z * 1.25), 0.08, p.at(7, 4), "black", caps="glass")
+    lamp(p, 5.25, 11.35, -4.3, (0.2, 0.26, 0.2), "lamp-cold")
+    lamp(p, -4.9, 9.15, 4.3, (0.2, 0.26, 0.2), "lamp-cold")
+    return {}
+
+
+def banner(p, clan):
+    """A clan's sign on a pole, to be known by its outline alone."""
+    high = 4.6
+    p.tube((0, FOOT, 0), (0, high if clan != "saltwalkers" else 5.2, 0), 0.075, p.at(7, 4, 3), "wood")
+    if p.level < 2:
+        p.lathe((0, -0.05, 0), (0, 1, 0), [(0, 0.34), (0.30, 0.22), (0.32, 0.0)], p.at(8, 5), "rock")
+    if clan == "lanternfolk":
+        # A lamp in a ring, and a long cloth with a split hem.
+        n = p.at(14, 9, 6)
+        rim = [v(0, 4.75 + 0.86 * math.sin(2 * math.pi * i / n), 0.86 * math.cos(2 * math.pi * i / n)) for i in range(n)]
+        for a, b in zip(rim, rim[1:] + rim[:1]):
+            p.beam(a, b, 0.09, 0.09, "copper", up=(1, 0, 0), caps=False)
+        lantern(p, 0, 4.75, 0, 0.92)
+        p.tribe()
+        both(p, [(0.09, 3.75, 0.62), (0.09, 1.85, 0.62), (0.09, 2.45, 0), (0.09, 1.85, -0.62), (0.09, 3.75, -0.62)], "flag")
+    elif clan == "rustmarch":
+        p.tribe()
+        cog(p, (0, 4.35, 0), 1.05, 0.14, 8, "flag-plain", axis="x", face="flag")
+        p.plain()
+        for y in (2.45, 2.85):
+            p.slab((0, y, 0), (0.12, 0.16, 1.5), "rusty", roll=0)
+    elif clan == "saltwalkers":
+        p.tube((-0.2, 5.1, 0.0), (0.9, 2.1, 1.9), 0.05, p.at(5, 3, 3), "wood")
+        p.tribe().sheet(lambda s, t: (0.05 + 0.85 * (1 - t) * s + 0.35 * math.sin(math.pi * s) * (1 - t), 2.0 + 3.0 * t, 0.04 + 1.9 * (1 - t) * s), p.at(5, 3, 2), p.at(5, 3, 2), "flag", thick=0.02)
+    elif clan == "thornwell":
+        # A leaf upon a ring of thorn.
+        p.tribe()
+        leaf = [(0.05, 3.15, 0), (0.05, 3.65, 0.72), (0.05, 4.35, 0.78), (0.05, 5.65, 0), (0.05, 4.35, -0.78), (0.05, 3.65, -0.72)]
+        both(p, leaf, "flag")
+        p.plain()
+        p.beam((0.09, 3.1, 0), (0.09, 5.45, 0), 0.07, 0.05, "wood", up=(1, 0, 0))
+        for side in (-1, 1):
+            for y in (3.55, 4.0, 4.45) if p.level < 2 else ():
+                p.beam((0.09, y, 0), (0.09, y + 0.38, side * 0.55), 0.045, 0.04, "wood", up=(1, 0, 0), caps=False)
+        for i in range(p.at(5, 3, 2)):
+            a = 2 * math.pi * i / p.at(5, 3, 2)
+            p.lump((math.cos(a) * 0.32, 2.75, math.sin(a) * 0.32), (0.36, 0.30, 0.36), p.at(6, 5, 4), 3, "leaf", ("wreath", i), rough=0.35, sink=-0.8)
+    else:
+        for side in (-1, 1):
+            count = p.at(4, 3, 2)
+            for k in range(count):
+                feather(p, (0.04 * k, 4.5 - 0.28 * k, side * 0.04), (-0.15 * k, 5.5 - 0.95 * k, side * (1.75 - 0.33 * k)), 0.46 if p.level < 2 else 0.8, "flag" if k < count - 1 or p.level > 1 else "black", tribe=k < count - 1 or p.level > 1)
+        p.lump((0.05, 4.62, 0), (0.2, 0.26, 0.16), p.at(6, 5, 4), 3, "bone", "head", rough=0.05, sink=-1)
+    p.plain()
+    return {}
+
+
+def garb(p, clan, sex):
+    """What a clan wears over any trade: it leaves the hands, the face and what a trade wears on its head free."""
+    wide, _, _, _, tall = SHAPES[sex]
+    few, turn = p.at(10, 6, 4), math.pi / 4 if p.level > 1 else 0.0
+    p.nodes = {"chest": (None, v(0, WAIST, 0))}
+    p.on("chest", None, (0, WAIST, 0))
+    if clan == "lanternfolk":
+        # A pole over the shoulder with a light at its end, and a pale hood laid back.
+        p.beam((-0.36, 1.02, 0.12 * wide), (-0.30, 2.18, 0.20 * wide), 0.035, 0.035, "wood", up=(1, 0, 0))
+        if p.level < 2:
+            p.beam((-0.30, 2.16, 0.20 * wide), (0.02, 2.24, 0.24 * wide), 0.03, 0.03, "wood")
+        lantern(p, 0.02 if p.level < 2 else -0.2, 2.06, 0.24 * wide, 0.27)
+        p.loft([(1.435, -0.02, 0, 0.19, 0.265 * wide), (1.53, -0.03, 0, 0.13, 0.16), (1.575, -0.05, 0, 0.105, 0.12)][::p.at(1, 1, 2)], few, "pale-cloth", phase=turn)
+    elif clan == "rustmarch":
+        # Plates on both shoulders, one a cog, and two pipes up the back.
+        for side in (-1, 1):
+            z = side * 0.275 * wide
+            p.slab((0.0, 1.48, z), (0.34, 0.06, 0.24), "rust" if side < 0 else "yellow", roll=side * 24)
+            if p.level < 2:
+                p.slab((0.0, 1.37, z + side * 0.075), (0.30, 0.05, 0.18), "steel", roll=side * 52)
+            p.tube((-0.39, 1.02, side * 0.085), (-0.42, 1.86 if side < 0 else 1.72, side * 0.10), 0.042, p.at(6, 4, 3), "rusty")
+        p.box((-0.43, 1.02, -0.15), (-0.355, 1.20, 0.15), "iron", bottom=p.level < 2)
+    elif clan == "saltwalkers":
+        # Wrapped to the chin, and a long cloth that streams behind.
+        p.loft([(1.43, 0.0, 0, 0.185, 0.23 * wide), (1.50, 0.015, 0, 0.165, 0.175), (1.575, 0.01, 0, 0.12, 0.115)][::p.at(1, 1, 2)], few, "pale-cloth", phase=turn)
+        long = 0.42 if sex == "woman" else 0.62
+        p.tribe().sheet(lambda s, t: (-0.37 - 0.42 * (1 - t) - 0.05 * math.sin(5 * s), long + (1.50 - long) * t, (1 - 2 * s) * -(0.17 + 0.17 * (1 - t))), p.at(4, 2, 1), p.at(3, 2, 1), "flag", thick=0.015)
+    elif clan == "thornwell":
+        # A mantle of leaves, and an apron before and behind.
+        count = p.at(9, 6, 4)
+        for i in range(count):
+            a = 2 * math.pi * (i + 0.5) / count
+            c, s = math.cos(a), math.sin(a)
+            root, tip = v(c * 0.10, 1.53, s * 0.13), v(c * 0.29, 1.36, s * 0.40 * wide)
+            across = v(-s * 0.115, 0, c * 0.15) * (9 / count)
+            middle = root.lerp(tip, 0.55) + UP * 0.03
+            p.poly([root, middle - across, tip, middle + across][::-1], "leaf")
+        for x, out, low in ((0.185, 0.26, 0.55), (-0.355, -0.42, 0.50)):
+            corners = [(out, low, -0.14), (out, low, 0.14), (x, 1.12, 0.11), (x, 1.12, -0.11)]
+            both(p, corners, "medic-green")
+        if sex == "woman" and p.level < 2:
+            # The key of the well.
+            p.beam((0.205, 1.30, 0), (0.205, 1.02, 0), 0.035, 0.03, "yellow", up=(1, 0, 0))
+            p.slab((0.205, 1.045, 0.04), (0.03, 0.04, 0.09), "yellow")
+    else:
+        # Two folded wings that stand off the shoulders, and a high dark collar.
+        for side in (-1, 1):
+            count = p.at(4, 3, 1)
+            for k in range(count):
+                s = k / max(1, count - 1)
+                own = k < count - 1 or count == 1
+                feather(p, (-0.10 - 0.06 * s, 1.52 - 0.04 * s, side * 0.16 * wide), (-0.46 - 0.05 * s, 1.52 - 0.72 * s if count > 1 else 1.1, side * (0.62 - 0.24 * s)), 0.21 if count > 1 else 0.5, "flag" if own else "black", tribe=own)
+        p.loft([(1.45, -0.02, 0, 0.13, 0.15), (1.62, -0.05, 0, 0.145, 0.145)], few, "slate-cloth", phase=turn)
+        if p.level < 1:
+            p.loft([(1.62, -0.05, 0, 0.145, 0.145), (1.46, -0.02, 0, 0.125, 0.14)], few, "black", phase=turn)
+    p.plain()
+    p.resize(None, tall)
+    return {}
+
+
+CAMPS = {"lanternfolk": camp_lanternfolk, "rustmarch": camp_rustmarch, "saltwalkers": camp_saltwalkers, "thornwell": camp_thornwell, "kestrels": camp_kestrels}
+
+
 PIECES = {}
 for _trade in TRADES:
     for _sex in SEXES:
@@ -2117,7 +2875,14 @@ for _trade in TRADES:
 for _age in AGES:
     for _sex in ("girl", "boy"):
         PIECES[f"person.{_age}.{_sex}"] = lambda p, t=_age, b=_sex: person(p, t, b)
-PIECES.update({"vehicle.truck": truck, "vehicle.buggy": buggy, "wreck.truck": lambda p: wreck(p, "truck"), "wreck.buggy": lambda p: wreck(p, "buggy")})
+PIECES.update({"vehicle.truck": truck, "vehicle.buggy": buggy, "vehicle.ram": ram, "vehicle.wain": wain})
+for _of in ("truck", "buggy", "ram", "wain"):
+    PIECES[f"wreck.{_of}"] = lambda p, o=_of: wreck(p, o)
+for _clan in CLANS:
+    PIECES[f"camp.{_clan}"] = lambda p, c=_clan: CAMPS[c](p)
+    PIECES[f"banner.{_clan}"] = lambda p, c=_clan: banner(p, c)
+    for _sex in SEXES:
+        PIECES[f"garb.{_clan}.{_sex}"] = lambda p, c=_clan, b=_sex: garb(p, c, b)
 for _good in LOADS:
     PIECES[f"load.{_good}"] = lambda p, g=_good: load(p, g)
     PIECES[f"pack.{_good}"] = lambda p, g=_good: bundle(p, g)
@@ -2134,7 +2899,7 @@ for _i in (1, 2, 3):
 PIECES.update({"scenery.hulk": hulk, "scenery.scrub-1": lambda p: scrub(p, 1), "scenery.scrub-2": lambda p: scrub(p, 2), "scenery.road": lambda p: road(p, 1)})
 
 # How far occlusion reaches, and the ground it counts.
-REACH = {"person": (0.35, 0.0), "pack": (0.3, None), "load": (0.8, 1.08), "vehicle": (1.2, 0.0), "wreck": (1.2, 0.0)}
+REACH = {"person": (0.35, 0.0), "garb": (0.35, None), "pack": (0.3, None), "load": (0.8, 1.08), "vehicle": (1.2, 0.0), "wreck": (1.2, 0.0)}
 
 
 def material(images):

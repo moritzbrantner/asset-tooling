@@ -8,7 +8,7 @@ import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
-import { WASTELAND_DESCRIPTOR_ATTACHMENT, WASTELAND_MATERIAL, WASTELAND_BUILDINGS, WASTELAND_PIECE_NAMES, WASTELAND_PIECES, WASTELAND_RELEASE, buildWastelandKit, createWastelandSpec, wastelandClips, wastelandKey } from "../../../scripts/build-wasteland-kit.ts";
+import { WASTELAND_DESCRIPTOR_ATTACHMENT, WASTELAND_MATERIAL, WASTELAND_BUILDINGS, WASTELAND_CLANS, WASTELAND_LEAST_SPARED, WASTELAND_PIECE_NAMES, WASTELAND_PIECES, WASTELAND_RELEASE, buildWastelandKit, createWastelandSpec, wastelandClips, wastelandKey } from "../../../scripts/build-wasteland-kit.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
 test("a wasteland spec runs the packaged recipe for exactly one piece and level", () => {
@@ -40,6 +40,8 @@ test("the recipe builds a verified kit on one atlas that moves and stands right"
         const colour = primitive.getAttribute("COLOR_0");
         assert.ok(colour, `${piece} carries its occlusion in COLOR_0`);
         const uv = primitive.getAttribute("TEXCOORD_0")!;
+        // 32 bytes a corner: light in one byte, places on the atlas in two.
+        assert.deepEqual([colour, uv].map((accessor) => [accessor!.getArray()!.constructor, accessor!.getNormalized()]), [[Uint8Array, true], [Uint16Array, true]], `${piece} is packed`);
         assert.ok(uv.getMinNormalized([]).every((value) => value >= 0) && uv.getMaxNormalized([]).every((value) => value <= 1), `${piece} stays on the atlas`);
       }
     }
@@ -51,6 +53,7 @@ test("the recipe builds a verified kit on one atlas that moves and stands right"
       const asset = byKey[wastelandKey(piece)];
       const levels = asset.lods.levels;
       for (let index = 1; index < levels.length; index += 1) assert.ok(levels[index].triangles * 2 <= levels[index - 1].triangles, `${piece}: ${levels[index].variant} at least halves`);
+      for (let index = 1; index < levels.length; index += 1) assert.ok(levels[index - 1].triangles - levels[index].triangles >= WASTELAND_LEAST_SPARED, `${piece}: ${levels[index].variant} is worth an asset`);
       assert.equal(levels.at(-1).minScreenSize, 0);
       // What a match draws by the hundred gets down to its last ceiling.
       if (/^(person|vehicle|building)/.test(piece)) assert.ok(levels.at(-1).triangles <= WASTELAND_PIECES[piece]!.ceiling[2], `${piece}: ${levels.at(-1).triangles} triangles far away`);
@@ -73,6 +76,16 @@ test("the recipe builds a verified kit on one atlas that moves and stands right"
         for (const wheel of asset.wheels) assert.ok(asset.parts.find((part: any) => part.node === wheel).origin[1] > 0.3, `${piece} ${wheel} turns about its middle`);
       }
     }
+    // A garb hangs on limbs that every figure of its sex has at every level, and says whose it is.
+    for (const clan of WASTELAND_CLANS) {
+      for (const sex of ["woman", "man"]) {
+        const nodes = byKey[wastelandKey(`garb.${clan}.${sex}`)].parts.filter((part: any) => !part.layer);
+        const limbs = byKey[wastelandKey(`person.soldier.${sex}`)].parts;
+        for (const node of nodes) assert.deepEqual(limbs.find((limb: any) => limb.node === node.node)?.origin, node.origin, `${clan}'s ${sex} wears it on the ${node.node}`);
+      }
+      for (const piece of [`camp.${clan}`, `banner.${clan}`]) assert.ok(byKey[wastelandKey(piece)].parts.some((part: any) => part.layer === "tribe"), `${piece} has the tribe's colour`);
+    }
+    assert.ok(byKey[wastelandKey("vehicle.ram")].gun.muzzle[0] > 2, "the ram's gun reaches over its prow");
     for (const [name, solid] of Object.entries(WASTELAND_BUILDINGS)) {
       const { bounds, collisionProxies, doors } = byKey[wastelandKey(`building.${name}`)];
       assert.deepEqual(collisionProxies[0].size, [...solid], `${name} collides as in the simulation`);
