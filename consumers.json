@@ -397,6 +397,12 @@
       "pinFile": "assets/shade-workshop.pin.json"
     },
     {
+      "repo": "moenarch-games/household",
+      "release": "household-kit",
+      "updates": "renovate",
+      "pinFile": "assets/household-kit.pin.json"
+    },
+    {
       "repo": "moenarch-games/raid-defense",
       "release": "raid-forest",
       "note": "visualization/scripts/stage-raid-forest.ts checks the rolling tar against the pin; update its assetToolingPullRequest by hand",

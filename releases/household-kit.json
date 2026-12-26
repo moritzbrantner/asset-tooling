@@ -1,0 +1,11 @@
+{
+  "script": "scripts/build-household-kit.ts",
+  "blender": true,
+  "lfs": true,
+  "ktx": true,
+  "budget": {
+    "materials": 15,
+    "textureMemoryMB": 1,
+    "downloadMB": 9
+  }
+}
