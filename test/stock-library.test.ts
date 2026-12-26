@@ -183,3 +183,34 @@ test("repair a collapsed UV without moving a corner or changing the adjacent tri
   expect(p.getAttribute("TANGENT")).toBeTruthy();
   expect(await repairStockUVs(doc)).toBe(0);
 });
+
+import { roomPlan } from "../scripts/stock-library.ts";
+test("scaled wing and cellar route reaches both sides of each sliding portal", () => {
+  for (const floors of [2,3,5]) {
+    const input = { floors, door: -.78, scale:[1.2,1.1] as [number,number], wing:"loft" as const, cellar:true };
+    const plan = roomPlan(input)!;
+    const path = navigation(input)!;
+    expect(path[0]).toEqual(path.at(-1)!);
+    expect(plan.rooms.length).toBe(floors*2+1);
+    expect(plan.portals.length).toBe(floors*2);
+    for (const room of plan.rooms)
+      expect(path.some(([x,y,z]) => x>room.min[0]! && x<room.max[0]! && y===room.min[1] && z>room.min[2]! && z<room.max[2]!)).toBe(true);
+    expect(path.some(p => p[1] === -3)).toBe(true);
+    expect(() => navigation({ floors, door: -.65, cellar:true })).toThrow("Invalid connected plan");
+  }
+});
+
+import { islands } from "../scripts/stock-sliders.ts";
+test("door binding keeps an intersecting rail whole across split normal seams", () => {
+  const doc = new Document();
+  const buffer = doc.createBuffer();
+  const part = doc.createPrimitive().setIndices(doc.createAccessor().setBuffer(buffer).setType("SCALAR")
+    .setArray(new Uint16Array([0,1,2, 3,4,5, 6,7,8])));
+  part.setAttribute("POSITION", doc.createAccessor().setBuffer(buffer).setType("VEC3")
+    .setArray(new Float32Array([0,0,0, 0,1,0, 1,0,0, 0,0,0, 1,0,0, 0,0,3, .1,.1,.1, .2,.1,.1, .2,.1,.2])));
+  const groups = islands(part);
+  expect(groups.length).toBe(2);
+  expect(groups[0]!.vertices.size).toBe(6);
+  expect(groups[0]!.bounds.max).toEqual([1,1,3]);
+  expect(groups[1]!.vertices.size).toBe(3);
+});

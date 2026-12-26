@@ -44,3 +44,9 @@ The optional `layers` object accepts strengths from zero to one for rain, soot, 
 Stock reduction can collapse the UVs of a surviving triangle across a chart boundary. [UV repair](../scripts/stock-uv.ts) reprojects affected faces at the material's median scale, using unit scale if none survive. It regenerates tangent frames with MikkTSpace, then welds compatible corners. This can add seam vertices. Both new reductions and repacks of previously checked stock levels use the repair. Full detail, placement and contact files are preserved. Degenerate positions are errors. This step assumes tiling stock maps. Keep uniquely baked or skinned surfaces in their own pipeline.
 
 Run `bun test test/stock-library.test.ts` and `bun run typecheck`. Inspect the delivered levels in the Studio workshop and compare matched Worldgen flights. A UV check alone gives no guarantee of seamless shading.
+
+## Check a connected house
+
+An enterable stock part with a door and floor count carries a local route in metres. A connected wing adds named rooms and portals. An optional cellar extends the route below ground and back out. The packing step binds movable leaves to complete connected pieces of the full-detail display, including across UV seams. It rejects missing or welded pieces. The stored primitive and vertex indices belong to this exact level and must be rebuilt after geometry edits. Each travel vector is relative to the exported pose.
+
+Run `bun scripts/stock-walk.ts /work/stock` after packing. The capsule must complete the return route. Each negative check closes one opening at a time and requires the route to stop. The checks cover the sampled path and authored contacts. They do not prove reachability of arbitrary positions or alter a game's rules.

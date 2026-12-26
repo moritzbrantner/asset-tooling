@@ -1,9 +1,10 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { join } from "node:path";
-import { navigation, type Placement, type Waypoint } from "./stock-library.ts";
+import { navigation, roomPlan, type Placement, type Waypoint } from "./stock-library.ts";
 
 type Box = { min: [number, number, number]; max: [number, number, number] };
-type Building = { key: string; options: Placement; path: Waypoint[]; contacts: (Box & { role: string; shape: string; boxes: Box[] })[] };
+type Slider = Box & { kind: string; travel: number[]; contact?: string };
+type Building = { key: string; sliders?: Slider[]; plan?: ReturnType<typeof roomPlan>; options: Placement; path: Waypoint[]; contacts: (Box & { role: string; shape: string; boxes: Box[] })[] };
 
 export function traverse(boxes: Box[], path: Waypoint[], sz: number) {
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -63,23 +64,32 @@ if (import.meta.main) {
   console.log(checkContacts(parts));
   const interiors = parts.filter((p) => p.options.door !== undefined);
   if (!interiors.length) throw new Error("No interiors");
-  for (const { key, options, contacts, path } of interiors) {
+  for (const { key, options, contacts, path, plan, sliders } of interiors) {
     const boxes = contacts.find((c) => c.role === "collision")!.boxes;
     if (JSON.stringify(path) !== JSON.stringify(navigation(options))) throw new Error("Stale path for " + key);
     const run = (shapes: Box[]) => traverse(shapes, path, options.scale?.[1] ?? 1);
     const frames = run(boxes);
-    let stopped = false;
-    try {
-      run([
-        ...boxes,
-        { min: [-3, 0, 1.9 * (options.scale?.[1] ?? 1)], max: [3, 2.4, 2.1 * (options.scale?.[1] ?? 1)] },
-      ]);
-    } catch (error) {
-      if (!String(error).includes("Cannot reach")) throw error;
-      stopped = true;
+    if (JSON.stringify(plan) !== JSON.stringify(roomPlan(options))) throw new Error("Stale room plan for " + key);
+    const barriers: Box[] = [{ min: [-3, 0, 1.9 * (options.scale?.[1] ?? 1)], max: [3, 2.4, 2.1 * (options.scale?.[1] ?? 1)] }];
+    if (plan) {
+      const doors = sliders?.filter(s=>s.kind==="door") ?? [];
+      if (doors.length !== plan.rooms.filter(r=>r.use==="stair").length) throw new Error("Missing door controls");
+      for (const door of doors) {
+        const shift = (p: number[]) => p.map((v,i)=>v+door.travel[i]!) as Box["min"];
+        barriers.push({min:shift(door.min),max:shift(door.max)});
+      }
     }
-    if (!stopped) throw new Error("Controller walked through closed door");
-    console.log(key, frames, "frames, blocked control stopped");
+    for (const barrier of barriers) {
+      let stopped = false;
+      try {
+        run([...boxes,barrier]);
+      } catch (error) {
+        if (!String(error).includes("Cannot reach")) throw error;
+        stopped = true;
+      }
+      if (!stopped) throw new Error("Controller walked through closed door");
+    }
+    console.log(key, frames, "frames,", barriers.length, "blocked controls stopped");
   }
 }
 
