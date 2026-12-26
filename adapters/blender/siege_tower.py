@@ -91,7 +91,6 @@ def storey(p, state):
             continue
         p.box((x - 0.1, 0, z - 0.1), (x + 0.1, 1.0, z + 0.1), timber, bottom=False)
     # The floor over it, a hatch left where the ladder comes up.
-    drop = 0.22 if staved else 0.0
     for i in range(7):
         x0 = -LONG + 2 * LONG * i / 7
         if burnt and i in (2, 4) or staved and i == 5:
@@ -99,7 +98,9 @@ def storey(p, state):
         low, high = 0.94, 1.0 - 0.008 * C["rnd"]("floor", i)
         from_z = -0.38 if i in (1, 2) else -WIDE + 0.05
         if staved and i > 3:
-            p.slab(((x0 + 0.3), 0.97 - drop * (i - 3) / 3, 0), (0.58, 0.05, 2 * WIDE - 0.2), board, roll=5 * (i - 3))
+            # Fallen in on one side, still up on the other.
+            tilt = 5 * (i - 3)
+            p.slab((x0 + 0.3, 0.97 - (WIDE - 0.1) * math.sin(math.radians(tilt)), 0), (0.58, 0.05, 2 * WIDE - 0.2), board, roll=tilt)
         else:
             p.box((x0 + 0.01, low, from_z), (x0 + 0.59, high, WIDE - 0.05), board, bottom=True)
     for z in (-WIDE + 0.09, WIDE - 0.09):
