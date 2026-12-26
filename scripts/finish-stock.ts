@@ -71,7 +71,32 @@ function surface(name: string) {
 
 const io = new NodeIO();
 const roles = ["display", "collision", "hit", "hurt"];
-type Step = { id: string; group: string; outputs: { key: string; glb: { path: string } }[] };
+type Step = {
+  id: string;
+  group: string;
+  request: { geometry: Record<string, { glb: string } | null> };
+  outputs: { key: string; glb: { path: string } }[];
+};
+
+// Keep the named boxes of a fitted proxy. Its overall min/max alone would close every passage.
+async function proxyGeometry(step: Step, nodes: Step[], run: string, triangles: number) {
+  if (step.group === "Wheel Bounds" && triangles === 44) return { shape: "cylinder-x" };
+  if (step.group === "Part Bounds" && triangles === 12) return { shape: "box" };
+  if (step.group !== "Fit Parts") throw new Error("Unexpected proxy geometry for " + step.id);
+
+  const boxes = [];
+  for (const input of Object.values(step.request.geometry)) {
+    if (!input) continue;
+    const source = nodes.find(node => node.outputs.some(o => o.key === "mesh" && o.glb.path === input.glb));
+    if (source?.group !== "Part Bounds") throw new Error(step.id + " expects only Part Bounds inputs");
+    const doc = await io.read(resolve(run, input.glb));
+    const { min, max } = getBounds(doc.getRoot().listScenes()[0]!);
+    if (min.some((low, axis) => !(low < max[axis]!))) throw new Error(source.id + " has no volume");
+    boxes.push({ id: source.id, min, max });
+  }
+  if (triangles !== 12 * boxes.length) throw new Error(step.id + " does not match its box count");
+  return { shape: "compound", boxes };
+}
 
 export async function finishStock(run: string, out: string) {
   const { nodes }: { nodes: Step[] } = JSON.parse(await readFile(resolve(run, "geometry.json"), "utf8"));
@@ -79,7 +104,7 @@ export async function finishStock(run: string, out: string) {
   for (const role of roles) {
     const step = nodes.find(node => node.id === role);
     const source = step?.outputs.find(o => o.key === "mesh");
-    if (!source) {
+    if (!step || !source) {
       if (role === "display") throw new Error("Missing display.mesh");
       continue;
     }
@@ -103,12 +128,8 @@ export async function finishStock(run: string, out: string) {
         mat.setBaseColorTexture(texture("colour")).setNormalTexture(texture("normal"));
       }
       await doc.transform(dedup(), join(), unweld(), tangents({ generateTangents }), weld(), prune());
-    } else {
-      const wheel = role === "collision" && step?.group === "Wheel Bounds";
-      if (wheel ? triangles !== 44 : step?.group !== "Part Bounds" || triangles !== 12) {
-        throw new Error("Unexpected proxy geometry for " + role);
-      }
     }
+    const geometry = role === "display" ? { shape: "mesh" } : await proxyGeometry(step, nodes, run, triangles);
     const path = role + ".glb";
     await mkdir(out, { recursive: true });
     const bytes = await io.writeBinary(doc);
@@ -118,8 +139,7 @@ export async function finishStock(run: string, out: string) {
     });
     if (issues.numErrors || issues.numWarnings) throw new Error(path + ": " + JSON.stringify(issues.messages));
     await writeFile(resolve(out, path), bytes);
-    const shape = role === "display" ? "mesh" : step?.group === "Wheel Bounds" ? "cylinder-x" : "box";
-    files.push({ role, path, shape, triangles, ...bounds });
+    files.push({ role, path, ...geometry, triangles, ...bounds });
   }
   await writeFile(resolve(out, "parts.json"), JSON.stringify({ files }, null, 2) + "\n");
   return files;
