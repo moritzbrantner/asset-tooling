@@ -1,0 +1,5 @@
+{
+  "note": "The Victorian family of the Geometry Nodes library (docs/geometry-nodes.md#victorian-terrace): 17 runs of Victorian Terrace, with no outside tool and no canonical payload. On the shared machine at load 15 the file took 5 min 40 s on 2026-12-25. It is a suite of its own because in the recipes suite it left that job at 29 of its 35 minutes with tests still to run (#1450).",
+  "timeout": 25,
+  "lfs": []
+}

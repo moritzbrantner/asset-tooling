@@ -124,7 +124,7 @@ export const GROUP_PROFILES = {
   baked: ["Rock Field"],
   "by-materials": [
     "Infinigen Table", "Table", "Infinigen Chair", "Chair", "Infinigen Bench", "Bench", "Infinigen Sofa", "Sofa",
-    "Infinigen Boulder", "Boulder", "Bedded Rock", "French House", "Town House", "Street Sweep",
+    "Infinigen Boulder", "Boulder", "Bedded Rock", "French House", "Town House", "Victorian Terrace", "Street Sweep",
     // Town House's parts (docs/geometry-nodes.md#the-parts-of-a-house). Levels are meant for the house Join Parts
     // makes of them; no run has built a part's own levels yet.
     "Door", "Window", "Windows", "Walls", "Timber Frame", "Wall Stones", "Flower Boxes", "Roof", "Dormers", "Chimneys", "Join Parts",

@@ -1,6 +1,6 @@
 {
-  "note": "The geometry node groups, mesh operations and recipes that belong to no kit. The comparisons against outside tools are in test/blender/oracles (#1310). On the hosted runner on 2026-12-23 the whole suite took 18 min 42 s (#1314); on a slower runner the same day its files took 22 minutes of #1289's 63-minute run, and the limit is set from that.",
-  "timeout": 35,
+  "note": "The geometry node groups, mesh operations and recipes that belong to no kit. The comparisons against outside tools are in test/blender/oracles (#1310). On the hosted runner on 2026-12-23 the whole suite took 18 min 42 s (#1314); on a slower runner the same day its files took 22 minutes of #1289's 63-minute run, and the limit was set from that, at 35. By 2026-12-25 the suite had grown to that limit: passing runs took 19, 29 and 31 minutes by the runner they got, and main and two branches were cancelled at 35 with every finished test passing (#1450). Every listing of the library builds every family's groups (#1449), so each new family adds to it: on a slow runner a listing took 97 s with the Victorian family and the tests add up to 35 min 24 s. It has 45.",
+  "timeout": 45,
   "lfs": [
     "assets/canonical/quaternius.universal-base-characters-standard.*/**",
     "assets/canonical/quaternius.modular-character-outfits-fantasy-standard.*/**",

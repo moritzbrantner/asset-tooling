@@ -872,6 +872,134 @@ where `out` is `house_along` turned a quarter to the right. `hold` is the point'
 
 Working fields are named `house_*`, and a part takes them off the meshes it hands on. To add a part, write a function in the family module that makes a `Part`, declares its sockets and builds between `start()` and `handed_on()`, and name it in `PARTS` and `GROUPS`; a part of another family copies the fields above, not the module.
 
+## Victorian Terrace
+
+[Victorian Terrace](../adapters/blender/geometry_nodes/victorian.py) builds the outside of a row of British terraced houses in brick, of the kind built street after street between about 1870 and 1900: a door and a canted bay window at the front, sash windows, a slate roof with its ridge along the street, chimney stacks on the party walls, front steps and a small walled front area. It takes no geometry. The row stands on the pavement, centred on its main walls' footprint, its front towards glTF +Z and the street along X. All sizes are metres.
+
+**This is a first version. The owner has not yet seen or approved its look.** No game uses it yet, so there is no game camera to match ([style references](style-references/README.md) has none for it): the pictures are standalone renders at the Town House's level of detail.
+
+![One house from the street](../review/victorian-terrace/three-quarter.jpg)
+
+![The front straight on, and the back](../review/victorian-terrace/front-and-back.jpg)
+
+![The bay window, the door and the front area](../review/victorian-terrace/close.jpg)
+
+![A row of six from one group: Houses 6, both ends, Bay Window 2, Ornament 2, Variety 0.7, Seed 7](../review/victorian-terrace/row.jpg)
+
+![The same row straight on](../review/victorian-terrace/row-front.jpg)
+
+The bricks in these pictures are drawn by the review's own shader on the group's UVs. The group gives every slot a plain colour, as Town House does, and a UV map in metres for a consumer's textures.
+
+| Setting | Default | |
+| --- | --- | --- |
+| **Seed** | 42 | The colour of every front door and, with Variety, which pairs of houses differ. |
+| **Houses** | 1 | Houses in the row, 1 to 24. |
+| **Frontage** | 4.88 (16 ft) | Street taken by one house, from party wall to party wall. |
+| **Depth** | 7.92 (26 ft) | From the front wall to the back wall. The ridge is over its middle. |
+| **Floors** | 2 | Two or three storeys under the roof. |
+| **Storey Height** | 3.05 | From the ground floor to the floor above. Upper storeys are 0.93 of it. |
+| **Steps** | 2 | Steps up to the front door; the ground floor is that many risers of 165 mm above the pavement. |
+| **Bay Window** | 1 | 0 none, 1 on the ground floor, 2 through two storeys. One of the [window settings](#windows). |
+| **Door On Right** | off | Which side the first house's door is on, seen from the street. |
+| **Ornament** | 1 | 0: plain stone lintels and sills. 1: lintels that stand out, with keystones, a string course at the first floor, and stone pilasters beside the front door. 2: also a corbelled course with dentils under the eaves and a cornice on the bay. 3: also a hood on brackets over the door. |
+| **Window Width**, **Window Height**, **Sill Height**, **Panes Across**, **Panes Up**, **Arched Heads** | | See [Windows](#windows). |
+| **Roof Pitch** | 30° | Degrees the roof rises from the eaves. |
+| **Slate Course** | 0.203 (8 in) | Slope shown by one course of slates. 0 leaves a plain slab. |
+| **Chimney Height** | 0.9 | The stacks over the ridge, without their pots. 0 leaves them out. |
+| **Front Area** | 1.8 (6 ft) | Between the front wall and the pavement, with a low wall, gate piers and half of each neighbour's wall. Under 0.9 the house stands on the pavement and keeps only its steps. |
+| **Left End**, **Right End** | off | Whether the row ends there with a gable wall in brick and a verge. Off leaves a flat party wall, in its own slot, for the next piece. |
+| **Variety** | 0 | How far pairs of houses differ. See below. |
+
+### Windows
+
+Seven settings shape the windows. Each does one thing, and each is cut down where the house has no room for it, so no value builds a window through a floor or a party wall.
+
+![The default house; Window Width 0.95 and Window Height 2.1; Arched Heads with Panes Across 3 and Panes Up 2](../review/victorian-terrace/windows.jpg)
+
+| Setting | Default | Limits | |
+| --- | --- | --- | --- |
+| **Window Width** | 1.22 (4 ft) | 0.6 to 1.8 | The opening of a room's sash window, in the brick. The window over the door is two thirds of it, and a bay's front is one window and its two piers wide. Cut down to the room's wall less 0.7 m. |
+| **Window Height** | 1.83 (6 ft) | 1 to 2.4 | From sill to head on the ground floor. Upper windows are 0.88 of it. Cut down to leave 0.33 m of wall, a lintel's worth, under the floor above. |
+| **Sill Height** | 0.76 (2 ft 6 in) | 0.3 to 1.2 | From a floor up to the sills of its windows. |
+| **Panes Across** | 2 | 1 to 4 | Panes side by side in each sash, with a glazing bar between two. 1 is one pane over one, 2 the Victorian two over two. A sash under 0.7 m wide, such as a bay's sides, keeps one. |
+| **Panes Up** | 1 | 1 to 3 | Rows of panes in each sash. Panes Across 3 with Panes Up 2 is the older six over six. |
+| **Arched Heads** | off | | An arch of brick over the windows and doors of the flat walls, in the slot Arch Brick, where a stone lintel was. The arch rises an eighth of the opening's width and fills the opening's upper corners back to the frame; the frame behind it stays square. A bay keeps its band of stone. |
+| **Bay Window** | 1 | 0 to 2 | No bay, a bay on the ground floor, or one through two storeys. |
+
+A door's head stays level with the ground-floor windows' heads, but never lower than its leaf and a fanlight need. With Ornament 1 and more a keystone sits in a lintel and in an arch alike.
+
+### A row
+
+**Houses** builds the whole row as one mesh, and that is how a street should be made: the walls, the roof, the eaves and the ridge then run through, with no wall between two houses built twice. Neighbours are mirror images, as terraces were built: doors stand in pairs, and the rooms beside them back on to each other, so their fireplaces share a stack on the party wall. Each house builds its own half of that stack, with a pot for each of its fireplaces (one in the front room and one in the back room on every floor). A lone house therefore has a stack one flue wide, flush with its party wall. A stack stands on the roof astride the ridge, its underside following both slopes, so no part of it lies in the plane of the wall below. A downpipe stands on every second party line, between two doors: the house with its door on the left has it.
+
+Rows also meet when they are placed: two groups set a whole number of frontages apart, the second with **Door On Right** switched as the count requires, touch on one plane, and their half stacks make one. The test places two single houses and finds every part of the group's own row of two in the same place.
+
+A real street keeps its eaves, floor heights and spacing, and varies what its builders varied, usually a pair or a short run at a time. With **Variety** the seed gives some pairs a smaller bay or none, plainer or richer ornament, or single panes where the street has glazing bars (two over two where it has none). Floors, eaves, ridge, stacks and spacing stay. Front doors take one of four colours from the seed at any Variety.
+
+### Parts, slots and UVs
+
+A wall is made of panels, a blank one or one with an opening, as Town House's are. The group is nevertheless a family of its own, `victorian`, and not a second group of `buildings`: a run builds every group of its family, and when this was written the Town House's tree took three times as long to build as a terrace's, so each would have slowed the other ([#1449](https://github.com/moritzbrantner/asset-tooling/issues/1449)). Every opening is set back in the brick, and what stands in it is built part by part from a list written as a table: a sash window is its box, the upper sash before the lower one with its horns, both meeting rails, the glazing bars, two panes, a stone sill and a lintel. A door is its frame, a fanlight over a bar, a four-panel leaf with a knob and a letter plate, the stone over it and the steps.
+
+| Slot | Part |
+| --- | --- |
+| Brick | walls, bay, chimney stacks, the corbelled course, the front area's walls and piers |
+| Party Wall | an end wall that is not a gable end: the face the next piece meets |
+| Arch Brick | the arches over openings, with Arched Heads |
+| Dressings | stone: sills, lintels, keystones, string course, the bay's bands and cornice, hood, steps, copings |
+| Slate | the roof, its ridge tiles and the bay's roof |
+| Paintwork | sash boxes and sashes, door frames, the back door |
+| Sash Glass | panes and fanlights |
+| Interior | the dark far side of every opening, behind the glass |
+| Chimney Pots | the pots |
+| Ironwork | gutters, downpipes, door knobs and letter plates |
+| Door Green, Door Red, Door Blue, Door Black | a front door's leaf |
+
+The mesh lists all slots whether a part uses them or not, after the one empty slot every library mesh has; the GLB has a primitive for each slot with faces. The UV map `UVMap` is in metres on every face: U runs level along the face and V up it, up the slope on a roof. A brick texture drawn four courses to a foot therefore has level courses all round, and reveals, sills, lintels and stacks are whole bricks and courses. U starts again on every wall, so bricks do not turn a corner in bond.
+
+The mesh is closed: no face is missing where a neighbour is, at the back or underneath, and every part is a closed solid. One house with the defaults has 3,364 triangles (Town House: 12,800), a rich one with three floors and a two-storey bay about 4,500, and the row of six in the pictures 19,996. An arch adds 68 to an opening. No triangle is without area.
+
+### Sizes and their sources
+
+No outside tool builds such a house, so there is no [oracle](oracle-parity.md). Looked at, and why not used:
+
+- [Building Tools](https://github.com/ranjian0/building_tools) (MIT) is the one open building generator for Blender with a licence that would allow a port. It works on faces picked by hand in edit mode, and has no sash window, canted bay, chimney stack or slate courses to port or to compare with.
+- Infinigen (BSD-3-Clause, pinned [here](#world-mesh-sources)) has a window generator for rooms: a frame with panes, shutters and curtains. It has no sash, and no house fronts.
+- French Houses, the Town House's oracle, builds timber-framed houses.
+- Buildify, Procedural Building Generator 2 and the other Geometry Nodes building libraries on sale forbid passing on their node groups. Archipack, Sverchok and blosm are GPL, which this repository does not copy or translate.
+- Free models: none of a British terrace under CC0 was found. Those on CGTrader, Sketchfab and Fab carry royalty-free or attribution licences, which do not allow a measured copy to be passed on as ours.
+
+The group is therefore built from published measurements. Each is a named constant in the module, with its source beside it:
+
+| What | Size | Source |
+| --- | --- | --- |
+| Frontage and depth | 16 by 26 ft | Forest of Dean District Council, *Residential design guide for alterations and extensions*: the Victorian terraced form "normally has a quite narrow frontage - about 5 metres (16 feet) but is relatively deep about 8 metres (26 feet)". London's common house was a rod wide, 16 ft 6 in (S. E. Rasmussen, *London: The Unique City*, as quoted by The Great Wen, "A common little London house"). |
+| Front area | 6 ft | Wikipedia, "Byelaw terraced house": a small front garden 6 ft deep. |
+| Brick, with its joint | 9 × 4½ × 3 in | Wikipedia, "Brick": the imperial brick. |
+| Sash window, width | 4 ft, the default of Window Width | Wikipedia, "Sash window": standard units about 4 ft wide in late Victorian houses. |
+| Sash members | stiles 50, top rail 60, bottom rail 90, meeting rails 35, sash 49 thick, bars 20, box 155 deep (mm) | London Borough of Camden, a sash window specification among its planning records. |
+| Horns | 70 mm | London Borough of Haringey, window specification: "short Victorian horn". |
+| Box behind the brick | half a brick, 4½ in | London's Building Acts of 1709 (frames four inches back) and 1774 (boxes behind the masonry), followed across England: Hull City Council, *The conservation and renewal of timber windows*. |
+| Bay | sides at 45° to the wall | Wikipedia, "Bay window": inside corners of 90, 135 and 150 degrees are usual. |
+| Slate course | 8 in | H. Fidler, *Notes on Building Construction*: Countess slates, 20 × 10 in, with a 3 in lap, show 8 in nailed at the head and 8½ in nailed near the centre. |
+| Roof pitch | 30°, at least 20° | The same guide: "the roof pitch is about 30 degrees". Natural slate is laid from 20° (BS 5534, as slate quarries quote it). |
+| Flues | a brick square, half a brick between | R. Taylor, "Chimneys and Flues", *The Building Conservation Directory*, 1999: "the usual dimension for a brick flue came to be just 9 x 9 in", the wall between flues "usually 4½ in". One flue for every fireplace. |
+
+By eye, with no source found: storey heights (the sources give rooms from 2.4 to 3.6 m high), the default heights of sills and windows (2 ft 6 in and 6 ft), how far an arch rises (an eighth of its span), the door (2 ft 9 in by 6 ft 8 in) and its four panels, how far the bay stands out (0.6 m), every stone dressing, the eaves, pots, steps and the front area's wall. Only facts and sizes were taken from these sources, no drawings or text.
+
+### Tests
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/victorian/victorian-terrace.test.ts` builds the group and reads its GLBs:
+
+- **Listed, and from its seed.** The settings above, the slots, and a default house of the size, floors, bay, door side, pots and ornament its settings name.
+- **Every setting changes what it names and leaves the rest.** Twenty settings are changed in nine houses: settings share a house where no two of them may change the same slot, or where each has a measure of its own. In every house the slots that may change all do, every other slot keeps each of its triangles, and a measure of what each setting names is at the value set. Door On Right gives the mirror image, corner for corner in every slot, but for the downpipe.
+- **Same seed, same bytes.** A street of six built twice, once past the cache, has one SHA-256, and another seed another. Without Variety the seed changes the door slots and nothing else.
+- **Closed.** Of 600 lines through a row, none leaves it more often than it enters it, in seven rows: one house, a street of six, three floors up four steps, rich ornament, a gable end, a plain slab without stacks, and arched heads. With one triangle of an end wall taken out, or the wall turned inside out, some do. No triangle is without area.
+- **UVs in metres.** Every edge of every triangle is as long in the UV map as on the house, and on a wall V is the height.
+- **A row.** Two houses placed side by side meet on one plane with one outline, both halves of their stack on the party line, and the group's row of two has every part of theirs in the same place. A street of six with Variety keeps one eaves line and one ridge, its stacks on every second party wall and its doors in pairs.
+- **Sizes.** The default house and the varied street are within the ranges the sources give: frontage, depth, storey, pitch, window width and height to width, glass behind the wall's face, slate course, flue spacing and pots to a floor. A house 7.5 m wide and 5.5 m deep under a 55° roof with 0.45 m courses misses each.
+
+**Not included:** interiors, a back addition, a basement or area steps, railings, a porch, a frame shaped to its arch (behind an arch the sash and the fanlight stay square), a gable over the bay (a two-storey bay ends in its own hipped roof, which runs into the eaves, [#1438](https://github.com/moritzbrantner/asset-tooling/issues/1438)), brick and slate materials ([#1439](https://github.com/moritzbrantner/asset-tooling/issues/1439)), stucco, parapets between the houses, curtains, and any bond other than what the consumer's texture draws. The corbelled course, the string course and the gutters stop at each pair with another ornament. Every house of a row has the same floors and frontage. Smaller defects are listed in [#1440](https://github.com/moritzbrantner/asset-tooling/issues/1440).
+
 ## Tree
 
 [Tree](../adapters/blender/geometry_nodes/trees.py) grows a tree from its **Seed**, as wood and as leaves. The wood: a trunk that narrows fast above its foot, branches at even distances, each turned by the golden angle from the one before, and twigs on the branches. It takes no geometry and stands at the origin. It is the tree for Studio graphs; the tree kits grow with MTree ([Trees](trees.md)).
