@@ -765,7 +765,7 @@ function renderReviewHtml(review: WardenCandidateReview, derivedWith: string, ap
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${approved ? "Warden ability icons" : "Warden ability-icon candidates"}</title>
   <meta name="description" content="Compare generated Warden ability-icon candidates by image model at 512, 64, 48 and 32 px with their ComfyUI provenance.">
-  ${pageHeadTags({ title: approved ? "Warden ability icons" : "Warden ability-icon candidates", description: "Compare generated Warden ability-icon candidates by image model at 512, 64, 48 and 32 px with their ComfyUI provenance.", path: "review/warden-icons/" })}
+  ${pageHeadTags({ title: approved ? "Warden ability icons" : "Warden ability-icon candidates", description: "Compare generated Warden ability-icon candidates by image model at 512, 64, 48 and 32 px with their ComfyUI provenance.", path: "review/warden-icons/", image: approved ? null : "review/warden-icons/" + imageUrl(candidates[0]!.id, MASTER_SIZE) })}
   <style>
     :root { color-scheme: dark; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }
