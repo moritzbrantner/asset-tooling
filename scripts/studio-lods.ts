@@ -128,6 +128,8 @@ export const GROUP_PROFILES = {
     // Town House's parts (docs/geometry-nodes.md#the-parts-of-a-house). Levels are meant for the house Join Parts
     // makes of them; no run has built a part's own levels yet.
     "Door", "Window", "Windows", "Walls", "Timber Frame", "Wall Stones", "Flower Boxes", "Roof", "Dormers", "Chimneys", "Join Parts",
+    "Cut Stock", "Turned Stock", "Bored Stock", "Place Part", "Repeat Part", "Radial Repeat", "Fit Parts",
+    "Part Bounds", "Wheel Bounds",
     // No profile builds Tree's levels yet: the wood misses the solid floor at the last level and every reduction
     // collapses its two-triangle leaf cards (#1426). Give both a row of their own before a graph changes MTree over.
     "Tree",
