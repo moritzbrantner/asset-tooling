@@ -92,6 +92,11 @@ test("the recipe builds a verified kit on one atlas within its limits, with icon
       assert.equal(icon.sha256, createHash("sha256").update(png).digest("hex"), `${item} icon hash`);
       assert.equal(png.subarray(1, 4).toString("ascii"), "PNG");
       assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20), png[25]], [GATHERABLE_ICON_EDGE, GATHERABLE_ICON_EDGE, 6], `${item} icon is ${GATHERABLE_ICON_EDGE} px RGBA`);
+      // No date or render time in it, so a rebuild of the same pixels gives the same bytes and the same release.
+      const chunks: string[] = [];
+      for (let offset = 8; offset < png.length; offset += 12 + png.readUInt32BE(offset)) chunks.push(png.toString("ascii", offset + 4, offset + 8));
+      assert.deepEqual([chunks[0], chunks.at(-1)], ["IHDR", "IEND"], `${item} icon is a whole PNG`);
+      assert.deepEqual(chunks.filter((chunk) => ["tEXt", "iTXt", "zTXt", "tIME", "eXIf"].includes(chunk)), [], `${item} icon carries render metadata`);
     }
   } finally {
     await rm(outDir, { recursive: true, force: true });
