@@ -1,8 +1,8 @@
-"""Greyhaven's boar and bear (#961): simple meshes built along one shared quadruped skeleton, with their fur in the maps.
+"""Greyhaven's boar, bear (#961), badger, lynx and highland ram (#1298): simple meshes built along one shared quadruped skeleton, with their fur in the maps.
 
 The pilot of the creature rule (docs/kit-standard.md#creatures-and-characters). The declared Python inputs are ``rig``
 (quadruped.py: the skeleton, its constraint layer, the clip bake and its checks, the mesh builder) and ``bake``
-(skinned_bake.py: the paint, the atlas packing and the maps). This recipe holds what is a boar's or a bear's own: the
+(skinned_bake.py: the paint, the atlas packing and the maps). This recipe holds what is each animal's own: the
 joint positions, the sections of the body, the coat and the choreography. The animal faces +X while it is built and +Z in
 the file.
 
@@ -17,7 +17,7 @@ from mathutils import Vector, noise
 
 FPS = 24
 RIG, BAKE = {}, {}
-ONE_SHOT = ("Attack_A", "Attack_B", "Hit", "Death", "Alert", "hit_flinch_left", "hit_flinch_right", "hit_stagger", "hit_knockback")
+ONE_SHOT = ("Attack_A", "Attack_B", "Hit", "Death", "Alert", "Pounce_Windup", "Pounce_Lunge", "Pounce_Recover", "hit_flinch_left", "hit_flinch_right", "hit_stagger", "hit_knockback")
 X, Z = Vector((1, 0, 0)), Vector((0, 0, 1))
 
 
@@ -48,7 +48,34 @@ BEAR_JOINTS = {
     "ShoulderHL": ((-0.5, 0.15, 1.04), (-0.48, 0.2, 0.78)), "LegHL": ((-0.48, 0.2, 0.78), (-0.42, 0.2, 0.42)), "ShinHL": ((-0.42, 0.2, 0.42), (-0.52, 0.2, 0.1)),
     "PawHL": ((-0.52, 0.2, 0.1), (-0.34, 0.2, 0.0)),
 }
-TAGS = ("coat", "leg", "hoof", "snout", "ear", "tusk", "jaw", "mane", "tail", "claw", "paw")
+BADGER_JOINTS = {
+    "Body": ((-0.3, 0, 0.2), (-0.17, 0, 0.205)), "Spine": ((-0.17, 0, 0.205), (-0.02, 0, 0.21)), "Chest": ((-0.02, 0, 0.21), (0.12, 0, 0.215)),
+    "Neck": ((0.12, 0, 0.215), (0.2, 0, 0.215)), "Head": ((0.2, 0, 0.215), (0.44, 0, 0.145)), "Jaw": ((0.3, 0, 0.15), (0.43, 0, 0.125)),
+    "EarL": ((0.23, 0.07, 0.25), (0.22, 0.09, 0.285)), "Tail": ((-0.38, 0, 0.2), (-0.44, 0, 0.18)), "Tail2": ((-0.44, 0, 0.18), (-0.5, 0, 0.155)),
+    "ShoulderFL": ((0.13, 0.06, 0.25), (0.16, 0.085, 0.17)), "LegFL": ((0.16, 0.085, 0.17), (0.133, 0.085, 0.095)), "ShinFL": ((0.133, 0.085, 0.095), (0.155, 0.085, 0.035)),
+    "PawFL": ((0.155, 0.085, 0.035), (0.215, 0.085, 0.0)),
+    "ShoulderHL": ((-0.23, 0.06, 0.24), (-0.2, 0.085, 0.17)), "LegHL": ((-0.2, 0.085, 0.17), (-0.163, 0.085, 0.1)), "ShinHL": ((-0.163, 0.085, 0.1), (-0.213, 0.085, 0.035)),
+    "PawHL": ((-0.213, 0.085, 0.035), (-0.145, 0.085, 0.0)),
+}
+LYNX_JOINTS = {
+    "Body": ((-0.28, 0, 0.54), (-0.14, 0, 0.545)), "Spine": ((-0.14, 0, 0.545), (0.0, 0, 0.55)), "Chest": ((0.0, 0, 0.55), (0.22, 0, 0.57)),
+    "Neck": ((0.22, 0, 0.57), (0.31, 0, 0.66)), "Head": ((0.31, 0, 0.66), (0.47, 0, 0.63)), "Jaw": ((0.37, 0, 0.615), (0.46, 0, 0.6)),
+    "EarL": ((0.335, 0.055, 0.725), (0.325, 0.075, 0.82)), "Tail": ((-0.36, 0, 0.58), (-0.42, 0, 0.51)), "Tail2": ((-0.42, 0, 0.51), (-0.455, 0, 0.44)),
+    "ShoulderFL": ((0.16, 0.07, 0.62), (0.2, 0.085, 0.47)), "LegFL": ((0.2, 0.085, 0.47), (0.15, 0.085, 0.277)), "ShinFL": ((0.15, 0.085, 0.277), (0.22, 0.085, 0.07)),
+    "PawFL": ((0.22, 0.085, 0.07), (0.28, 0.085, 0.0)),
+    "ShoulderHL": ((-0.29, 0.07, 0.6), (-0.24, 0.09, 0.5)), "LegHL": ((-0.24, 0.09, 0.5), (-0.145, 0.09, 0.325)), "ShinHL": ((-0.145, 0.09, 0.325), (-0.24, 0.09, 0.15)),
+    "PawHL": ((-0.24, 0.09, 0.15), (-0.17, 0.09, 0.0)),
+}
+RAM_JOINTS = {
+    "Body": ((-0.36, 0, 0.6), (-0.16, 0, 0.61)), "Spine": ((-0.16, 0, 0.61), (0.06, 0, 0.62)), "Chest": ((0.06, 0, 0.62), (0.26, 0, 0.66)),
+    "Neck": ((0.26, 0, 0.66), (0.42, 0, 0.8)), "Head": ((0.42, 0, 0.8), (0.67, 0, 0.665)), "Jaw": ((0.5, 0, 0.72), (0.65, 0, 0.63)),
+    "EarL": ((0.45, 0.08, 0.765), (0.43, 0.19, 0.735)), "Tail": ((-0.47, 0, 0.66), (-0.5, 0, 0.57)), "Tail2": ((-0.5, 0, 0.57), (-0.51, 0, 0.48)),
+    "ShoulderFL": ((0.25, 0.09, 0.74), (0.24, 0.12, 0.44)), "LegFL": ((0.24, 0.12, 0.44), (0.268, 0.12, 0.22)), "ShinFL": ((0.268, 0.12, 0.22), (0.228, 0.12, 0.07)),
+    "PawFL": ((0.228, 0.12, 0.07), (0.275, 0.12, 0.0)),
+    "ShoulderHL": ((-0.3, 0.09, 0.7), (-0.27, 0.12, 0.44)), "LegHL": ((-0.27, 0.12, 0.44), (-0.355, 0.12, 0.22)), "ShinHL": ((-0.355, 0.12, 0.22), (-0.335, 0.12, 0.07)),
+    "PawHL": ((-0.335, 0.12, 0.07), (-0.29, 0.12, 0.0)),
+}
+TAGS = ("coat", "leg", "hoof", "snout", "ear", "tusk", "jaw", "mane", "tail", "claw", "paw", "horn")
 
 
 def leaf(root, tip, spans, wide, thick):
@@ -155,6 +182,121 @@ def bear_shape(armature):
     return body, extra
 
 
+def badger_shape(armature):
+    body, extra = RIG["Shape"](armature), RIG["Shape"](armature)
+    # a low, flat wedge, broadest over the haunches, running without a neck into a long, narrow striped head
+    stations = [
+        (-0.405, 0.188, -20, 0.034, 0.038, 0.035, 0.9), (-0.385, 0.188, -14, 0.068, 0.072, 0.078, 0.86), (-0.335, 0.187, -6, 0.095, 0.095, 0.125, 0.84),
+        (-0.265, 0.188, 0, 0.11, 0.108, 0.152, 0.84), (-0.185, 0.19, 0, 0.119, 0.115, 0.163, 0.84), (-0.095, 0.193, 0, 0.122, 0.12, 0.164, 0.84),
+        (-0.005, 0.196, 0, 0.119, 0.122, 0.157, 0.84), (0.075, 0.2, 0, 0.11, 0.118, 0.143, 0.85), (0.145, 0.204, 0, 0.098, 0.11, 0.126, 0.87),
+        (0.2, 0.208, 3, 0.086, 0.098, 0.108, 0.89), (0.245, 0.209, 7, 0.077, 0.084, 0.095, 0.9), (0.285, 0.204, 12, 0.068, 0.072, 0.085, 0.9),
+        (0.325, 0.193, 16, 0.056, 0.058, 0.066, 0.9), (0.36, 0.181, 17, 0.044, 0.044, 0.049, 0.9), (0.395, 0.17, 16, 0.034, 0.033, 0.037, 0.9),
+        (0.425, 0.161, 14, 0.029, 0.026, 0.032, 0.88), (0.447, 0.155, 10, 0.023, 0.02, 0.026, 0.88)]
+    hold = {"ShoulderFL": 0.09, "ShoulderHL": 0.1, "LegFL": 0.06, "LegHL": 0.07}
+    fore, hind = body.trunk(stations, 8, 0.05, hold, patches=((7, 9, 5, 7), (3, 5, 5, 7)),
+                            bulges=((0.13, 0.17, 0.1, 0.12, 0.01), (-0.24, 0.16, 0.12, 0.12, 0.012), (0.265, 0.19, 0.06, 0.06, 0.008)))
+    body.limb("FL", fore, [  # x, y, z, fore, aft, wide
+        (0.148, 0.094, 0.112, 0.05, 0.052, 0.045), (0.14, 0.09, 0.09, 0.042, 0.043, 0.039), (0.142, 0.087, 0.066, 0.036, 0.036, 0.035),
+        (0.152, 0.085, 0.043, 0.037, 0.034, 0.035), (0.17, 0.085, 0.022, 0.046, 0.042, 0.038), (0.176, 0.085, 0.0, 0.048, 0.044, 0.037)],
+        0.02, ((0, "leg"), (4, "paw")))
+    body.limb("HL", hind, [
+        (-0.187, 0.094, 0.115, 0.058, 0.062, 0.049), (-0.177, 0.09, 0.092, 0.046, 0.05, 0.041), (-0.19, 0.087, 0.066, 0.037, 0.039, 0.035),
+        (-0.207, 0.085, 0.043, 0.035, 0.034, 0.033), (-0.19, 0.085, 0.022, 0.044, 0.044, 0.036), (-0.184, 0.085, 0.0, 0.046, 0.046, 0.035)],
+        0.02, ((0, "leg"), (4, "paw")))
+    body.ease(3)
+    lower_jaw(extra, ((0.285, 0.16, 0.122, 0.05), (0.34, 0.15, 0.118, 0.036), (0.39, 0.143, 0.119, 0.026), (0.43, 0.139, 0.122, 0.018)))
+    extra.piece(leaf((0.232, 0.07, 0.246), (0.222, 0.1, 0.302), ((0, 0.052, 0.026), (0.6, 0.054, 0.024), (1, 0.026, 0.014)), (0.45, -0.8, 0.4), (0.9, 0.4, -0.05)),
+                "ear", {"EarL": 1.0}, close=(False, True))
+    # the long digging claws of the forepaws, a plain spike each; the short hind ones are painted
+    for i in range(4):
+        y = 0.085 + (i - 1.5) * 0.018
+        extra.piece([[(0.208, y - 0.006, 0.012), (0.21, y, 0.022), (0.208, y + 0.006, 0.012)], [(0.268, y + (y - 0.085) * 0.2, 0.002)]], "claw", {"PawFL": 1.0}, close=(False, False))
+    extra.piece([[(-0.385, 0, 0.235), (-0.39, 0.035, 0.195), (-0.38, 0, 0.16)], [(-0.45, 0, 0.21), (-0.455, 0.036, 0.175), (-0.445, 0, 0.14)], [(-0.525, 0, 0.142)]],
+                "tail", lambda p: {"Tail": 1.0} if p.x > -0.42 else {"Tail2": 1.0}, close=(False, False), middle=True)
+    return body, extra
+
+
+def lynx_shape(armature):
+    body, extra = RIG["Shape"](armature), RIG["Shape"](armature)
+    # a short, light body on tall legs, the haunches a little higher than the withers, and a small round head in its ruff
+    stations = [
+        (-0.395, 0.572, -25, 0.03, 0.036, 0.028, 0.9), (-0.375, 0.572, -18, 0.066, 0.076, 0.058, 0.88), (-0.33, 0.567, -8, 0.103, 0.112, 0.096, 0.87),
+        (-0.255, 0.56, 0, 0.117, 0.132, 0.113, 0.86), (-0.165, 0.555, 0, 0.112, 0.128, 0.115, 0.86), (-0.07, 0.552, 0, 0.106, 0.127, 0.112, 0.86),
+        (0.025, 0.552, 0, 0.106, 0.142, 0.115, 0.86), (0.105, 0.553, 0, 0.112, 0.157, 0.115, 0.86), (0.175, 0.56, -5, 0.113, 0.158, 0.11, 0.87),
+        (0.232, 0.587, -22, 0.104, 0.14, 0.1, 0.9), (0.27, 0.622, -28, 0.093, 0.122, 0.094, 0.9), (0.302, 0.65, -14, 0.088, 0.124, 0.098, 0.9),
+        (0.335, 0.663, 0, 0.083, 0.116, 0.106, 0.9), (0.368, 0.666, 4, 0.078, 0.086, 0.093, 0.9), (0.4, 0.66, 10, 0.069, 0.064, 0.077, 0.9),
+        (0.428, 0.651, 14, 0.055, 0.047, 0.059, 0.9), (0.451, 0.643, 8, 0.041, 0.037, 0.049, 0.9), (0.468, 0.64, 4, 0.027, 0.026, 0.034, 0.88)]
+    hold = {"ShoulderFL": 0.12, "ShoulderHL": 0.12, "LegFL": 0.09, "LegHL": 0.1}
+    fore, hind = body.trunk(stations, 8, 0.07, hold, patches=((7, 9, 5, 7), (2, 4, 5, 7)),
+                            bulges=((0.17, 0.53, 0.13, 0.17, 0.014), (-0.24, 0.51, 0.15, 0.17, 0.018), (-0.06, 0.48, 0.1, 0.12, -0.012), (0.322, 0.585, 0.065, 0.075, 0.045)))
+    body.limb("FL", fore, [
+        (0.19, 0.088, 0.4, 0.06, 0.064, 0.046), (0.172, 0.086, 0.34, 0.046, 0.049, 0.038), (0.158, 0.085, 0.285, 0.037, 0.042, 0.033),
+        (0.166, 0.085, 0.23, 0.032, 0.034, 0.029), (0.193, 0.085, 0.15, 0.028, 0.029, 0.026), (0.217, 0.085, 0.085, 0.03, 0.029, 0.029),
+        (0.236, 0.085, 0.045, 0.045, 0.036, 0.039), (0.245, 0.085, 0.0, 0.05, 0.043, 0.041)],
+        0.04, ((0, "coat"), (3, "leg"), (6, "paw")))
+    body.limb("HL", hind, [
+        (-0.215, 0.092, 0.435, 0.09, 0.082, 0.056), (-0.18, 0.091, 0.375, 0.07, 0.066, 0.047), (-0.16, 0.09, 0.318, 0.05, 0.054, 0.038),
+        (-0.183, 0.09, 0.255, 0.037, 0.04, 0.031), (-0.22, 0.09, 0.19, 0.028, 0.032, 0.026), (-0.236, 0.09, 0.145, 0.027, 0.032, 0.026),
+        (-0.222, 0.09, 0.085, 0.027, 0.029, 0.027), (-0.205, 0.09, 0.042, 0.044, 0.036, 0.037), (-0.197, 0.09, 0.0, 0.05, 0.042, 0.039)],
+        0.04, ((0, "coat"), (4, "leg"), (7, "paw")))
+    body.ease(3)
+    lower_jaw(extra, ((0.362, 0.62, 0.568, 0.052), (0.4, 0.622, 0.575, 0.04), (0.43, 0.62, 0.583, 0.029), (0.45, 0.617, 0.592, 0.017)))
+    # tall ears drawn out into a thin dark point: the tuft is the ear's own tip
+    extra.piece(leaf((0.335, 0.055, 0.72), (0.31, 0.088, 0.885), ((0, 0.072, 0.034), (0.35, 0.062, 0.03), (0.62, 0.022, 0.016), (1, 0, 0)), (0.4, -0.85, 0.3), (0.9, 0.4, -0.05)),
+                "ear", {"EarL": 1.0}, close=(False, False))
+    # the bobtail
+    extra.piece([[(-0.35, 0, 0.615), (-0.37, 0.036, 0.585), (-0.375, 0, 0.545)], [(-0.42, 0, 0.555), (-0.43, 0.036, 0.525), (-0.42, 0, 0.485)],
+                 [(-0.47, 0, 0.475), (-0.465, 0.03, 0.455), (-0.445, 0, 0.435)]], "tail", lambda p: {"Tail": 1.0} if p.x > -0.4 else {"Tail2": 1.0}, close=(False, True), middle=True)
+    return body, extra
+
+
+RAM_CURL = (0.43, 0.78)  # the horns' curl centre (x, z) beside the head
+
+
+def ram_shape(armature):
+    body, extra = RIG["Shape"](armature), RIG["Shape"](armature)
+    # a deep barrel of fleece hung low between short legs; the wool ends in a collar behind the bare, bow-nosed face
+    stations = [
+        (-0.5, 0.605, -20, 0.075, 0.085, 0.065, 0.9), (-0.475, 0.602, -14, 0.165, 0.175, 0.145, 0.86), (-0.405, 0.597, -6, 0.222, 0.228, 0.205, 0.84),
+        (-0.305, 0.592, 0, 0.246, 0.25, 0.238, 0.83), (-0.18, 0.59, 0, 0.25, 0.256, 0.25, 0.83), (-0.045, 0.594, 0, 0.25, 0.257, 0.252, 0.83),
+        (0.085, 0.605, 0, 0.25, 0.258, 0.246, 0.83), (0.185, 0.622, -5, 0.243, 0.252, 0.23, 0.85), (0.265, 0.655, -15, 0.226, 0.238, 0.205, 0.87),
+        (0.33, 0.7, -24, 0.19, 0.217, 0.172, 0.9), (0.38, 0.747, -22, 0.15, 0.178, 0.138, 0.9), (0.42, 0.785, -4, 0.118, 0.138, 0.11, 0.9),
+        (0.452, 0.797, 18, 0.093, 0.103, 0.083, 0.9), (0.5, 0.786, 32, 0.079, 0.086, 0.071, 0.9), (0.55, 0.756, 38, 0.068, 0.075, 0.06, 0.9),
+        (0.6, 0.719, 38, 0.059, 0.062, 0.052, 0.88), (0.645, 0.685, 36, 0.053, 0.05, 0.048, 0.86), (0.672, 0.665, 32, 0.044, 0.04, 0.042, 0.86),
+        (0.685, 0.656, 30, 0.028, 0.026, 0.028, 0.86)]
+    hold = {"ShoulderFL": 0.17, "ShoulderHL": 0.17, "LegFL": 0.1, "LegHL": 0.13}
+    fore, hind = body.trunk(stations, 8, 0.09, hold, patches=((6, 8, 5, 7), (2, 4, 5, 7)), bulges=((0.22, 0.55, 0.16, 0.2, 0.012), (-0.33, 0.52, 0.16, 0.2, 0.012)),
+                            shag=lambda s: 0.009 * (s in range(2, 11)))
+    body.limb("FL", fore, [
+        (0.235, 0.13, 0.335, 0.088, 0.09, 0.078), (0.251, 0.124, 0.28, 0.064, 0.066, 0.058), (0.262, 0.12, 0.232, 0.047, 0.05, 0.046),
+        (0.263, 0.12, 0.205, 0.036, 0.036, 0.034), (0.25, 0.12, 0.15, 0.027, 0.029, 0.026), (0.231, 0.12, 0.09, 0.027, 0.029, 0.026),
+        (0.234, 0.12, 0.05, 0.033, 0.034, 0.032), (0.248, 0.12, 0.0, 0.043, 0.037, 0.037)],
+        0.04, ((0, "coat"), (3, "leg"), (7, "hoof")))
+    body.limb("HL", hind, [
+        (-0.3, 0.13, 0.36, 0.115, 0.1, 0.082), (-0.318, 0.124, 0.3, 0.078, 0.078, 0.06), (-0.342, 0.12, 0.25, 0.05, 0.056, 0.046),
+        (-0.354, 0.12, 0.212, 0.034, 0.042, 0.034), (-0.35, 0.12, 0.165, 0.028, 0.033, 0.027), (-0.34, 0.12, 0.1, 0.026, 0.029, 0.026),
+        (-0.332, 0.12, 0.05, 0.033, 0.034, 0.032), (-0.316, 0.12, 0.0, 0.043, 0.037, 0.037)],
+        0.04, ((0, "coat"), (3, "leg"), (7, "hoof")))
+    body.ease(3)
+    lower_jaw(extra, ((0.485, 0.735, 0.665, 0.052), (0.55, 0.7, 0.632, 0.045), (0.61, 0.66, 0.61, 0.037), (0.655, 0.63, 0.602, 0.026)))
+    # the horns: up and back from the poll, out clear of the neck, down behind the ear and forward past the cheek
+    x0, z0 = RAM_CURL
+    rings, steps = [], 13
+    curl = lambda f: Vector((x0 + (0.075 + 0.06 * f) * math.cos(math.radians(80 + 305 * f)), 0.055 + 0.16 * (1 - (1 - f) ** 2), z0 + (0.075 + 0.06 * f) * math.sin(math.radians(80 + 305 * f))))
+    for i in range(steps):
+        f = i / steps
+        at, run, out = curl(f), (curl(f + 0.02) - curl(f - 0.02)).normalized(), None
+        out = (Vector((at.x - x0, 0, at.z - z0)).normalized() - run * run.dot(Vector((at.x - x0, 0, at.z - z0)).normalized())).normalized()
+        across, thick = run.cross(out), 0.054 - 0.037 * f
+        rings.append([at + (out * math.cos(a) * 1.05 + across * math.sin(a) * 0.9) * thick for a in (math.pi * 2 * k / 6 for k in range(6))])
+    extra.piece([*rings, [curl(1.03)]], "horn", {"Head": 1.0}, close=(False, False))
+    extra.piece(leaf((0.455, 0.075, 0.77), (0.42, 0.205, 0.725), ((0, 0.05, 0.026), (0.45, 0.062, 0.024), (1, 0, 0)), (0.75, 0.2, 0.6), (-0.5, 0, 0.85)),
+                "ear", {"EarL": 1.0}, close=(False, False))
+    extra.piece([[(-0.46, 0, 0.72), (-0.475, 0.055, 0.68), (-0.47, 0, 0.62)], [(-0.52, 0, 0.64), (-0.525, 0.052, 0.6), (-0.5, 0, 0.55)], [(-0.51, 0, 0.45)]],
+                "tail", lambda p: {"Tail": 1.0} if p.z > 0.6 else {"Tail2": 1.0}, close=(False, False), middle=True)
+    return body, extra
+
+
 # ---------------------------------------------------------------- the coats
 
 def spot(co, at, reach):
@@ -163,14 +305,16 @@ def spot(co, at, reach):
     return 1 - BAKE["smoothstep"](0.55 * reach, reach, away)
 
 
-def eye(co, coat, rough, at, size):
-    """A dark eye at ``at`` (x, z) in a darker rim with a glint above its middle; returns the coat, the roughness and how far to press it in."""
+def eye(co, coat, rough, at, size, iris=None):
+    """A dark eye (with an ``iris`` round its pupil) at ``at`` (x, z) in a darker rim with a glint above its middle; returns the coat, the roughness and how far to press it in."""
     srgb, mix = BAKE["srgb"], BAKE["mix"]
     near = np.hypot(co[:, 0] - at[0], co[:, 2] - at[1]) < size * 0.6
     at = (at[0], float(np.abs(co[near, 1]).max(initial=0)), at[1])  # on the skin; the ears and jaw have none there
     rim, ball = spot(co, at, size * 2.1), spot(co, at, size)
     coat = mix(coat, srgb("#1c130e"), 0.8 * rim)
     coat = mix(coat, srgb("#0b0706"), ball)
+    if iris:
+        coat = mix(coat, srgb(iris), ball * (1 - spot(co, at, size * 0.6)))
     coat = mix(coat, srgb("#d8d2c4"), 0.85 * spot(co, (at[0] + size * 0.35, at[1] + size * 0.1, at[2] + size * 0.4), size * 0.42))
     return coat, rough * (1 - ball) + 0.25 * ball
 
@@ -237,6 +381,106 @@ def bear_coat(co, up, share, clumps, locks, light):
     return *eye(co, coat, rough, (0.89, 0.965), 0.024), 1 - np.clip(nose + share("claw") + mouth, 0, 1)
 
 
+def line(co, *points):
+    """The distance to the polyline ``points``, on either side of the middle line."""
+    half = np.stack([co[:, 0], np.abs(co[:, 1]), co[:, 2]], 1)
+    return np.min([BAKE["seg_distance"](half, a, b) for a, b in zip(points, points[1:])], axis=0)
+
+
+def badger_coat(co, up, share, clumps, locks, light):
+    """A badger: grizzled grey over a black belly, throat and legs, and a white head with a black stripe through each eye."""
+    mix, srgb, step = BAKE["mix"], BAKE["srgb"], BAKE["smoothstep"]
+    x, y, z = co[:, 0], np.abs(co[:, 1]), co[:, 2]
+    ragged = z + 0.03 * clumps
+    coat = np.tile(srgb("#7f786d"), (len(co), 1)) * light
+    coat = mix(coat, srgb("#5e574e"), 0.5 * step(0.5, 0.95, up) * step(0.2, 0.05, x))
+    coat = coat * (1 + 0.5 * clumps + 0.8 * locks)[:, None]  # grizzled: pale tips over dark roots
+    dark = np.maximum(step(0.155, 0.12, ragged) * step(0.33, 0.27, x), np.maximum(share("leg"), share("paw")))
+    coat = mix(coat, srgb("#1d1814") * (1 + 0.5 * locks)[:, None], 0.95 * dark)
+    head = step(0.195, 0.235, x + 0.12 * (z - 0.21) + 0.03 * clumps) * step(0.115, 0.14, ragged) * (1 - share("claw")) * (1 - share("paw")) * (1 - share("leg"))
+    coat = mix(coat, srgb("#ece6d8") * np.maximum(light, 0.7) * (1 + 0.25 * locks)[:, None], 0.95 * head)
+    stripe = line(co, (0.17, 0.074, 0.29), (0.235, 0.064, 0.262), (0.3, 0.052, 0.236), (0.35, 0.04, 0.206), (0.425, 0.024, 0.178))
+    coat = mix(coat, srgb("#171310"), 0.95 * step(1.25, 0.8, stripe / (0.026 - 0.045 * np.clip(x - 0.2, 0, 0.25))) * step(0.15, 0.2, x))
+    coat = mix(coat, srgb("#171310"), 0.95 * share("ear"))
+    coat = mix(coat, srgb("#ece6d8"), share("ear") * step(0.28, 0.292, z))
+    coat = mix(coat, srgb("#c9c0ae"), 0.6 * share("tail"))
+    nose = np.maximum(share("snout"), step(0.436, 0.444, x) * (1 - share("jaw")))
+    coat = mix(coat, srgb("#120e0d"), nose)
+    mouth = share("jaw") * step(0.5, 0.9, up) * step(0.32, 0.35, x)
+    coat = mix(coat, srgb("#5e2a26"), mouth)
+    coat = mix(coat, srgb("#cfc3a4") * (1 - 0.45 * step(0.235, 0.21, x))[:, None], share("claw"))
+    toes = step(0.35, 0.8, np.cos(2 * np.pi * (y - 0.085 - 0.009) / 0.018)) * share("paw") * step(-0.155, -0.142, x) * step(0.0, -0.1, x) * step(0.022, 0.012, z)
+    coat = mix(coat, srgb("#bfb394"), toes)
+    rough = 0.92 - 0.55 * nose - 0.3 * share("claw") - 0.3 * mouth
+    return *eye(co, coat, rough, (0.342, 0.21), 0.009), 1 - np.clip(nose + share("claw") + mouth, 0, 1) * 0.9 - 0.45 * step(0.24, 0.3, x)
+
+
+def lynx_coat(co, up, share, clumps, locks, light):
+    """A lynx: a tawny grey coat, darker down the back, with dark spots; pale below, in the ruff and on the muzzle; the ears'
+    backs and points and the tail's tip black."""
+    mix, srgb, step = BAKE["mix"], BAKE["srgb"], BAKE["smoothstep"]
+    x, y, z = co[:, 0], np.abs(co[:, 1]), co[:, 2]
+    coat = np.tile(srgb("#9c876a"), (len(co), 1)) * light
+    trunk = step(0.36, 0.46, z)
+    coat = mix(coat, srgb("#6f5d4a"), 0.55 * step(0.55, 0.95, up) * trunk * step(0.3, 0.2, x))
+    pale = np.maximum(step(-0.15, -0.65, up) * trunk * step(0.36, 0.3, x), 0.75 * step(0.105, 0.03, z))
+    coat = mix(coat, srgb("#dccdb2") * np.maximum(light, 0.6), 0.85 * pale)
+    coat = coat * (1 + 0.4 * clumps + 0.35 * locks)[:, None]
+    # the spots: one in each cell of a grid of about 6 cm, drawn out along the body, smaller down the legs
+    half = np.stack([x * 0.72, y, z], 1)
+    near, _ = BAKE["cells"](half, 17.5, 1298)
+    spots = step(0.36, 0.24, near) * step(0.08, 0.16, z) * step(0.285, 0.225, x) * (1 - 0.75 * pale) * (1 - share("tail"))
+    coat = mix(coat, srgb("#3f3024"), 0.75 * spots)
+    # the face: a pale muzzle, brows and ruff, the ruff barred black
+    face = step(0.3, 0.33, x)
+    ruff = step(0.255, 0.3, x) * step(0.375, 0.35, x) * step(0.64, 0.61, z) * step(0.45, 0.5, z)
+    coat = mix(coat, srgb("#e2d6be") * np.maximum(light, 0.65), 0.85 * np.maximum(ruff, face * step(0.65, 0.625, z - 0.6 * np.clip(x - 0.42, 0, 1))))
+    coat = mix(coat, srgb("#d6c8ad"), 0.75 * step(0.012, 0.004, line(co, (0.424, 0.034, 0.7), (0.402, 0.058, 0.708))))
+    coat = mix(coat, srgb("#4a382a"), 0.55 * step(0.01, 0.003, line(co, (0.42, 0.055, 0.685), (0.447, 0.036, 0.664))))
+    coat = mix(coat, srgb("#231a14"), 0.85 * step(0.016, 0.008, line(co, (0.36, 0.1, 0.64), (0.335, 0.14, 0.6), (0.305, 0.13, 0.55))))
+    coat = mix(coat, srgb("#33251a"), 0.6 * step(0.011, 0.005, line(co, (0.385, 0.08, 0.68), (0.345, 0.1, 0.68))))
+    before = x - (0.335 - 0.15 * (z - 0.72))  # of the ear's own middle plane
+    coat = mix(coat, srgb("#15100d"), share("ear") * np.maximum(step(0.775, 0.8, z), 0.8 * step(0.002, -0.006, before)))
+    coat = mix(coat, srgb("#d9c9ac"), 0.7 * share("ear") * step(0.785, 0.76, z) * step(0.002, 0.01, before))
+    coat = mix(coat, srgb("#15100d"), share("tail") * step(0.515, 0.49, z + 0.02 * clumps))
+    nose = spot(co, (0.47, 0.0, 0.655), 0.021)
+    coat = mix(coat, srgb("#4a342e"), nose)
+    mouth = share("jaw") * step(0.5, 0.9, up) * step(0.385, 0.4, x)
+    coat = mix(coat, srgb("#6e2c28"), mouth)
+    coat = mix(coat, srgb("#2a1c15"), 0.8 * step(0.006, 0.002, np.abs(z - 0.617 + 0.1 * (x - 0.44))) * step(0.405, 0.425, x) * (1 - share("jaw")))  # the mouth's line
+    toes = step(0.6, 0.95, np.cos(2 * np.pi * (y - 0.088) / 0.024)) * share("paw") * step(0.04, 0.025, z) * np.maximum(step(0.262, 0.28, x), step(-0.18, -0.165, x) * step(0, -0.1, x))
+    coat = mix(coat, srgb("#3a2a1f"), 0.7 * toes)
+    rough = 0.9 - 0.4 * nose - 0.3 * mouth
+    coat, rough = eye(co, coat, rough, (0.413, 0.688), 0.0135, "#b98a35")
+    return coat, rough, 1 - np.clip(nose + mouth, 0, 1) - 0.5 * face * (1 - np.clip(nose + mouth, 0, 1))
+
+
+def ram_coat(co, up, share, clumps, locks, light):
+    """A blackface hill ram: a cream fleece in curled locks, dirtier below, a black face and legs, a pale muzzle and ringed horns."""
+    mix, srgb, step = BAKE["mix"], BAKE["srgb"], BAKE["smoothstep"]
+    x, z = co[:, 0], co[:, 2]
+    crease = np.clip(-0.6 * clumps - 0.8 * locks, 0, 0.6)  # between the curls the wool is dark and warm, never black
+    coat = mix(np.tile(srgb("#ddd0b3"), (len(co), 1)), srgb("#8a7453"), 1.35 * crease)
+    coat = mix(coat, srgb("#a08f70"), 0.5 * step(0.5, 0.36, z + 0.1 * clumps)) * light
+    collar = x - 0.45 + 0.35 * (z - 0.79) + 0.05 * clumps
+    bare = np.maximum(np.maximum(step(-0.004, 0.006, collar), share("jaw")), np.maximum(share("ear"), step(0.226, 0.214, z + 0.05 * clumps)))
+    bare = bare * (1 - share("horn")) * (1 - share("tail"))
+    coat = mix(coat, srgb("#241d19") * np.maximum(light, 0.6) * (1 + 0.5 * locks)[:, None], bare)
+    muzzle = step(0.6, 0.665, x + 0.2 * (0.68 - z)) * (1 - share("horn"))
+    coat = mix(coat, srgb("#8f8477"), 0.8 * muzzle)
+    nostril = spot(co, (0.681, 0.02, 0.664), 0.011)
+    coat = mix(coat, srgb("#1a1412"), np.maximum(nostril, 0.8 * step(0.007, 0.002, np.abs(z - 0.633 + 0.72 * (x - 0.655))) * step(0.59, 0.62, x) * (1 - share("jaw"))))
+    coat = mix(coat, srgb("#0f0c0b"), np.maximum(share("hoof"), step(0.04, 0.034, z)))
+    # the horns' growth rings run with the angle round the curl
+    angle = np.arctan2(z - RAM_CURL[1], x - RAM_CURL[0])
+    ring = np.cos(16 * angle + 1.5 * clumps)
+    horn = share("horn")
+    coat = mix(coat, srgb("#a8946c") * np.maximum(light, 0.55) * (1 + 0.28 * ring + 0.5 * locks)[:, None], horn)
+    rough = 0.95 - 0.3 * horn - 0.25 * share("hoof") - 0.15 * bare - 0.3 * nostril
+    coat, rough = eye(co, coat, rough, (0.527, 0.8), 0.0135, "#b98f3a")
+    return coat, rough, 0.6 * np.clip(1 - horn - share("hoof") - 0.8 * bare, 0, 1), 0.0035 * ring * horn + 0.004 * (clumps + 0.5 * locks) * (1 - horn) * (1 - bare)
+
+
 def paint(animal, armature, obj):
     """Lay the fur on the dense copy ``obj`` and paint it: the flat coat, the light baked into it, then the pattern."""
     spec = BEASTS[animal]
@@ -262,8 +506,8 @@ def paint(animal, armature, obj):
     openness = BAKE["occlusion"](obj, 0.3 * spec["size"], 32)
     up = BAKE["normals"](obj)[:, 2]
     light = BAKE["baked_light"](obj, openness, 0.5, 0.35)
-    colour, rough, furred = spec["coat"](flat, up, shared, clumps, locks, light)
-    BAKE["displace"](obj, spec["size"] * (0.0075 * clumps + 0.003 * locks) * furred)
+    colour, rough, furred, *relief = spec["coat"](flat, up, shared, clumps, locks, light)  # relief: metres of form that is not fur
+    BAKE["displace"](obj, sum(relief, spec["size"] * (0.0075 * clumps + 0.003 * locks) * furred))
     BAKE["paint"](obj, np.maximum(colour, 0.003), rough, ao=False, openness=openness)  # pure black would read as a texel no ray painted
 
 
@@ -287,7 +531,7 @@ def wear(animal, armature, lows, size, samples):
         part = BAKE["modelled_part"](low.name, low, "smooth", 4 if low is lows[0] else 3, lambda high: paint(animal, armature, high), rounded=0.75)
         part.sculpted = True  # the rounded source stands off the game mesh: bake with the whole cage
         parts.append(part)
-    material = BAKE["bake"](parts, f"greyhaven.wild.{animal}", size, samples, 0.016, occlusion=True)
+    material = BAKE["bake"](parts, f"greyhaven.wild.{animal}", size, samples, 0.016 * min(1.0, BEASTS[animal]["size"]), occlusion=True)
     material.use_backface_culling = True
     for part in parts:
         bpy.data.objects.remove(part.high, do_unlink=True)
@@ -317,8 +561,8 @@ def wave(u, cycles=1.0, phase=0.0):
     return math.sin(2 * math.pi * (cycles * u + phase))
 
 
-def step(t, moves):
-    """A foot stepping through ``moves`` ((start, end, x it lands on, lift), ...): lifted while it moves, else planted."""
+def step(t, moves, tip=16):
+    """A foot stepping through ``moves`` ((start, end, x it lands on, lift), ...): lifted and tipped by ``tip`` degrees while it moves, else planted."""
     at = 0.0
     for start, end, to, lift in moves:
         if t >= end:
@@ -326,7 +570,7 @@ def step(t, moves):
         elif t > start:
             s = (t - start) / (end - start)
             rise = math.sin(math.pi * s)
-            return RIG["Foot"](x=at + (to - at) * s * s * (3 - 2 * s), z=lift * rise, pitch=16 * rise)
+            return RIG["Foot"](x=at + (to - at) * s * s * (3 - 2 * s), z=lift * rise, pitch=tip * rise)
     return RIG["Foot"](x=at)
 
 
@@ -351,12 +595,12 @@ def idle(a, t, n):
     flick = curve(t, (56, 0), (58, 1), (60, 0), (62, 1), (65, 0))
     look = curve(u, (0, 0), (0.12, 1), (0.36, 1), (0.5, -0.7), (0.72, -0.7), (0.9, 0), (1, 0))
     return stand(a, (0, 0.012 * m * wave(u), 0.004 * m * wave(u, 2)), body=(0.8 * wave(u), 0, 0), spine=(0, 0.8 * wave(u, 2), 1.5 * look), head=(0, 3 * wave(u, 2, 0.2) - 3 * abs(look), 11 * look),
-                 ears=18 * flick, tail=(4 * wave(u, 2), a["wag"] * wave(u, 4)))
+                 jaw=a.get("cud", 0) * (0.5 - 0.5 * math.cos(2 * math.pi * 14 * u)), ears=18 * flick, tail=(4 * wave(u, 2), a["wag"] * wave(u, 4)))
 
 
 def walk(a, t, n):
     u, m = t / n, a["size"]
-    feet = {leg: gait_foot((u - phase) % 1, a["walk"][0], a["walk"][1], 0.075 * m, 30) for leg, phase in (("HL", 0), ("FL", 0.25), ("HR", 0.5), ("FR", 0.75))}
+    feet = {leg: gait_foot((u - phase) % 1, *a["walk"]) for leg, phase in (("HL", 0), ("FL", 0.25), ("HR", 0.5), ("FR", 0.75))}
     return stand(a, (0, 0.012 * m * wave(u, 1, -0.05), -0.006 * m + 0.008 * m * wave(u, 2, 0.1)), body=(a["roll"] * wave(u, 1, -0.05), 1.2 * wave(u, 2, 0.3), 2.5 * wave(u, 1, 0.2)),
                  spine=(-a["roll"] * wave(u, 1, 0.05), 0, -4.5 * wave(u, 1, 0.2)), head=(0, 3.5 * wave(u, 2, 0.05), 2 * wave(u, 1, 0.2)), tail=(5 * wave(u, 2), 9 * wave(u)), feet=feet)
 
@@ -364,8 +608,8 @@ def walk(a, t, n):
 def run(a, t, n):
     # a gallop: the hind pair drives, the back stretches, the fore pair catches and the back gathers in the air
     u, m = t / n, a["size"]
-    feet = {leg: gait_foot((u - phase) % 1, a["run"][0], a["run"][1], 0.13 * m, 48, home) for leg, phase, home in
-            (("HL", 0.0, 0.05 * m), ("HR", 0.1, 0.05 * m), ("FL", 0.42, 0.0), ("FR", 0.54, 0.0))}
+    feet = {leg: gait_foot((u - phase) % 1, *a["run"], home) for leg, phase, home in
+            (("HL", 0.0, a["gather"] * m), ("HR", 0.1, a["gather"] * m), ("FL", 0.42, 0.0), ("FR", 0.54, 0.0))}
     gather = math.cos(2 * math.pi * (u - 0.95))
     return stand(a, (0, 0, a["bound"] * math.cos(2 * math.pi * (u - 0.95)) - 0.4 * a["bound"]), body=(1.5 * wave(u), -5.5 * wave(u, 1, 0.02), 0), spine=(0, 11 * gather, 0),
                  head=(0, 5 * wave(u, 1, 0.1) - 4 * gather, 0), ears=-25, tail=(-22 + 8 * wave(u, 1, 0.2), 6 * wave(u)), feet=feet)
@@ -375,9 +619,9 @@ def eat(a, t, n):
     # rooting and foraging: the snout works the ground in short shoves, a forefoot steps now and then
     u, m = t / n, a["size"]
     shove = max(0.0, wave(u, 3)) ** 2
-    down, bow, sag = a["graze"]
+    down, bow, sag, neck = a["graze"]
     rake = step(t % 36, ((8, 14, 0.1 * m, 0.05 * m), (17, 22, 0.0, 0.03 * m)))
-    return stand(a, (0.02 * m * shove, 0, -sag), body=(0, bow, 0), spine=(0, bow, 3 * wave(u)), head=(5 * wave(u, 1, 0.3), down + 5 * shove, 9 * wave(u)), neck=0.6,
+    return stand(a, (0.02 * m * shove, 0, -sag), body=(0, bow, 0), spine=(0, bow, 3 * wave(u)), head=(5 * wave(u, 1, 0.3), down + 5 * shove, 9 * wave(u)), neck=neck,
                  jaw=a["chew"] * max(0.0, wave(u, 6)), ears=8 * max(0.0, wave(u, 2)) ** 4, tail=(0, a["wag"] * wave(u, 4)), feet={"FR": rake})
 
 
@@ -453,6 +697,7 @@ def knockback(a, t, n):
 def death(a, t, n):
     # rears in pain, staggers as the forelegs give way and crashes onto its right side; ends lying still
     m, c = a["size"], t * 36 / n
+    low = a.get("low", 1.0)  # a low animal has little room under its chin
     rear = curve(c, (0, 0), (4, 1), (9, 0))
     buckle = curve(c, (7, 0), (13, 1), (22, 0))
     fall = curve(c, (11, 0), (22, 1))
@@ -463,9 +708,9 @@ def death(a, t, n):
         fore = leg[0] == "F"
         planted = RIG["Foot"](x=-0.05 * m * buckle if fore else 0, z=0.08 * m * rear if fore else 0, pitch=12 * rear + 8 * buckle if fore else 0)
         feet[leg] = carried(planted, curve(c, (8.5, 0), (20, 1)), **lying(a, leg, fall, 0.03 * settle))
-    return stand(a, (0.02 * m * buckle, -0.03 * m * fall, -0.025 * m * buckle), body=(88 * fall - 4 * settle, -13 * rear + 9 * buckle, 0), spine=(0, -6 * rear + 6 * fall, 5 * buckle),
-                 head=(-14 * fall, curve(c, (0, 0), (4, -28), (12, 14), (22, 20), (32, 12)), curve(c, (5, 0), (11, 16), (20, 0))), neck=0.5, ears=-35 * rear - 15 * still,
-                 jaw=curve(c, (0, 0), (4, 28), (12, 8), (22, 16), (32, 6)), tail=(-30 * rear + 12 * fall, 0), feet=feet, grounded=min(1.0, 7 * fall))
+    return stand(a, (0.02 * m * buckle, -0.03 * m * fall, -0.025 * m * buckle), body=(88 * fall - 4 * settle, -13 * rear + 9 * low * buckle, 0), spine=(0, -6 * rear + 6 * fall, 5 * buckle),
+                 head=(-14 * fall, curve(c, (0, 0), (4, -28), (12, 14 * low), (22, 20), (32, 12)), curve(c, (5, 0), (11, 16), (20, 0))), neck=0.5, ears=-35 * rear - 15 * still,
+                 jaw=curve(c, (0, 0), (4, 28), (12, 8), (22, 16), (32, 6)), tail=(-30 * low * rear + 12 * fall, 0), feet=feet, grounded=min(1.0, 7 * fall))
 
 
 def boar_gore(a, t, n):
@@ -551,22 +796,199 @@ def bear_alert(a, t, n):
                  jaw=4 * sniff * max(0.0, wave(t / 3)) + 24 * k((10.5, 0), (12.5, 1), (14, 0), (15.5, 0), (17.5, 1), (19, 0)), ears=20 * sniff - 30 * low, feet={"FL": slap(0.0), "FR": slap(0.5)})
 
 
+def badger_rake(a, t, n):
+    # Attack_A, claw rake (lands at 7): it sits back on its haunches as the right paw comes up and out, then the forehand
+    # twists in behind the claws as they rake down across the front; the left forefoot carries it throughout
+    k = lambda *keys: curve(t, (0, 0), *keys, (n, 0))
+    up = curve(t, (0.5, 0), (3.5, 1), (8, 1), (10.5, 0))
+    paw = RIG["Foot"](x=curve(t, (7, 0), (10.5, 0.02), (12, 0.02), (15.5, 0)), y=curve(t, (7, 0), (10.5, -0.015), (12, -0.015), (15.5, 0)), z=curve(t, (12, 0), (13.7, 0.01), (15.5, 0)), planted=10.5 <= t <= 12)
+    carried(paw, up, cx=k((4.5, 0.03), (7, 0.075), (9.5, 0.03)), cy=k((4.5, 0.045), (7, -0.045), (9.5, -0.03)), cz=k((4.5, 0.045), (7, 0.045), (9.5, 0.015)), cpitch=k((4.5, -6), (7, -22), (9.5, 0)))
+    return stand(a, (k((4.5, -0.04), (7, 0.055), (9, 0.045), (12, 0.01)), k((4.5, 0.022), (7, 0.01), (11, 0)), k((4.5, 0.0), (7, -0.006), (11, 0))), body=(k((4.5, -9), (7, 6), (10, 2)), k((4.5, -9), (7, 1), (10, 0)), k((4.5, -9), (7, 12), (10, 5))),
+                 spine=(k((4.5, -5), (7, 4), (10, 0)), k((4.5, -4), (7, 1), (10, 0)), k((4.5, -12), (7, 16), (10, 6))), head=(k((4.5, 5), (7, -8), (11, 0)), k((4.5, -2), (7, 6), (10, 2)), k((4.5, 12), (7, -12), (11, 0))),
+                 jaw=k((3, 14), (7, 24), (10, 6)), ears=-25 * k((3, 1), (11, 1)), tail=(k((3, 20), (11, 20)), 0), feet={"FR": paw}, pivot=1.0)
+
+
+def badger_bite(a, t, n):
+    # Attack_B, lunging bite (lands at 11): it rears back off its forepaws with the jaw gaping, then the hind legs drive the
+    # whole wedge of it forward and down behind the head; the jaw snaps shut, it worries the hold and backs off
+    k = lambda *keys: curve(t, (0, 0), *keys, (n, 0))
+    up = curve(t, (1, 0), (4.5, 1), (7.5, 1), (10.5, 0))
+    worry = math.sin(2 * math.pi * (t - 11) / 3.2) * k((11, 0), (12, 1), (15.5, 1), (17, 0))
+    feet = {}
+    for leg, late in (("FL", 0.0), ("FR", 0.5)):
+        foot = step(t, ((17 + late, 21 + late, 0.0, 0.012),), 6) if t > 17 else RIG["Foot"]()
+        foot = RIG["Foot"](x=curve(t, (7, 0), (10.5, 0.045), (17 + late, 0.045), (21 + late, 0)), z=foot.z, pitch=foot.pitch, planted=10.5 <= t <= 17)
+        feet[leg] = carried(foot, up, cx=0.02, cz=0.03, cy=0.01, cpitch=12)
+    feet["HL"], feet["HR"] = (step(t, ((8.5 + late, 11 + late, 0.05, 0.02), (17 + late, 20.5 + late, 0, 0.014)), 8) for late in (0.0, 0.8))
+    return stand(a, (k((6, -0.05), (7.5, -0.05), (11, 0.1), (16, 0.085), (20.5, 0.01)), 0, k((6, -0.006), (11, -0.014), (16, -0.014))), body=(2 * worry, k((6, -20), (7.5, -21), (11, 2), (16, 1)), 1.2 * worry),
+                 spine=(0, k((6, -12), (7.5, -12), (11, 2), (16, 1)), 0), head=(9 * worry, k((6, 6), (7.5, 4), (10, -12), (11, 5), (16, 4)), 15 * worry), jaw=k((3, 10), (7.5, 34), (10, 38), (11, 0), (16, 0)),
+                 ears=-30 * k((3, 1), (17, 1)), tail=(k((3, 25), (17, 25)), 0), feet=feet, pivot=0.0)
+
+
+def badger_alert(a, t, n):
+    # hunkers down on its haunches behind the striped head and growls; twice it bluffs forward and stamps both forepaws
+    low = curve(t, (0, 0), (4, 1), (20, 1), (n, 0))
+    bluff = curve(t, (7, 0), (9, 1), (11.5, 0), (14, 0), (16, 1), (18.5, 0))
+    feet = {leg: step(t, ((6 + late, 9.4 + late, 0.022, 0.013), (10 + late, 13 + late, 0.0, 0.01), (13.4 + late, 16.6 + late, 0.022, 0.013), (17.2 + late, 20.4 + late, 0.0, 0.01)), 6) for leg, late in (("FL", 0.0), ("FR", 0.4))}
+    return stand(a, (-0.02 * low + 0.032 * bluff, 0, -0.016 * low + 0.012 * bluff), body=(0, low - 2 * bluff, 0), spine=(0, 4 * low - 4 * bluff, 0), head=(0, -3 * low - 5 * bluff, 9 * wave(t / n, 1.5) * low),
+                 jaw=(12 + 5 * math.sin(2 * math.pi * t / 2.5)) * low + 9 * bluff, ears=-28 * low, tail=(25 * low, 0), feet=feet)
+
+
+def badger_dig(a, t, n):
+    # snout at the earth, the forepaws scraping it back under the belly in turn
+    u = t / n
+    feet = {}
+    for leg, phase in (("FL", 0.0), ("FR", 0.5)):
+        p = (4 * u + phase) % 1
+        feet[leg] = RIG["Foot"](x=0.02 + 0.045 * math.cos(2 * math.pi * p), z=0.024 * max(0.0, -math.sin(2 * math.pi * p)), pitch=10 * max(0.0, -math.sin(2 * math.pi * p)), planted=False)
+    return stand(a, (0, 0, -0.012 + 0.002 * wave(u, 8)), body=(1.5 * wave(u, 4), 2, 0), spine=(0, 3, 3 * wave(u)), head=(0, 8 + 3 * wave(u, 4), 9 * wave(u)), neck=0.6, jaw=6 * max(0.0, wave(u, 4)),
+                 ears=8 * max(0.0, wave(u, 2)) ** 4, tail=(5, 6 * wave(u, 4)), feet=feet)
+
+
+def ram_butt(a, t, n):
+    # Attack_A, rear and butt (lands at 11): a dip, then it stands up over its hind feet with the forelegs tucked and the
+    # head drawn back, and throws its whole weight forward and down behind the horns; the forefeet land braced a stride ahead
+    k = lambda *keys: curve(t, (0, 0), *keys, (n, 0))
+    up = curve(t, (1.5, 0), (5, 1), (8, 1), (10.5, 0))
+    shake = math.sin(2 * math.pi * (t - 14) / 3) * curve(t, (13.5, 0), (14.5, 1), (17, 1), (19, 0))
+    feet = {}
+    for leg, late in (("FL", 0.0), ("FR", 0.4)):
+        foot = step(t, ((16 + late, 20 + late, 0.0, 0.05),)) if t > 16 else RIG["Foot"]()
+        foot = RIG["Foot"](x=curve(t, (8, 0), (10.5, 0.14), (16 + late, 0.14), (20 + late, 0)), z=foot.z, pitch=foot.pitch, planted=10.5 <= t <= 16)
+        feet[leg] = carried(foot, up, cx=0.05, cz=0.15, cy=0.0, cpitch=35)
+    feet["HL"], feet["HR"] = (step(t, ((9 + late, 11.5 + late, 0.08, 0.03), (16.5 + late, 20 + late, 0, 0.03))) for late in (0.0, 0.7))
+    return stand(a, (k((2, 0.02), (6.5, -0.02), (8, 0.0), (11, 0.16), (14, 0.14), (19, 0.02)), 0, k((2, -0.02), (6.5, -0.05), (8, -0.05), (11, -0.05), (14, -0.03))), body=(0, k((2, 3), (6.5, -36), (8, -38), (11, 6), (14, 4)), 0),
+                 spine=(0, k((2, 4), (6.5, -9), (8, -10), (11, 7), (15, 1)), 0), head=(6 * shake, k((2, 6), (6.5, 8), (8, 14), (11, 42), (14, 30), (18, 6)), 11 * shake), neck=0.6, jaw=5 * k((12, 0), (14, 1), (17, 0)),
+                 ears=-30 * k((3, 1), (15, 1)), tail=(k((3, -40), (15, -40)), 0), feet=feet, pivot=0.0)
+
+
+def ram_rush(a, t, n):
+    # Attack_B, the short charge (lands at 13): the head goes down and the right forefoot scrapes, a bounding rush in place
+    # that the consumer carries forward from 6 to 13, the horns driven in over braced forelegs; the blow throws the head
+    # back up and it stands dazed, shaking it
+    k = lambda *keys: curve(t, (0, 0), *keys, (n, 0))
+    rush = curve(t, (5, 0), (6.5, 1), (10.5, 1), (12.5, 0))
+    daze = math.sin(2 * math.pi * (t - 17) / 4) * curve(t, (16, 0), (18, 1), (23, 1), (27, 0))
+    feet = {}
+    scrape = {"FR": ((0.0, 2.7, 0.045, 0.028), (2.7, 5, 0.0, 0.0))}
+    for leg, phase in (("HL", 0.1), ("HR", 0.2), ("FL", 0.58), ("FR", 0.68)):
+        braced = ((10.5, 12.9, 0.15, 0.05), (18.5, 23, 0.0, 0.04)) if leg[0] == "F" else ((10.5, 12.9, -0.05, 0.04), (20, 24.5, 0.0, 0.03))
+        foot = step(t, (*scrape.get(leg, ()), *braced))
+        if leg == "FR" and 2.7 <= t <= 5:
+            foot.planted = False  # it drags back over the ground
+        if rush:
+            stride = gait_foot(((t - 5) / 7.5 - phase) % 1, 0.42, 0.24, 0.06, 14)
+            foot = RIG["Foot"](x=foot.x + (stride.x - foot.x) * rush, z=foot.z + (stride.z - foot.z) * rush, pitch=foot.pitch + (stride.pitch - foot.pitch) * rush, planted=False)
+        feet[leg] = foot
+    bound = rush * math.cos(2 * math.pi * ((t - 5) / 7.5 - 0.05))
+    return stand(a, (k((4, -0.05), (6, -0.03), (11, 0.05), (13, 0.12), (16, 0.0), (21, 0)), 0, k((4, -0.02), (11, -0.02), (13, -0.05), (16, -0.01)) + 0.02 * bound), body=(3 * daze, k((4, 3), (11, 3), (13, 6), (16, -4), (21, 0)) - 3 * bound, 0),
+                 spine=(2 * daze, k((4, 5), (11, 4), (13, 8), (16, -5), (21, 0)) + 6 * bound, 0), head=(7 * daze, k((4, 36), (11, 38), (13, 46), (16, 2), (19, 8), (25, 2)), 15 * daze), neck=0.6,
+                 jaw=9 * k((13, 0), (15, 1), (20, 0)), ears=-35 * k((3, 1), (17, 1)), tail=(k((3, -35), (18, -35)), 0), feet=feet)
+
+
+def ram_alert(a, t, n):
+    # presents the horns: the head drops, the weight goes back, the right forefoot stamps twice and the left once, a snort
+    low = curve(t, (0, 0), (5, 1), (20, 1), (n, 0))
+    snort = math.sin(2 * math.pi * (t - 18) / 3) * curve(t, (17, 0), (18, 1), (20.5, 1), (22, 0))
+    stamp = curve(t, (5.5, 0), (7.5, 1), (8.6, -1), (10, 0), (11.5, 1), (12.6, -1), (14, 0))
+    feet = {"FR": step(t, ((5.5, 8.6, 0, 0.1), (9.6, 12.6, 0, 0.1))), "FL": step(t, ((14, 17, 0, 0.09),))}
+    return stand(a, (-0.03 * low, 0, -0.015 * low - 0.008 * max(0.0, -stamp)), body=(1.5 * stamp, 2 * low, 0), spine=(0, 4 * low, 0), head=(6 * snort, 34 * low, 10 * snort), neck=0.6,
+                 jaw=6 * max(0.0, snort), ears=-22 * low, tail=(-25 * low, 0), feet=feet)
+
+
+# The lynx's pounce runs through three clips; each begins as the one before it ends.
+LYNX_CROUCH = {"move": (-0.06, 0.0, -0.17), "body": (0, 3, 0), "spine": (0, 7, 0), "head": (0, -8, 0), "ears": 16.0, "tail": (-20, 0)}
+LYNX_CATCH = {"move": (-0.03, 0.0, -0.14), "body": (0, 7, 0), "spine": (0, 5, 0), "head": (0, 32, 0), "ears": -30.0, "tail": (-20, 0), "jaw": 4.0}
+
+
+def lynx_stalk(a, t, n):
+    # belly low, head level and still, one paw at a time
+    u = t / n
+    feet = {leg: gait_foot((u - phase) % 1, *a["stalk"]) for leg, phase in (("HL", 0), ("FL", 0.25), ("HR", 0.5), ("FR", 0.75))}
+    return stand(a, (-0.01, 0.008 * wave(u, 1, -0.05), -0.13 + 0.004 * wave(u, 2, 0.1)), body=(1.5 * wave(u, 1, -0.05), 2, 2 * wave(u, 1, 0.2)), spine=(-1.5 * wave(u, 1, 0.05), 5, -4 * wave(u, 1, 0.2)),
+                 head=(0, -6 + wave(u, 2, 0.1), 2 * wave(u, 1, 0.2)), ears=14, tail=(-22, 12 * wave(u, 2)), feet=feet)
+
+
+def lynx_windup(a, t, n):
+    # sinks back over its haunches with the chest low and the eyes ahead, sets its hind paws under itself and wiggles its rump
+    sink = curve(t, (0, 0), (6, 1))
+    wiggle = math.sin(2 * math.pi * (t - 6) / 3) * curve(t, (6, 0), (7.5, 1), (9.5, 1), (12, 0))
+    pose = {name: tuple(v * sink for v in value) if type(value) is tuple else value * sink for name, value in LYNX_CROUCH.items()}
+    pose["body"] = (5 * wiggle, pose["body"][1], 4 * wiggle)
+    pose["tail"] = (pose["tail"][0], 11 * wiggle)
+    feet = {"HL": step(t, ((1, 4, 0.05, 0.05),)), "HR": step(t, ((3.5, 6.5, 0.05, 0.05),))}
+    return stand(a, pose.pop("move"), **pose, feet=feet)
+
+
+def lynx_lunge(a, t, n):
+    # springs off its hind paws at 3, flies with the forelegs reaching and the jaw wide, and strikes down with both paws and
+    # the bite at 8, the hind paws coming down after; the consumer carries the root from 3 to 8
+    at = lambda name, axis, *keys: curve(t, (0, LYNX_CROUCH[name][axis]), *keys, (n, LYNX_CATCH[name][axis]))
+    feet = {}
+    for leg in ("HL", "HR"):
+        late = 0.0 if leg[1] == "L" else 0.5
+        off, down = curve(t, (3, 0), (4.6, 1)), curve(t, (7.4 + late, 0), (10 + late, 1))
+        foot = RIG["Foot"](x=0.05 - 0.17 * curve(t, (3, 0), (9, 1)), z=0.12 * off * (1 - down), pitch=45 * off * (1 - down), planted=t <= 3 or t >= 10 + late)
+        feet[leg] = carried(foot, off * (1 - down), cx=-0.26, cz=0.06, cpitch=62)
+    for leg in ("FL", "FR"):
+        up = curve(t, (0, 0), (2.6, 1), (5.5, 1), (7.8, 0))
+        reach = curve(t, (2, 0), (5.5, 1))
+        foot = RIG["Foot"](x=0.05 * curve(t, (2, 0), (6, 1)), planted=t >= 8)
+        feet[leg] = carried(foot, up, cx=0.03 + 0.2 * reach, cz=0.12 + 0.06 * reach, cpitch=35 - 70 * reach)
+    return stand(a, (at("move", 0, (3, 0.09), (8, 0.03)), 0, at("move", 2, (3, -0.02), (5.5, 0.09), (8, -0.09))), body=(0, at("body", 1, (3, -17), (5.5, -9), (8, 9)), 0), spine=(0, at("spine", 1, (3, -10), (5.5, -12), (8, 7)), 0),
+                 head=(0, at("head", 1, (3, 8), (6, 8), (8, 26)), 0), jaw=curve(t, (0, 0), (3, 20), (6, 36), (7.3, 34), (8, 2), (n, LYNX_CATCH["jaw"])), ears=curve(t, (0, LYNX_CROUCH["ears"]), (3, -35), (n, LYNX_CATCH["ears"])),
+                 tail=(at("tail", 0, (3, 12), (8, 0)), 0), feet=feet, pivot=0.5)
+
+
+def lynx_recover(a, t, n):
+    # stays stretched low over the catch, shaking it, broadside and open to a counter; then draws the hind paws up one at a
+    # time and rises back into its stance
+    rise = curve(t, (7, 0), (19, 1))
+    shake = math.sin(2 * math.pi * t / 3) * curve(t, (0, 0), (1, 1), (6, 1), (7.5, 0))
+    pose = {name: tuple(v * (1 - rise) for v in value) if type(value) is tuple else value * (1 - rise) for name, value in LYNX_CATCH.items()}
+    pose["head"] = (6 * shake, pose["head"][1], 14 * shake)
+    pose["tail"] = (pose["tail"][0], 8 * shake)
+    feet = {}
+    for leg, start, home, lift in (("HL", 7.5, -0.12, 0.05), ("HR", 11, -0.12, 0.05), ("FL", 14, 0.05, 0.03), ("FR", 16.5, 0.05, 0.03)):
+        foot = step(t, ((start, start + 3, -home, lift),))
+        foot.x += home
+        feet[leg] = foot
+    return stand(a, pose.pop("move"), **pose, feet=feet)
+
+
 # Per clip: how it moves, the frame its blow lands and the frames around it whose joints may snap. The lengths are the release's.
-SHARED_CLIPS = {"Idle": (idle,), "Walk": (walk,), "Run": (run,), "Eat": (eat,), "Hit": (hit,), "hit_flinch_left": (flinch, "L"), "hit_flinch_right": (flinch, "R"),
-                "hit_stagger": (stagger,), "hit_knockback": (knockback,), "Death": (death,)}
+CORE_CLIPS = {"Idle": (idle,), "Walk": (walk,), "Run": (run,), "Eat": (eat,), "Hit": (hit,), "Death": (death,)}
+SHARED_CLIPS = {**CORE_CLIPS, "hit_flinch_left": (flinch, "L"), "hit_flinch_right": (flinch, "R"), "hit_stagger": (stagger,), "hit_knockback": (knockback,)}
+GAITS = {"Walk": "walk", "Run": "run", "Crouch_Stalk_Loop": "stalk"}  # clip -> its (share of the stride on the ground, stride, lift, how far the foot curls)
 BEASTS = {
     "boar": {"joints": BOAR_JOINTS, "shape": boar_shape, "coat": boar_coat, "fur": (0.045, 0.14, 961), "height": 0.95, "size": 1.0, "swing": {"F": (92, 0), "H": (110, 0)},
-             "slack": 0.01, "wag": 26, "walk": (0.66, 0.36), "roll": 1.6, "run": (0.3, 0.46), "bound": 0.03, "graze": (21, 2.5, 0.005), "chew": 9,
+             "slack": 0.01, "wag": 26, "walk": (0.66, 0.36, 0.075, 30), "roll": 1.6, "run": (0.3, 0.46, 0.13, 48), "gather": 0.05, "bound": 0.03, "graze": (21, 2.5, 0.005, 0.6), "chew": 9,
              "clips": {**SHARED_CLIPS, "Attack_A": (boar_gore,), "Attack_B": (boar_charge,), "Alert": (boar_alert,)},
              "frames": {"Idle": 96, "Walk": 28, "Eat": 72, "Run": 16, "Attack_A": 20, "Attack_B": 24, "Hit": 8, "Death": 32, "Alert": 20,
                         "hit_flinch_left": 14, "hit_flinch_right": 14, "hit_stagger": 22, "hit_knockback": 30},
              "contacts": {"Attack_A": 9, "Attack_B": 15}},
     "bear": {"joints": BEAR_JOINTS, "shape": bear_shape, "coat": bear_coat, "fur": (0.065, 0.18, 1324), "height": 1.3, "size": 1.5, "swing": {"F": (80, 0), "H": (75, 0)},
-             "slack": 0.012, "wag": 6, "walk": (0.66, 0.56), "roll": 3.0, "run": (0.32, 0.72), "bound": 0.045, "graze": (30, 4, 0.01), "chew": 10,
+             "slack": 0.012, "wag": 6, "walk": (0.66, 0.56, 0.1125, 30), "roll": 3.0, "run": (0.32, 0.72, 0.195, 48), "gather": 0.05, "bound": 0.045, "graze": (30, 4, 0.01, 0.6), "chew": 10,
              "clips": {**SHARED_CLIPS, "Attack_A": (bear_swipe,), "Attack_B": (bear_slam,), "Alert": (bear_alert,)},
              "frames": {"Idle": 96, "Walk": 32, "Eat": 72, "Run": 18, "Attack_A": 22, "Attack_B": 34, "Hit": 8, "Death": 36, "Alert": 24,
                         "hit_flinch_left": 16, "hit_flinch_right": 16, "hit_stagger": 26, "hit_knockback": 34},
              "contacts": {"Attack_A": 11, "Attack_B": 20}},
+    "badger": {"joints": BADGER_JOINTS, "shape": badger_shape, "coat": badger_coat, "fur": (0.028, 0.085, 1298), "height": 0.35, "size": 0.45, "swing": {"F": (170, 0), "H": (170, 0)},
+               "slack": 0.006, "low": 0.0, "wag": 8, "walk": (0.62, 0.12, 0.028, 16), "roll": 3.5, "run": (0.32, 0.19, 0.02, 6), "gather": 0.05, "bound": 0.016, "graze": (13, 4, 0.01, 0.6), "chew": 6,
+               "clips": {**CORE_CLIPS, "Eat": (badger_dig,), "Attack_A": (badger_rake,), "Attack_B": (badger_bite,), "Alert": (badger_alert,)},
+               "frames": {"Idle": 72, "Walk": 24, "Eat": 48, "Run": 12, "Attack_A": 16, "Attack_B": 22, "Hit": 8, "Death": 32, "Alert": 24},
+               "contacts": {"Attack_A": 7, "Attack_B": 11}},
+    # mmorpg finds the lynx's trunk by the name Hips; the clips chain wind-up, lunge and recovery without a step between them
+    "lynx": {"joints": LYNX_JOINTS, "names": {"Body": "Hips"}, "shape": lynx_shape, "coat": lynx_coat, "fur": (0.035, 0.1, 778), "height": 0.8, "size": 0.85, "swing": {"F": (95, 0), "H": (75, 0)},
+             "slack": 0.012, "wag": 14, "walk": (0.62, 0.4, 0.065, 28), "roll": 1.8, "run": (0.3, 0.4, 0.08, 10), "gather": -0.08, "bound": 0.02, "stalk": (0.76, 0.26, 0.055, 24),
+             "clips": {**{clip: CORE_CLIPS[clip] for clip in ("Idle", "Walk", "Run", "Hit", "Death")}, "Crouch_Stalk_Loop": (lynx_stalk,), "Pounce_Windup": (lynx_windup,), "Pounce_Lunge": (lynx_lunge,), "Pounce_Recover": (lynx_recover,)},
+             "frames": {"Idle": 96, "Walk": 24, "Run": 10, "Crouch_Stalk_Loop": 36, "Pounce_Windup": 12, "Pounce_Lunge": 12, "Pounce_Recover": 20, "Hit": 8, "Death": 32},
+             "contacts": {"Pounce_Lunge": 8}, "travels": {"Pounce_Lunge": (3, 8, 1.3682)}, "chain": ("Pounce_Windup", "Pounce_Lunge", "Pounce_Recover")},
+    "highland-ram": {"joints": RAM_JOINTS, "shape": ram_shape, "coat": ram_coat, "fur": (0.065, 0.08, 782), "height": 1.0, "size": 1.0, "swing": {"F": (92, 0), "H": (100, 0)},
+                     "slack": 0.01, "wag": 16, "walk": (0.66, 0.36, 0.06, 22), "roll": 1.6, "run": (0.32, 0.44, 0.09, 26), "gather": 0.05, "bound": 0.03, "graze": (62, 8, 0.03, 0.75), "chew": 8, "cud": 5,
+                     "clips": {**CORE_CLIPS, "Attack_A": (ram_butt,), "Attack_B": (ram_rush,), "Alert": (ram_alert,)},
+                     "frames": {"Idle": 96, "Walk": 28, "Eat": 72, "Run": 14, "Attack_A": 22, "Attack_B": 30, "Hit": 8, "Death": 32, "Alert": 24},
+                     "contacts": {"Attack_A": 11, "Attack_B": 13}, "travels": {"Attack_B": (6, 13, 1.6)}},
 }
 
 
@@ -583,19 +1005,51 @@ def animate(animal, armature, meshes):
     for clip, action in actions.items():
         loop, contact = clip not in ONE_SHOT, a["contacts"].get(clip)
         # a blow, a fall and a gallop's recovering legs turn harder than a stance
-        strike = range(contact - 7, contact + 4) if contact else range(0, len(played[clip])) if clip not in ("Idle", "Walk", "Eat") else ()
+        strike = range(contact - 7, contact + 4) if contact else range(0, len(played[clip])) if clip not in ("Idle", "Walk", "Eat", "Crouch_Stalk_Loop") else ()
         checks[clip], found = RIG["check_clip"](armature, meshes, action, played[clip], loop, travel_speed(animal, clip), strike)
         failures += found
+    chain = a.get("chain", ())
+    for before, after in zip(chain, chain[1:]):
+        last, first = ends(armature, actions[before], a["frames"][before]), ends(armature, actions[after], 0)
+        apart = max((p - q).length for p, q in zip(last, first))
+        if apart > 0.005:
+            failures.append(f"{after}: starts {apart * 1000:.1f} mm from where {before} ends")
     return actions, checks, failures
+
+
+def ends(armature, action, frame):
+    """Where every joint's end is in one frame of a clip."""
+    RIG["activate"](armature, action)
+    bpy.context.scene.frame_set(frame)
+    return [bone.tail.copy() for bone in armature.pose.bones]
+
+
+def rename_joints(armature, obj, names, actions):
+    """Give joints the names the consumer knows them by, on the bones, the weights and the clips."""
+    for old, new in names.items():
+        armature.data.bones[old].name = new
+        if old in obj.vertex_groups:
+            obj.vertex_groups[old].name = new
+        for action in actions.values():
+            for curve in RIG["fcurves"](action):
+                curve.data_path = curve.data_path.replace(f'"{old}"', f'"{new}"')
 
 
 def travel_speed(animal, clip):
     """Metres per second at which a planted foot of the gait stands still on the ground."""
     a = BEASTS[animal]
-    if clip not in ("Walk", "Run"):
+    if clip not in GAITS:
         return 0.0
-    duty, stride = a[clip.lower()]
+    duty, stride, *_ = a[GAITS[clip]]
     return stride / (duty * a["frames"][clip] / FPS)
+
+
+def root_travel(a, clip):
+    """How far, and from when to when, the consumer moves the root through a clip that leaps or charges in place (shipped metres)."""
+    if clip not in a.get("travels", {}):
+        return {}
+    start, end, metres = a["travels"][clip]
+    return {"rootTravel": {"metres": metres, "startSeconds": round(start / FPS, 5), "endSeconds": round(end / FPS, 5)}}
 
 
 def bounds(obj):
@@ -617,11 +1071,12 @@ def generate(output_path, arguments, inputs):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.fps, scene.render.fps_base = FPS, 1.0
-    armature = RIG["build_rig"](f"{animal.capitalize()}Armature", a["joints"], scene.collection)
+    armature = RIG["build_rig"](f"{animal.title().replace('-', '')}Armature", a["joints"], scene.collection)
     obj = wear(animal, armature, build_mesh(animal, armature), arguments["textureSize"], arguments["bakeSamples"])
     actions, checks, failures = animate(animal, armature, [obj])
     if failures:
         raise ValueError(f"{key}: a viewer would notice\n" + "\n".join(failures))
+    rename_joints(armature, obj, a.get("names", {}), actions)
 
     # Facing glTF +Z, as high as the game expects in the idle stance, its footprint centred on the origin.
     root = bpy.data.objects.new(key, None)
@@ -661,6 +1116,7 @@ def generate(output_path, arguments, inputs):
         "scale": round(scale, 6), "turnDegrees": -90.0,
         "clips": {clip: {"frames": [0, a["frames"][clip]], "fps": FPS, "loop": clip not in ONE_SHOT,
                          **({"contactSeconds": round(a["contacts"][clip] / FPS, 5)} if clip in a["contacts"] else {}),
-                         **({"travelSpeed": round(travel_speed(animal, clip) * scale, 4)} if clip in ("Walk", "Run") else {})} for clip in a["clips"]},
+                         **({"travelSpeed": round(travel_speed(animal, clip) * scale, 4)} if clip in GAITS else {}),
+                         **root_travel(a, clip)} for clip in a["clips"]},
         "checks": checks, "walkTravel": round(travel, 4), "restClip": "Idle", "moveClip": "Walk",
     }

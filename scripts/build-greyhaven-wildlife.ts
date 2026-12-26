@@ -3,10 +3,10 @@
 //   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-wildlife.ts --out <directory>
 // Each animal is one external.blender.script@1 run of adapters/blender/wildlife.py, with the farm-animals recipe
 // (adapters/blender/farm_animals.py) as its declared Python input `farm`: the stag, doe, fox, wolf and rat over their hash-pinned
-// CC0 Quaternius catalog payloads (imported offline from hydrated LFS storage), the rabbit, four birds, marsh lurker, lynx, adder,
-// highland ram, badger, river crayfish, bog toad and cave bat authored by the recipe itself, and the spider adapted from its CC0 Quaternius mesh. The
-// spider, marsh lurker, crayfish and doe (#968) also take wildlife_sculpts.py, monsters.py and skinned_bake.py. The boar and the bear (#961) are
-// runs of wildlife_beasts.py on the shared quadruped.py instead. Those six bake their surface into one atlas and ship KTX2 textures
+// CC0 Quaternius catalog payloads (imported offline from hydrated LFS storage), the rabbit, four birds, marsh lurker, adder, river
+// crayfish, bog toad and cave bat authored by the recipe itself, and the spider adapted from its CC0 Quaternius mesh. The
+// spider, marsh lurker, crayfish and doe (#968) also take wildlife_sculpts.py, monsters.py and skinned_bake.py. The boar, the bear (#961),
+// the badger, the lynx and the highland ram (#1298) are runs of wildlife_beasts.py on the shared quadruped.py instead. Those nine bake their surface into one atlas and ship KTX2 textures
 // and a level-of-detail chain (scripts/creature-lods.ts). Each GLB is checked through scene.import.gltf@2 and exported as a gltf-resources-v1
 // bundle packed to <directory>/greyhaven.wildlife.tar, next to the measured greyhaven-wildlife-descriptor-v1,
 // lineage.json and export.ref.json.
@@ -89,11 +89,14 @@ export const COMBAT_CLIPS = ["Run", "Attack_A", "Attack_B", "Hit", "Death", "Ale
 export const REACTION_CLIPS = ["hit_flinch_left", "hit_flinch_right", "hit_stagger", "hit_knockback"] as const;
 /** The beasts mmorpg fights (#889) carry the reactions. */
 export const REACTING: readonly string[] = ["wolf", "rat", "boar", "bear", "spider", "marsh-lurker"];
-/** The beasts wildlife_beasts.py builds on the shared quadruped (#961, #1324), each with the clip poses its levels are weighed
+/** The beasts wildlife_beasts.py builds on the shared quadruped (#961, #1298, #1324), each with the clip poses its levels are weighed
  * in: one baked material, KTX2 textures and a level-of-detail chain (scripts/creature-lods.ts). */
 export const BEASTS: Partial<Record<string, readonly CreaturePose[]>> = {
   boar: [{ clip: "Walk", at: 0.3 }, { clip: "Run", at: 0.1667 }, { clip: "Attack_B", at: 0.625 }, { clip: "Death", at: "end" }],
   bear: [{ clip: "Walk", at: 0.3 }, { clip: "Run", at: 0.1667 }, { clip: "Attack_B", at: 0.625 }, { clip: "Death", at: "end" }],
+  badger: [{ clip: "Walk", at: 0.3 }, { clip: "Attack_A", at: 0.2083 }, { clip: "Attack_B", at: 0.2917 }, { clip: "Death", at: "end" }],
+  lynx: [{ clip: "Walk", at: 0.3 }, { clip: "Crouch_Stalk_Loop", at: 0.5 }, { clip: "Pounce_Lunge", at: 0.2083 }, { clip: "Death", at: "end" }],
+  "highland-ram": [{ clip: "Walk", at: 0.3 }, { clip: "Attack_A", at: 0.3333 }, { clip: "Attack_B", at: 0.5417 }, { clip: "Death", at: "end" }],
 };
 /** The animals wildlife_sculpts.py models or paints with the monsters recipe's tools (#968), leveled in the same way. */
 export const BAKED: Partial<Record<string, readonly CreaturePose[]>> = {

@@ -46,8 +46,8 @@ test("each wildlife spec runs the packaged recipe with the farm recipe, over its
   const lurker = createWildAnimalAssetSpec({ animal: "marsh-lurker", file: null, sourceSha256: null, ...base });
   assert.deepEqual(Object.keys(lurker.inputs).sort(), ["bake", "farm", "monsters", "script", "sculpts"]);
   assert.equal(WILD_ANIMALS.find((item) => item.animal === "spider")!.sourceId, "quaternius.easy-enemy-spider-glb");
-  // The boar and the bear (#961) are their own recipe, with the shared quadruped and the shared bake as inputs.
-  assert.deepEqual(Object.keys(BEASTS).sort(), ["bear", "boar"]);
+  // The boar, the bear (#961), the badger, the lynx and the ram (#1298) are their own recipe, with the shared quadruped and the shared bake as inputs.
+  assert.deepEqual(Object.keys(BEASTS).sort(), ["badger", "bear", "boar", "highland-ram", "lynx"]);
   const beast = createBeastAssetSpec({ animal: "boar", scriptSha256: "a".repeat(64), rigSha256: "b".repeat(64), bakeSha256: "c".repeat(64), blenderVersion: "5.2.2" });
   assert.deepEqual(Object.keys(beast.inputs).sort(), ["bake", "rig", "script"]);
   assert.deepEqual((beast.parameters as any).arguments, { schemaVersion: 1, animal: "boar", textureSize: 512, bakeSamples: 8 });
@@ -127,10 +127,10 @@ test("the wildlife recipe builds a verified, reproducible bundle of grounded ani
       assert.ok(asset.triangles < 5000, `${entry.animal} keeps a modest triangle count`);
       const joints = gltf.listSkins()[0]!.listJoints().map((joint) => joint.getName());
       if (entry.animal in BEASTS) {
-        // The boar and the bear share one skeleton (#961).
+        // The beasts share one skeleton (#961); mmorpg knows the lynx's trunk as Hips (#1298).
         assert.equal(joints.length, 26, `${entry.animal} joints`);
         // mmorpg measures its hurt volumes and strikes at these joints, each leg's shin hanging from its upper bone.
-        for (const joint of ["Body", "Head", "Jaw", "EarL", "EarR", ...["FL", "FR", "HL", "HR"].flatMap((leg) => [`Leg${leg}`, `Shin${leg}`])]) assert.ok(joints.includes(joint), `${entry.animal} ${joint}`);
+        for (const joint of [entry.animal === "lynx" ? "Hips" : "Body", "Chest", "Neck", "Head", "Jaw", "EarL", "EarR", ...["FL", "FR", "HL", "HR"].flatMap((leg) => [`Leg${leg}`, `Shin${leg}`, `Paw${leg}`])]) assert.ok(joints.includes(joint), `${entry.animal} ${joint}`);
         for (const leg of ["FL", "FR", "HL", "HR"]) assert.equal(gltf.listNodes().find((node) => node.getName() === `Shin${leg}`)!.getParentNode()!.getName(), `Leg${leg}`);
         for (const clip of ["Walk", "Run"]) assert.ok(asset.clips[clip].travelSpeed > 0, `${entry.animal} ${clip} travel speed`);
       }

@@ -18,15 +18,15 @@ The `greyhaven-wildlife` rolling release supplies a stag, a doe, a fox, a rabbit
 | `greyhaven.wild.bear` | Original, on the [shared quadruped](#bear-and-boar-on-the-shared-quadruped-961) (brown bear) | – | 0.74 × 1.30 × 2.03 | 1,748 | 26 | 4.00 / 1.33 / 3.00 / – |
 | `greyhaven.wild.spider` | Quaternius *Easy Enemy*, `Spider.glb` (CC0-1.0), its shape on the recipe's rig and clips ([#968](#lurker-spider-and-crayfish-and-the-does-coat-968)) | `quaternius.easy-enemy-spider-glb` | 0.97 × 0.45 × 1.45 | 1,412 (LOD0) | 20 | 2.00 / 0.50 / 2.00 / – |
 | `greyhaven.wild.marsh-lurker` | Original, modelled by the recipe (newt-like marsh predator, #968) | – | 0.81 × 0.30 × 1.51 | 1,292 (LOD0) | 14 | 3.00 / 1.00 / 2.00 / – |
-| `greyhaven.wild.lynx` | Original, authored by the recipe (Eurasian lynx) | – | 0.29 × 0.80 × 0.87 | 2,482 | 20 | 4.00 / 1.00 / – / – |
+| `greyhaven.wild.lynx` | Original, on the [shared quadruped](#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298) (Eurasian lynx) | – | 0.27 × 0.80 × 0.87 | 1,228 | 26 | 4.00 / 1.00 / – / – |
 | `greyhaven.wild.marsh-adder` | Original, authored by the recipe (common adder), 1.39 m long | – | 0.40 × 0.19 × 0.42 (coiled) | 2,686 | 17 | 4.00 (`Idle_Coil_Loop`) / 1.00 (`Slither_Loop`) / – / – |
-| `greyhaven.wild.highland-ram` | Original, authored by the recipe from the farm goat's (blackface hill ram) | – | 0.65 × 1.00 × 1.30 | 4,112 | 12 | 4.00 / 1.17 / 3.00 / – |
-| `greyhaven.wild.badger` | Original, authored by the recipe (European badger) | – | 0.37 × 0.35 × 0.99 | 1,632 | 16 | 3.00 / 1.00 / 2.00 / – |
+| `greyhaven.wild.highland-ram` | Original, on the [shared quadruped](#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298) (blackface hill ram) | – | 0.58 × 1.00 × 1.36 | 1,504 | 26 | 4.00 / 1.17 / 3.00 / – |
+| `greyhaven.wild.badger` | Original, on the [shared quadruped](#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298) (European badger) | – | 0.38 × 0.35 × 1.10 | 1,052 | 26 | 3.00 / 1.00 / 2.00 / – |
 | `greyhaven.wild.river-crayfish` | Original, modelled by the recipe (giant river crayfish, #968) | – | 0.70 × 0.32 × 1.45 | 2,628 (LOD0) | 29 | 2.00 / 1.00 / 2.00 / – |
 | `greyhaven.wild.bog-toad` | Original, authored by the recipe (bog toad) | – | 0.54 × 0.35 × 0.82 | 2,256 | 14 | 3.00 / 1.17 / 2.00 / – |
 | `greyhaven.wild.cave-bat` | Original, authored by the recipe (giant cave bat), 1.28 m wingspan | – | 1.00 × 0.38 × 0.45 (hovering) | 1,940 | 26 | 1.00 / – / – / 0.42 |
 
-The numbers are from the builds of 2026-11-16 and, for the wolf, rat and combat clips, 2026-11-17 (the bear, spider and marsh lurker too; the lynx and adder 2026-11-19; the highland ram and the stag's combat clips 2026-11-20, as are the badger, crayfish, toad and cave bat); the descriptor carries each build's measurements. The packed tar is about 25 MB, mostly sampled animation, which each level of detail carries again (#968).
+The numbers are from the builds of 2026-11-16 and, for the wolf, rat and combat clips, 2026-11-17 (the bear, spider and marsh lurker too; the lynx and adder 2026-11-19; the stag's combat clips 2026-11-20, as are the crayfish, toad and cave bat; the badger, lynx and highland ram 2026-12-25); the descriptor carries each build's measurements. The packed tar is about 29 MB, mostly sampled animation, which each level of detail carries again (#968).
 
 - **Why these sources.** The stag, doe, fox and wolf come from the same Quaternius pack as the farm cow, horse and donkey and the ambient dog, so they share its rig layout and clip names. The wolf is the same `Wolf.glb` bytes mmorpg vendors, and the rat the Easy Enemy `Rat.glb` it vendors (the ambient rodent's source), kept grey and hostile-sized here. Each has an authored `Eating` clip, shipped as `Eat`. The stag's antlers are a separate mesh parented to its head bone in the source; the recipe binds them to that bone as a second skinned mesh, so the stag is still one skin.
 - **The rabbit, boar and birds are original.** No catalogued CC0 Quaternius pack has them. The boar has [its own recipe](#bear-and-boar-on-the-shared-quadruped-961); like the farm goat and chicken, the rabbit and birds are low-poly rigid parts (ellipsoids and tapered tubes, flat-shaded) on a small armature, every vertex weighted fully to one bone, with plain colour materials and scripted loops. The rabbit's `Walk` is one hop and its `Eat` a head-down nibble. Every bird shares one eight-bone rig (body, neck, head, tail, two wings, two legs) and one set of clips: `Idle` looks around, `Walk` steps (the songbird hops), `Eat` pecks, and `Fly` unrolls the folded wings flat, sweeps them out and beats them with the legs tucked back.
@@ -84,15 +84,15 @@ Unlike the others, the spider and marsh lurker die on their backs. Feet and bodi
 
 ## Forest lynx and marsh adder (#778)
 
-The first two new species toward mmorpg's wider set of opponents ([mmorpg#989](https://github.com/moritzbrantner/mmorpg/issues/989), [mmorpg#990](https://github.com/moritzbrantner/mmorpg/issues/990)). Both are `hostile`, but each has its own clip set (the descriptor's `clips.species`) instead of `Eat` and the combat clips above. The only catalogued CC0 cat is the Animal Pack Vol.2 house cat (`Idle` and `Walk` only, a long tail and domestic proportions), and there is no catalogued snake, so both are original like the bear: rigid low-poly parts on a small armature, every clip scripted. Seconds; contact in brackets.
+The first two new species toward mmorpg's wider set of opponents ([mmorpg#989](https://github.com/moritzbrantner/mmorpg/issues/989), [mmorpg#990](https://github.com/moritzbrantner/mmorpg/issues/990)). Both are `hostile`, but each has its own clip set (the descriptor's `clips.species`) instead of `Eat` and the combat clips above. The only catalogued CC0 cat is the Animal Pack Vol.2 house cat (`Idle` and `Walk` only, a long tail and domestic proportions), and there is no catalogued snake, so both are original, every clip scripted. Seconds; contact in brackets.
 
-**Forest lynx** (20 joints): tufted black-tipped ears, a pale facial ruff, long legs with broad paws, a black-tipped bobtail and a spotted tawny-grey coat, so at the game camera it reads as a compact, tall-legged, light cat beside the long, dark, long-tailed wolf. Its spine is two bones (`Hips`, `Chest`) that flex in the gallop and the pounce. Each leg is a thigh, a shin and a paw placed every frame by a two-bone solve to its paw, the elbow behind and the stifle ahead, so a planted paw stays exactly where it is while the body moves over it.
+**Forest lynx**: its body, rig and clips were replaced in [#1298](#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298); the clip set is the same.
 
 | Clip | Seconds | Motion |
 | --- | --- | --- |
 | `Idle` (loop) | 4.00 | Breathes, looks left then right, flicks an ear and the tail |
 | `Walk` (loop) | 1.00 | A cat's lateral-sequence walk; `travelSpeed` 0.59 m/s |
-| `Run` (loop) | 0.42 | Rotary gallop, the spine gathering and stretching, a suspension after the forepaws leave; `travelSpeed` 2.92 m/s |
+| `Run` (loop) | 0.42 | Rotary gallop, the spine gathering and stretching, a suspension after the forepaws leave; `travelSpeed` 2.94 m/s |
 | `Crouch_Stalk_Loop` (loop) | 1.50 | Belly low, head level and forward, ears pricked, a slow deliberate stalk; `travelSpeed` 0.21 m/s |
 | `Pounce_Windup` | 0.50 | Sinks back onto its haunches with the chest low and eyes fixed ahead, treads its hind paws under itself and wiggles its rump; ends loaded |
 | `Pounce_Lunge` | 0.50 [0.333] | Springs off its hind paws at 0.125 s, flies with the forelegs reaching and the jaw open, and strikes down with both forepaws and the bite at the contact, landing its hind paws far back. `rootTravel`: the consumer moves the root 1.37 m in a straight line from 0.125 s to the contact |
@@ -100,7 +100,7 @@ The first two new species toward mmorpg's wider set of opponents ([mmorpg#989](h
 | `Hit` | 0.33 | Jolts back, head and ears flinch, a snarl; paws planted |
 | `Death` | 1.33 | Flinches with a snarl, the hind legs buckle, rolls onto its right side with the lower legs folding in; lies still |
 
-The three pounce clips chain: each ends in the next one's first pose, and `Pounce_Recover` ends in `Idle`'s.
+The three pounce clips chain: each ends in the next one's first pose (the build fails over a 5 mm step), and `Pounce_Recover` ends in the idle stance.
 
 **Marsh adder** (17 joints): a stout 1.39 m viper, olive-grey with the dark dorsal zigzag, dark flank spots and a dark belly, a broad flat head with the crown V, the eye stripe and red eyes, fangs and a forked tongue. Its spine is fourteen equal bones; the body is one smooth tube with each ring weighted between its two nearest bones, so it bends without joints showing. The spine is posed every frame from joint positions, the first bone by a look-at frame and every later one by parallel transport, so the coil or the death roll never flips the pattern.
 
@@ -116,7 +116,7 @@ The three pounce clips chain: each ends in the next one's first pose, and `Pounc
 
 `Warn_Hiss_Loop`, `Strike` and `Strike_Recover` chain the same way. The adder is authored at life size (scale 1); the descriptor gives its `length`, and its rest and move clips (`restClip`, `moveClip`) are `Idle_Coil_Loop` and `Slither_Loop`, which the build uses for the idle bounds and the in-place check.
 
-Measured on the release GLBs with the root motion added back ([`review/greyhaven-creatures-778/check.py`](../review/greyhaven-creatures-778/check.py)): a planted lynx paw slides at most 4 mm in `Walk`, 5 mm in `Crouch_Stalk_Loop` and `Hit`, none in `Run`, `Pounce_Lunge` and `Pounce_Recover`, and 1.6 cm in `Pounce_Windup` while the hind paws tread; the adder's spine strays at most 1.5 cm from its neck's path while slithering; its body never comes closer to itself than 5 cm beyond touching; and nothing sinks more than 1 cm below the ground (the lynx's flinch and death roll, fur pressed into the ground).
+Measured on the release GLBs with the root motion added back ([`review/greyhaven-creatures-778/check.py`](../review/greyhaven-creatures-778/check.py)): the adder's spine strays at most 1.5 cm from its neck's path while slithering; its body never comes closer to itself than 5 cm beyond touching; and nothing sinks more than 1 cm below the ground.
 
 ## Stag and highland ram (#782)
 
@@ -135,7 +135,7 @@ The attacks, `Alert` and `Hit` were reworked in [#804](https://github.com/moritz
 | `Hit` | 0.50 | Source `Idle_HitReact_Left` with the whole body jolted back and away, the head and antlers snapping up and aside, the right hind hoof stepping back to catch the weight; the alert stance |
 | `Death` | 1.08 | Source `Death`, the head turned as it lands so the antlers lie on the ground beside the neck, clear of the body, body and hooves lifted out of the ground the source sinks them into |
 
-**Highland ram** (12 joints): a blackface hill ram adapted from the farm goat's recipe (its rig layout, part shapes and clip helpers; [farm animals](greyhaven-farm-animals.md)) and rebuilt as a different animal: stout and low, a shaggy cream fleece hanging off the flanks in two ragged rows of locks, a woolly ruff, a black face and legs with a pale muzzle and amber eyes, and heavy ridged horns that curl up and back from the poll, swing out clear of the neck, down behind the ear and forward past the cheek. It is smooth-shaded but for the hooves. Its legs are placed by the boar's two-bone solve to their feet wherever the body moves, so planted hooves stay on the ground. The farm goats are unchanged and do not fight.
+**Highland ram**: a blackface hill ram, stout and low under a cream fleece, with a black face and legs and heavy ringed horns. Its body, rig and clips were replaced in [#1298](#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298). The farm goats do not fight.
 
 | Clip | Seconds | Motion |
 | --- | --- | --- |
@@ -149,15 +149,15 @@ The attacks, `Alert` and `Hit` were reworked in [#804](https://github.com/moritz
 | `Hit` | 0.33 | Jolts back, head flinches up and aside |
 | `Death` | 1.33 | Staggers, the forelegs buckle, a heavy roll onto its right side; lies still |
 
-**Organic surface.** Both follow [#779](https://github.com/moritzbrantner/asset-tooling/issues/779)'s direction rather than plain colour: each coat, wool, horn and antler material multiplies its colour by a small tileable greyscale detail texture the recipe generates (`ORGANIC`, 128 × 128 PNG, glTF `baseColorTexture` times `baseColorFactor`), with roughness 0.6–0.95 and metallic 0: short streaked hair, clumped wool locks darker in the creases, the horns' growth rings (UV-mapped round their curl) and grooved antlers. The other meshes are box-projected at the shipped size. The rest of the wildlife has followed since ([below](#organic-surface-779)).
+**Organic surface.** The stag follows [#779](https://github.com/moritzbrantner/asset-tooling/issues/779)'s direction rather than plain colour: each coat and antler material multiplies its colour by a small tileable greyscale detail texture the recipe generates (`ORGANIC`, 128 × 128 PNG, glTF `baseColorTexture` times `baseColorFactor`), with roughness 0.6–0.95 and metallic 0: short streaked hair and grooved antlers. The meshes are box-projected at the shipped size. The rest of the wildlife has followed since ([below](#organic-surface-779)).
 
-Measured on the release GLBs ([`review/greyhaven-wildlife-782/check.py`](../review/greyhaven-wildlife-782/check.py)): nothing of the ram sinks more than 3.2 cm below the ground in any clip (its hoof rims as the legs tilt, and the fringe mid-roll), nothing of the stag's combat clips more than 3.4 cm (in `Attack_A`'s gallop; the source `Gallop` itself dips 3.8 cm; #804), and both dead animals rest on the ground. Review sheets are in [`review/greyhaven-wildlife-782/`](../review/greyhaven-wildlife-782/), the reworked stag clips' in [`review/greyhaven-wildlife-804/`](../review/greyhaven-wildlife-804/).
+Measured on the release GLBs ([`review/greyhaven-wildlife-782/check.py`](../review/greyhaven-wildlife-782/check.py)): nothing of the stag's combat clips more than 3.4 cm (in `Attack_A`'s gallop; the source `Gallop` itself dips 3.8 cm; #804), and the dead stag rests on the ground. Review sheets are in [`review/greyhaven-wildlife-782/`](../review/greyhaven-wildlife-782/), the reworked stag clips' in [`review/greyhaven-wildlife-804/`](../review/greyhaven-wildlife-804/).
 
 ## Badger, river crayfish and bog toad (#783)
 
 Three grounded fighters for mmorpg's [badger at Millbrook](https://github.com/moritzbrantner/mmorpg/issues/998), [crayfish at Fenwater](https://github.com/moritzbrantner/mmorpg/issues/996) and [bog toad in the wetlands](https://github.com/moritzbrantner/mmorpg/issues/1000), each with `Idle`, `Walk`, `Eat` and the full combat set. The badger is neutral and fights when threatened (`hostile` false, `combat` true, like the stag); the crayfish and toad are `hostile`. No catalogued CC0 source has any of them, so all three are original like the bear: rigid parts on a small armature, every clip scripted, with the [organic surface](#organic-surface-779) from the start. Projectiles, slows, facing rules and placement are the game's. Seconds; contact in brackets.
 
-**Badger** (16 joints): low and broad, a grizzled grey coat with long guard hair hanging off the flanks, black legs and belly, and a white head with a black stripe from each ear over the eye to the nose. Each leg is solved to its foot (the boar's two-bone solve) with a level paw on its own bone, so the long digging claws never dig in.
+**Badger**: its body, rig and clips were replaced in [#1298](#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298). Since then `Attack_A` is the claw and `Attack_B` the bite, the order mmorpg's flurry plays and measures them in.
 
 | Clip | Seconds | Motion |
 | --- | --- | --- |
@@ -166,8 +166,8 @@ Three grounded fighters for mmorpg's [badger at Millbrook](https://github.com/mo
 | `Eat` (loop) | 2.00 | Digs: snout at the earth, the forepaws scraping it back in turn |
 | `Run` (loop) | 0.50 | A scurrying bound |
 | `Alert` | 1.00 | The defensive crouch: drops low on its haunches, head low and forward, growling with the jaw open; bluffs forward twice, stamping both forepaws, and holds its ground |
-| `Attack_A` | 0.67 [0.292] | Quick bite: gathers back as the jaw opens, darts in low and snaps shut, then worries with a head shake and backs off |
-| `Attack_B` | 0.92 [0.458] | Claw rake: rocks back and rears off its forepaws, the right paw cocked out wide, then drives down so the claws rake in across the front as the body twists behind them; the left paw slams down after, the jaw snapping |
+| `Attack_A` | 0.67 [0.292] | Claw rake: sits back on its haunches as the right paw comes up and out, then the forehand twists in behind the claws as they rake across and down |
+| `Attack_B` | 0.92 [0.458] | Lunging bite: rears back off both forepaws with the jaw gaping, then the hind legs drive the body forward and down and the jaw snaps shut; worries the hold and backs off |
 | `Hit` | 0.33 | Jolts back, head flinching, jaw open |
 | `Death` | 1.33 | A last snarl, the legs buckle and it rolls heavily onto its right side |
 
@@ -199,7 +199,7 @@ Three grounded fighters for mmorpg's [badger at Millbrook](https://github.com/mo
 | `Hit` | 0.33 | Jolts back, head up, jaw open |
 | `Death` | 1.25 | Puffs up, convulses, rolls belly-up and goes limp |
 
-Measured on the built GLBs ([`review/greyhaven-wildlife-783/check.py`](../review/greyhaven-wildlife-783/check.py)): nothing sinks more than 3 cm below the ground in any clip (the badger's rake as its jaw comes down and its paws mid-roll, the toad's crawl and death roll), and each dead animal rests on the ground. The toad's hide is roughness 0.6, every material metallic 0. Review sheets are in [`review/greyhaven-wildlife-783/`](../review/greyhaven-wildlife-783/).
+Measured on the built GLBs ([`review/greyhaven-wildlife-783/check.py`](../review/greyhaven-wildlife-783/check.py)): nothing sinks more than 3 cm below the ground in any clip (the toad's crawl and death roll), and each dead animal rests on the ground. The toad's hide is roughness 0.6, every material metallic 0. Review sheets are in [`review/greyhaven-wildlife-783/`](../review/greyhaven-wildlife-783/).
 
 ## Cave bat (#784)
 
@@ -277,6 +277,26 @@ Clip names, lengths and contact times did not change; the clips themselves are n
 
 Review sheets: [`review/greyhaven-wildlife-961/`](../review/greyhaven-wildlife-961/).
 
+## Badger, lynx and highland ram on the shared quadruped (#1298)
+
+The badger, the lynx and the highland ram follow the [boar and bear](#bear-and-boar-on-the-shared-quadruped-961): three more entries in [`wildlife_beasts.py`](../adapters/blender/wildlife_beasts.py) over the same skeleton, constraint layer, checks, mesh builder and maps. Each replaces rigid parts in six or seven flat colours with one mesh, one material and one atlas.
+
+| | Badger | Lynx | Highland ram |
+| --- | --- | --- | --- |
+| Triangles (`default`, `lod1`, `lod2`, `lod3`) | 1,052, 526, 262, 105 | 1,228, 614, 306, 122 | 1,504, 752, 376, 149 |
+| Before | 1,632 | 2,482 | 4,112 |
+| `Walk`, `Run` `travelSpeed` (m/s) | 0.22, 1.34 | 0.59, 2.94 (0.21 in `Crouch_Stalk_Loop`) | 0.52, 2.63 |
+
+- **Badger**: a low wedge, broadest over the haunches. The grizzled coat, black belly and legs, the head stripes, the eyes and the hind claws are painted; the ears, the tail and the four long digging claws of each forepaw are geometry.
+- **Lynx**: a short body on tall legs, the cheek ruff part of the head's outline. The spots, the barred ruff and the toes are painted. The black ear tufts are the ears' own drawn-out tips, not hair. Its root joint is named `Hips`, as mmorpg knows it (`names` in the recipe).
+- **Highland ram**: a deep barrel of fleece whose curls are in the maps, a bare black face with a pale muzzle, and two horns of six-sided rings, their growth rings painted. Nothing stands up along any of the three backs.
+
+**Joints mmorpg measures** keep their names: `Body` (the lynx's `Hips` and `Chest`), `Neck`, `Head`, `Jaw`, `EarL`/`EarR`, `Tail`, `Leg*`, `Shin*` and `Paw*`. In the recipe's own metres `Body`, `Neck`, `Head`, `Leg*` and the shipped `Jaw`s rest exactly where they did, and all the lynx's legs do; the badger's and ram's `Shin*` moved 2 to 9 cm forward or back so the leg has a side to bend to. In the file the badger is 1.6 % larger and the ram 3.6 %, because the ears and horns are now their highest points, and the badger stands 4 cm further forward over its footprint, whose centre moved with the tail. New on the ram are the `Jaw`, `EarL`/`EarR` and `Paw*`: its shin now ends at the ankle.
+
+**The travelling clips** name how far the consumer moves the root as before: the pounce 1.37 m, the ram's charge 1.6 m, over the same frames. Clip names, lengths and contact times did not change. The build also fails when one clip of the lynx's pounce does not begin where the one before it ends.
+
+Review sheets: [`review/greyhaven-wildlife-1298/`](../review/greyhaven-wildlife-1298/).
+
 ## Organic surface (#779)
 
 The animals used to read as shaped metal at the game camera ([#779](https://github.com/moritzbrantner/asset-tooling/issues/779)). Read from the shipped GLBs, two things caused it:
@@ -284,7 +304,7 @@ The animals used to read as shaped metal at the game camera ([#779](https://gith
 - **Metallic sources.** The Quaternius wolf, doe, fox and rat (and two stag materials, among them its main coat) passed the sources' metallic 0.4 and roughness 0.415 straight through, which a PBR renderer with image-based lighting draws as dull metal. No wildlife material was empty (the farm pig's and sheep's cause, #781).
 - **Flat, faceted solids.** The authored animals were metallic 0 but one flat colour per material on flat-shaded low-poly ellipsoids and tubes, so every facet caught the light like a polished plate.
 
-`ORGANIC` lists every material of every animal but the six baked ones ([#961](#bear-and-boar-on-the-shared-quadruped-961), [#968](#lurker-spider-and-crayfish-and-the-does-coat-968)): metallic 0, roughness 0.2 (eyes) to 0.95 (the ram's wool), and a detail texture on each coat, skin, hide, scale and feather material. The textures are generated by the recipe (128 × 128 PNG, glTF `baseColorTexture` times `baseColorFactor`, box-projected UVs in metres) and shared by kind, so the bundle carries each once: streaked `hair` (wolf, fox, stag, rat, rabbit, lynx), `wool` and `horn` (ram, claws), `antler`, mottled `skin` (mouths, bird legs), the toad's warty `hide`, the adder's staggered `scales` and the birds' overlapping `feather` rows. Markings stay in their own materials (the lynx's spots, the adder's zigzag, the wolf's and fox's pale undersides). The authored animals but the ram (which sets its own) shade smooth below 75° creases, keeping tube caps sharp. Geometry, rigs, clips, contact timing and collision boxes are unchanged.
+`ORGANIC` lists every material of every animal but the nine baked ones ([#961](#bear-and-boar-on-the-shared-quadruped-961), [#1298](#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298), [#968](#lurker-spider-and-crayfish-and-the-does-coat-968)): metallic 0, roughness 0.2 (eyes) to 0.95, and a detail texture on each coat, skin, hide, scale and feather material. The textures are generated by the recipe (128 × 128 PNG, glTF `baseColorTexture` times `baseColorFactor`, box-projected UVs in metres) and shared by kind, so the bundle carries each once: streaked `hair` (wolf, fox, stag, rat, rabbit, bat), `antler`, mottled `skin` (mouths, bird legs), the toad's warty `hide`, the adder's staggered `scales` and the birds' overlapping `feather` rows. Markings stay in their own materials (the adder's zigzag, the wolf's and fox's pale undersides). The authored animals shade smooth below 75° creases, keeping tube caps sharp. Geometry, rigs, clips, contact timing and collision boxes are unchanged.
 
 Before/after stills at the game camera are in [`review/greyhaven-wildlife-779/`](../review/greyhaven-wildlife-779/).
 
@@ -301,9 +321,9 @@ git lfs pull --include="assets/canonical/quaternius.ultimate-animated-animals-*/
 ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-wildlife.ts --out .artifacts/greyhaven-wildlife
 ```
 
-[`scripts/build-greyhaven-wildlife.ts`](../scripts/build-greyhaven-wildlife.ts) imports each pinned payload from canonical storage (offline, hash-verified), runs [`adapters/blender/wildlife.py`](../adapters/blender/wildlife.py) once per animal through `external.blender.script@1` with the farm-animals recipe as its declared Python input `farm` (the authored animals take no source input; the baked beasts and the doe also take `sculpts`, `bake` and `monsters`; the boar and the bear run [`wildlife_beasts.py`](../adapters/blender/wildlife_beasts.py)), checks each GLB with `scene.import.gltf@2` and exports a `gltf-resources-v1` bundle. It writes `greyhaven.wildlife.tar`, `export.ref.json`, `greyhaven.wildlife.descriptor.json` and `lineage.json`. A rebuild repeats every model byte for byte, the six baked ones but for a few texels; it takes about ten minutes, most of it the bakes.
+[`scripts/build-greyhaven-wildlife.ts`](../scripts/build-greyhaven-wildlife.ts) imports each pinned payload from canonical storage (offline, hash-verified), runs [`adapters/blender/wildlife.py`](../adapters/blender/wildlife.py) once per animal through `external.blender.script@1` with the farm-animals recipe as its declared Python input `farm` (the authored animals take no source input; the baked beasts and the doe also take `sculpts`, `bake` and `monsters`; the boar, bear, badger, lynx and ram run [`wildlife_beasts.py`](../adapters/blender/wildlife_beasts.py)), checks each GLB with `scene.import.gltf@2` and exports a `gltf-resources-v1` bundle. It writes `greyhaven.wildlife.tar`, `export.ref.json`, `greyhaven.wildlife.descriptor.json` and `lineage.json`. A rebuild repeats every model byte for byte, the nine baked ones but for a few texels; it takes about ten minutes, most of it the bakes.
 
-`wildlife.prepare(animal, source_path)` also runs in a live Blender after `wildlife.use_farm(<farm_animals module dict>)` (`source_path` is `None` for the authored animals). The tables in the recipe (`ANIMALS`, `SOURCE_CLIPS`, `LAYERED`, `CONTACT_FRAMES`, `BIRD_SPECS`, `BIRD_MOTION`, `LYNX_GAITS`, `LYNX_POUNCE`, `ADDER_SLITHER`, `CHARGES`, `CRAYFISH_LEGS`, `CRAYFISH_CLAWS`, `BAT_WING`, `BAT_FOLDED`, `BAT_MEMBRANE`, `ORGANIC`, `CLIP_FRAMES`) hold the heights, the source clips kept, the layered clips' sources and time warps, the attacks' contact frames, the birds' proportions and colours, the lynx's gaits and pounce, the adder's slither, the stag's and ram's charges, the toad's hop and the bat's dive, the crayfish's legs and claws, the bat's wing, its folded wing and its membrane's helper bones, the detail textures and the clip lengths.
+`wildlife.prepare(animal, source_path)` also runs in a live Blender after `wildlife.use_farm(<farm_animals module dict>)` (`source_path` is `None` for the authored animals). The tables in the recipe (`ANIMALS`, `SOURCE_CLIPS`, `LAYERED`, `CONTACT_FRAMES`, `BIRD_SPECS`, `BIRD_MOTION`, `ADDER_SLITHER`, `CHARGES`, `CRAYFISH_LEGS`, `CRAYFISH_CLAWS`, `BAT_WING`, `BAT_FOLDED`, `BAT_MEMBRANE`, `ORGANIC`, `CLIP_FRAMES`) hold the heights, the source clips kept, the layered clips' sources and time warps, the attacks' contact frames, the birds' proportions and colours, the adder's slither, the stag's charge, the toad's hop and the bat's dive, the crayfish's legs and claws, the bat's wing, its folded wing and its membrane's helper bones, the detail textures and the clip lengths.
 
 ## Descriptor `greyhaven-wildlife-descriptor-v1`
 
@@ -311,8 +331,8 @@ Attached as `wildlife-descriptor` to `greyhaven.wild.stag/default` and written b
 
 ## Release
 
-CI publishes the rolling `greyhaven-wildlife` release when the recipe merges ([Publishing a rolling release](../README.md#publishing-a-rolling-release)). `releases/greyhaven-wildlife.json` holds its budget: 92 materials, 6 MB of textures, 26 MB download (measured 92 materials, 5.5 MB of textures and 24.5 MB; the marsh lurker, spider, river crayfish and doe, #968, replaced 24 materials with 4 and ship levels the same way; the boar and bear, #961, replaced 12 materials with 2, added six KTX2 maps and repeat their clips in three levels each; the hit reactions, #945, add sampled animation only; the cave bat, #784, added 7 materials and the `membrane` texture; the badger, river crayfish and bog toad 19 materials and no texture, #783).
+CI publishes the rolling `greyhaven-wildlife` release when the recipe merges ([Publishing a rolling release](../README.md#publishing-a-rolling-release)). `releases/greyhaven-wildlife.json` holds its budget: 75 materials, 8 MB of textures, 30 MB download (measured 75 materials, 7.3 MB of textures and 28.6 MB; the badger, lynx and highland ram, #1298, replaced 20 materials with 3 and ship levels the same way; the marsh lurker, spider, river crayfish and doe, #968, replaced 24 materials with 4 and ship levels the same way; the boar and bear, #961, replaced 12 materials with 2, added six KTX2 maps and repeat their clips in three levels each; the hit reactions, #945, add sampled animation only; the cave bat, #784, added 7 materials and the `membrane` texture; the river crayfish and bog toad no texture, #783).
 
-`test/blender/greyhaven-wildlife/` builds the real bundle and checks the keys, one skin with every mesh skinned and the expected clips per animal, one-shot attacks that land inside their clip, a death of at least a second, grounded and centred bounds, the +Z facing, the heights (the adder's length), the collision boxes, the lynx's and adder's root motion, the stag's and ram's charges, the toad's hop and the `combat` flag, the bat's centre origin, `flight` and dive, in-place walks, the triangle counts, provenance and a replay that is byte-identical but for a few baked texels of the six baked animals, on those six the triangle budget, the maps and the levels, and on the boar and bear the joints mmorpg measures. It skips without Blender or with unhydrated sources.
+`test/blender/greyhaven-wildlife/` builds the real bundle and checks the keys, one skin with every mesh skinned and the expected clips per animal, one-shot attacks that land inside their clip, a death of at least a second, grounded and centred bounds, the +Z facing, the heights (the adder's length), the collision boxes, the lynx's and adder's root motion, the stag's and ram's charges, the toad's hop and the `combat` flag, the bat's centre origin, `flight` and dive, in-place walks, the triangle counts, provenance and a replay that is byte-identical but for a few baked texels of the nine baked animals, on those nine the triangle budget, the maps and the levels, and on the five of the shared quadruped the joints mmorpg measures. It skips without Blender or with unhydrated sources.
 
 Review renders at the Greyhaven game camera (12 m, 0.42 rad pitch, 50° field of view; the bat's in [`review/greyhaven-wildlife-784/`](../review/greyhaven-wildlife-784/)), a close-up, the birds in flight and the hostile creatures' attack contacts, alert and final death pose (`combat-game-camera.jpg` for the wolf, boar and rat, `combat-game-camera-722.jpg` for the bear, spider and marsh lurker, the same crop for each so their sizes compare) are in [`review/greyhaven-wildlife/`](../review/greyhaven-wildlife/). The lynx and adder have theirs in [`review/greyhaven-creatures-778/`](../review/greyhaven-creatures-778/): each one's wind-up → strike → recovery strip, every clip, the gaits with their travel added back and both beside the wolf at the game camera.
