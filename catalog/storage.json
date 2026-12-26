@@ -9,6 +9,36 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "freesound.554017-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/freesound.554017-ogg/554017_1433422-hq.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "freesound.554018-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/freesound.554018-ogg/554018_1433422-hq.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "freesound.554019-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/freesound.554019-ogg/554019_1433422-hq.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "freesound.554020-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/freesound.554020-ogg/554020_1433422-hq.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "freesound.554023-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/freesound.554023-ogg/554023_1433422-hq.ogg"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "freesound.563545-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/freesound.563545-ogg/563545_10443988-hq.ogg"
@@ -18,6 +48,24 @@
       "sourceId": "freesound.573241-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/freesound.573241-ogg/573241_2061858-hq.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "freesound.637162-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/freesound.637162-ogg/637162_612689-hq.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "freesound.709951-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/freesound.709951-ogg/709951_3199363-hq.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "freesound.71739-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/freesound.71739-ogg/71739_995351-hq.ogg"
     },
     {
       "schemaVersion": 1,
@@ -591,6 +639,330 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.hammer-01-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.hammer-01-ogg/hammer_01.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.hammer-02-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.hammer-02-ogg/hammer_02.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.hammer-03-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.hammer-03-ogg/hammer_03.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.metal-falling-01-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.metal-falling-01-ogg/metal_falling_01.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.metal-falling-02-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.metal-falling-02-ogg/metal_falling_02.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.metal-sheet-06-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.metal-sheet-06-ogg/metal_sheet_06.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.metal-slam-01-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.metal-slam-01-ogg/metal_slam_01.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.wood-breaking-01-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.wood-breaking-01-ogg/wood_breaking_01.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.wood-breaking-02-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.wood-breaking-02-ogg/wood_breaking_02.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.wood-close-01-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.wood-close-01-ogg/wood_close_01.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.wood-close-02-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.wood-close-02-ogg/wood_close_02.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.wood-falling-05-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.wood-falling-05-ogg/wood_falling_05.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.wood-hammer-01-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.wood-hammer-01-ogg/wood_hammer_01.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.wood-hammer-02-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.wood-hammer-02-ogg/wood_hammer_02.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.wood-hit-01-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.wood-hit-01-ogg/wood_hit_01.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.wood-hit-04-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.wood-hit-04-ogg/wood_hit_04.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.wood-hit-06-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.wood-hit-06-ogg/wood_hit_06.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.wood-slam-01-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.wood-slam-01-ogg/wood_slam_01.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.wood-slam-02-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.wood-slam-02-ogg/wood_slam_02.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.wood-slam-03-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.wood-slam-03-ogg/wood_slam_03.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.wood-slam-04-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.wood-slam-04-ogg/wood_slam_04.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.wood-squeak-01-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.wood-squeak-01-ogg/wood_squeak_01.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-metal-and-wood-sfx.wood-squeak-02-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-metal-and-wood-sfx.wood-squeak-02-ogg/wood_squeak_02.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-sfx-2.sfx100v2-air-02-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-sfx-2.sfx100v2-air-02-ogg/sfx100v2_air_02.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-sfx-2.sfx100v2-air-03-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-sfx-2.sfx100v2-air-03-ogg/sfx100v2_air_03.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-sfx-2.sfx100v2-footstep-wood-01-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-sfx-2.sfx100v2-footstep-wood-01-ogg/sfx100v2_footstep_wood_01.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-sfx-2.sfx100v2-footstep-wood-02-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-sfx-2.sfx100v2-footstep-wood-02-ogg/sfx100v2_footstep_wood_02.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-sfx-2.sfx100v2-stones-01-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-sfx-2.sfx100v2-stones-01-ogg/sfx100v2_stones_01.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-sfx-2.sfx100v2-stones-02-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-sfx-2.sfx100v2-stones-02-ogg/sfx100v2_stones_02.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-sfx-2.sfx100v2-stones-03-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-sfx-2.sfx100v2-stones-03-ogg/sfx100v2_stones_03.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-sfx.bell-01-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-sfx.bell-01-ogg/bell_01.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.100-cc0-sfx.gong-01-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.100-cc0-sfx.gong-01-ogg/gong_01.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.30-cc0-sfx-loops.noise-01-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.30-cc0-sfx-loops.noise-01-ogg/noise_01.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.30-cc0-sfx-loops.rolling-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.30-cc0-sfx-loops.rolling-ogg/rolling.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.30-cc0-sfx-loops.water-flowing-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.30-cc0-sfx-loops.water-flowing-ogg/water_flowing.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.75-cc0-breaking-falling-hit-sfx.bfh1-rock-breaking-02-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.75-cc0-breaking-falling-hit-sfx.bfh1-rock-breaking-02-ogg/bfh1_rock_breaking_02.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.75-cc0-breaking-falling-hit-sfx.bfh1-rock-breaking-03-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.75-cc0-breaking-falling-hit-sfx.bfh1-rock-breaking-03-ogg/bfh1_rock_breaking_03.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.75-cc0-breaking-falling-hit-sfx.bfh1-rock-falling-04-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.75-cc0-breaking-falling-hit-sfx.bfh1-rock-falling-04-ogg/bfh1_rock_falling_04.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.75-cc0-breaking-falling-hit-sfx.bfh1-rock-falling-07-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.75-cc0-breaking-falling-hit-sfx.bfh1-rock-falling-07-ogg/bfh1_rock_falling_07.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.80-cc0-rpg-sfx.item-coins-01-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.80-cc0-rpg-sfx.item-coins-01-ogg/item_coins_01.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.80-cc0-rpg-sfx.item-coins-02-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.80-cc0-rpg-sfx.item-coins-02-ogg/item_coins_02.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.80-cc0-rpg-sfx.item-coins-03-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.80-cc0-rpg-sfx.item-coins-03-ogg/item_coins_03.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.80-cc0-rpg-sfx.stones-02-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.80-cc0-rpg-sfx.stones-02-ogg/stones_02.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.80-cc0-rpg-sfx.stones-03-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.80-cc0-rpg-sfx.stones-03-ogg/stones_03.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.80-cc0-rpg-sfx.wood-01-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.80-cc0-rpg-sfx.wood-01-ogg/wood_01.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.80-cc0-rpg-sfx.wood-02-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.80-cc0-rpg-sfx.wood-02-ogg/wood_02.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.85-short-music-jingles.jingles-pizza08-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.85-short-music-jingles.jingles-pizza08-ogg/jingles_PIZZA08.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.85-short-music-jingles.jingles-pizza09-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.85-short-music-jingles.jingles-pizza09-ogg/jingles_PIZZA09.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.85-short-music-jingles.jingles-steel00-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.85-short-music-jingles.jingles-steel00-ogg/jingles_STEEL00.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.85-short-music-jingles.jingles-steel02-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.85-short-music-jingles.jingles-steel02-ogg/jingles_STEEL02.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.85-short-music-jingles.jingles-steel06-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.85-short-music-jingles.jingles-steel06-ogg/jingles_STEEL06.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.85-short-music-jingles.jingles-steel07-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.85-short-music-jingles.jingles-steel07-ogg/jingles_STEEL07.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.85-short-music-jingles.jingles-steel08-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.85-short-music-jingles.jingles-steel08-ogg/jingles_STEEL08.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.85-short-music-jingles.jingles-steel10-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.85-short-music-jingles.jingles-steel10-ogg/jingles_STEEL10.ogg"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "opengameart.a-small-fire-will-do-wav",
       "storage": "git-lfs",
       "path": "assets/canonical/opengameart.a-small-fire-will-do-wav/a_small_fire_will_do.wav"
@@ -633,9 +1005,87 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "opengameart.clock-wind-single-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.clock-wind-single-wav/singlewind1.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.gunshot-sounds.mosin-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.gunshot-sounds.mosin-wav/mosin.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.gunshot-sounds.sks-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.gunshot-sounds.sks-wav/sks.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.horde-war-drums-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.horde-war-drums-wav/horde_war_drums_by_william_hector.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.male-gruntyelling-sounds.1yell1-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.male-gruntyelling-sounds.1yell1-wav/1yell1.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.male-gruntyelling-sounds.1yell9-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.male-gruntyelling-sounds.1yell9-wav/1yell9.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.male-gruntyelling-sounds.2yell1-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.male-gruntyelling-sounds.2yell1-wav/2yell1.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.male-gruntyelling-sounds.3grunt1-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.male-gruntyelling-sounds.3grunt1-wav/3grunt1.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.male-gruntyelling-sounds.3grunt4-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.male-gruntyelling-sounds.3grunt4-wav/3grunt4.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.male-gruntyelling-sounds.3yell3-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.male-gruntyelling-sounds.3yell3-wav/3yell3.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.male-gruntyelling-sounds.3yell4-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.male-gruntyelling-sounds.3yell4-wav/3yell4.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.male-gruntyelling-sounds.yell7-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.male-gruntyelling-sounds.yell7-wav/yell7.wav"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "opengameart.quail-sound-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/opengameart.quail-sound-ogg/quail_0.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.racing-car-engine-loop-5-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.racing-car-engine-loop-5-wav/loop_5_0.wav"
     },
     {
       "schemaVersion": 1,
@@ -669,6 +1119,12 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "opengameart.scrapes.scrape-1-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.scrapes.scrape-1-wav/scrape-1.wav"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "opengameart.short-kalimba-loop-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/opengameart.short-kalimba-loop-ogg/Kalimba.ogg"
@@ -681,9 +1137,39 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "opengameart.siren-mp3",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.siren-mp3/siren_0.mp3"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.steam-whistle-shrill-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.steam-whistle-shrill-wav/steamwhistle_0.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.steam-whistle-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.steam-whistle-wav/steam_whistle.wav"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "opengameart.their-coming-horn-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/opengameart.their-coming-horn-ogg/theircoming.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.ticking-clock.clock-1-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.ticking-clock.clock-1-wav/clock-1.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.tree-creak-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.tree-creak-ogg/tree_creak_0.ogg"
     },
     {
       "schemaVersion": 1,

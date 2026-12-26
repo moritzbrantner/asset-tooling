@@ -4525,10 +4525,14 @@
       },
       "tags": [
         "audio",
+        "dustline-sounds",
         "game",
         "horn",
         "sfx",
         "sfx.encounter.start",
+        "sfx.match.won",
+        "sfx.siege.won",
+        "siege-sounds",
         "stinger"
       ],
       "title": "Their Coming (generic horn sound)"
@@ -4559,8 +4563,10 @@
         "audio",
         "combat-sounds",
         "sfx.combat.swing",
+        "sfx.engine.released",
         "sfx.weapon.energy-blade",
-        "shooter-sounds"
+        "shooter-sounds",
+        "siege-sounds"
       ],
       "title": "RPG Sound Pack — swing"
     },
@@ -4621,8 +4627,10 @@
         "audio",
         "combat-sounds",
         "sfx.combat.swing",
+        "sfx.engine.released",
         "sfx.weapon.energy-blade",
-        "shooter-sounds"
+        "shooter-sounds",
+        "siege-sounds"
       ],
       "title": "RPG Sound Pack — swing3"
     },
@@ -4680,7 +4688,10 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.arrow-release"
+        "sfx.bow.shot",
+        "sfx.combat.arrow-release",
+        "sfx.tower.shot",
+        "siege-sounds"
       ],
       "title": "Battle Sound Effects — Bow"
     },
@@ -4796,10 +4807,16 @@
       "tags": [
         "audio",
         "combat-sounds",
+        "dustline-sounds",
+        "race-master-sounds",
+        "sfx.car.hit",
         "sfx.combat.hit.defeated",
+        "sfx.shot.gun",
+        "sfx.stone.struck",
         "sfx.weapon.rocket-launcher",
         "sfx.weapon.shotgun",
-        "shooter-sounds"
+        "shooter-sounds",
+        "siege-sounds"
       ],
       "title": "Impact Sounds — impactPunch_heavy_000"
     },
@@ -4828,10 +4845,16 @@
       "tags": [
         "audio",
         "combat-sounds",
+        "dustline-sounds",
+        "race-master-sounds",
+        "sfx.car.hit",
         "sfx.combat.hit.defeated",
+        "sfx.shot.gun",
+        "sfx.stone.struck",
         "sfx.weapon.rocket-launcher",
         "sfx.weapon.shotgun",
-        "shooter-sounds"
+        "shooter-sounds",
+        "siege-sounds"
       ],
       "title": "Impact Sounds — impactPunch_heavy_001"
     },
@@ -4860,9 +4883,13 @@
       "tags": [
         "audio",
         "combat-sounds",
+        "dustline-sounds",
         "sfx.combat.counter-used",
+        "sfx.shot.gun",
+        "sfx.stone.struck",
         "sfx.weapon.shotgun",
-        "shooter-sounds"
+        "shooter-sounds",
+        "siege-sounds"
       ],
       "title": "Impact Sounds — impactPunch_heavy_002"
     },
@@ -4891,9 +4918,15 @@
       "tags": [
         "audio",
         "combat-sounds",
+        "dustline-sounds",
+        "race-master-sounds",
+        "sfx.car.land",
         "sfx.combat.hit.defeated",
+        "sfx.person.fell",
         "sfx.player.land",
-        "shooter-sounds"
+        "sfx.stone.fell",
+        "shooter-sounds",
+        "siege-sounds"
       ],
       "title": "Impact Sounds — impactSoft_heavy_000"
     },
@@ -4922,9 +4955,13 @@
       "tags": [
         "audio",
         "combat-sounds",
+        "dustline-sounds",
         "sfx.combat.defeat",
+        "sfx.person.fell",
         "sfx.player.land",
-        "shooter-sounds"
+        "sfx.stone.fell",
+        "shooter-sounds",
+        "siege-sounds"
       ],
       "title": "Impact Sounds — impactSoft_heavy_001"
     },
@@ -4953,7 +4990,13 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.hit.defeated"
+        "dustline-sounds",
+        "race-master-sounds",
+        "sfx.car.land",
+        "sfx.combat.hit.defeated",
+        "sfx.person.fell",
+        "sfx.stone.fell",
+        "siege-sounds"
       ],
       "title": "Impact Sounds — impactSoft_heavy_002"
     },
@@ -4982,8 +5025,12 @@
       "tags": [
         "audio",
         "combat-sounds",
+        "dustline-sounds",
         "sfx.build.placed",
         "sfx.combat.hurt",
+        "sfx.figure.land",
+        "sfx.person.fell",
+        "shade-sounds",
         "zoo-sounds"
       ],
       "title": "Impact Sounds — impactSoft_medium_000"
@@ -5013,8 +5060,12 @@
       "tags": [
         "audio",
         "combat-sounds",
+        "dustline-sounds",
         "sfx.build.placed",
         "sfx.combat.hurt",
+        "sfx.figure.land",
+        "sfx.person.fell",
+        "shade-sounds",
         "zoo-sounds"
       ],
       "title": "Impact Sounds — impactSoft_medium_001"
@@ -5044,8 +5095,10 @@
       "tags": [
         "audio",
         "combat-sounds",
+        "dustline-sounds",
         "sfx.build.placed",
         "sfx.combat.hurt",
+        "sfx.person.fell",
         "zoo-sounds"
       ],
       "title": "Impact Sounds — impactSoft_medium_002"
@@ -5286,7 +5339,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.guard-broken"
+        "sfx.combat.guard-broken",
+        "sfx.gate.rammed",
+        "siege-sounds"
       ],
       "title": "Impact Sounds — impactWood_heavy_000"
     },
@@ -5315,7 +5370,10 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.guard-broken"
+        "sfx.combat.guard-broken",
+        "sfx.gate.opened",
+        "sfx.gate.rammed",
+        "siege-sounds"
       ],
       "title": "Impact Sounds — impactWood_heavy_001"
     },
@@ -5346,6 +5404,8 @@
         "combat-sounds",
         "sfx.build.placed",
         "sfx.combat.arrow-landed",
+        "sfx.ui.refused",
+        "shade-sounds",
         "zoo-sounds"
       ],
       "title": "Impact Sounds — impactWood_medium_000"
@@ -5375,7 +5435,9 @@
       "tags": [
         "audio",
         "combat-sounds",
+        "household-sounds",
         "sfx.combat.arrow-landed",
+        "sfx.kitchen.chop",
         "sfx.staff.work",
         "zoo-sounds"
       ],
@@ -5406,7 +5468,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.obstructed"
+        "railhead-sounds",
+        "sfx.combat.obstructed",
+        "sfx.track.built"
       ],
       "title": "Impact Sounds — impactMining_000"
     },
@@ -5435,7 +5499,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.obstructed"
+        "railhead-sounds",
+        "sfx.combat.obstructed",
+        "sfx.track.built"
       ],
       "title": "Impact Sounds — impactMining_001"
     },
@@ -5551,6 +5617,10 @@
       "tags": [
         "audio",
         "combat-sounds",
+        "dustline-sounds",
+        "household-sounds",
+        "railhead-sounds",
+        "sfx.ui.refused",
         "sfx.world.refused"
       ],
       "title": "Interface Sounds — error_008"
@@ -5609,6 +5679,8 @@
       "tags": [
         "audio",
         "combat-sounds",
+        "dustline-sounds",
+        "household-sounds",
         "sfx.ui.click"
       ],
       "title": "Interface Sounds — click_001"
@@ -8484,7 +8556,9 @@
       },
       "tags": [
         "audio",
+        "dustline-sounds",
         "sfx.ui.confirm",
+        "sfx.ui.order",
         "zoo-sounds"
       ],
       "title": "Interface Sounds — drop_002"
@@ -8601,6 +8675,8 @@
       "tags": [
         "audio",
         "sfx.build.removed",
+        "sfx.figure.land",
+        "shade-sounds",
         "zoo-sounds"
       ],
       "title": "Impact Sounds — impactPlank_medium_000"
@@ -8659,6 +8735,8 @@
       "tags": [
         "audio",
         "sfx.build.removed",
+        "sfx.figure.land",
+        "shade-sounds",
         "zoo-sounds"
       ],
       "title": "Impact Sounds — impactPlank_medium_004"
@@ -8845,6 +8923,8 @@
         "audio",
         "sfx.guest.arrival",
         "sfx.player.step",
+        "sfx.step.wall",
+        "shade-sounds",
         "shooter-sounds",
         "zoo-sounds"
       ],
@@ -8876,6 +8956,8 @@
         "audio",
         "sfx.guest.arrival",
         "sfx.player.step",
+        "sfx.step.wall",
+        "shade-sounds",
         "shooter-sounds",
         "zoo-sounds"
       ],
@@ -8907,6 +8989,8 @@
         "audio",
         "sfx.guest.arrival",
         "sfx.player.step",
+        "sfx.step.wall",
+        "shade-sounds",
         "shooter-sounds",
         "zoo-sounds"
       ],
@@ -8938,6 +9022,8 @@
         "audio",
         "sfx.guest.arrival",
         "sfx.player.step",
+        "sfx.step.wall",
+        "shade-sounds",
         "shooter-sounds",
         "zoo-sounds"
       ],
@@ -8967,7 +9053,9 @@
       },
       "tags": [
         "audio",
+        "sfx.figure.hold",
         "sfx.staff.work",
+        "shade-sounds",
         "zoo-sounds"
       ],
       "title": "RPG Audio — handleSmallLeather"
@@ -9025,6 +9113,8 @@
       },
       "tags": [
         "audio",
+        "household-sounds",
+        "sfx.kitchen.chop",
         "sfx.staff.work",
         "zoo-sounds"
       ],
@@ -9054,6 +9144,8 @@
       },
       "tags": [
         "audio",
+        "household-sounds",
+        "sfx.home.money",
         "sfx.park.income",
         "zoo-sounds"
       ],
@@ -9469,6 +9561,8 @@
       },
       "tags": [
         "audio",
+        "race-master-sounds",
+        "sfx.track.pad",
         "sfx.weapon.rocket-launcher",
         "shooter-sounds"
       ],
@@ -9529,6 +9623,8 @@
       },
       "tags": [
         "audio",
+        "household-sounds",
+        "sfx.kitchen.chop",
         "sfx.weapon.grapple",
         "shooter-sounds"
       ],
@@ -9558,6 +9654,8 @@
       },
       "tags": [
         "audio",
+        "household-sounds",
+        "sfx.kitchen.chop",
         "sfx.weapon.grapple",
         "shooter-sounds"
       ],
@@ -9675,8 +9773,10 @@
       "tags": [
         "audio",
         "sfx.rocket.explode",
+        "sfx.stone.struck",
         "sfx.weapon.shotgun",
-        "shooter-sounds"
+        "shooter-sounds",
+        "siege-sounds"
       ],
       "title": "Sci-Fi Sounds — explosionCrunch_000"
     },
@@ -9734,9 +9834,13 @@
       },
       "tags": [
         "audio",
+        "dustline-sounds",
+        "sfx.building.destroyed",
         "sfx.rocket.explode",
+        "sfx.stone.struck",
         "sfx.weapon.shotgun",
-        "shooter-sounds"
+        "shooter-sounds",
+        "siege-sounds"
       ],
       "title": "Sci-Fi Sounds — explosionCrunch_001"
     },
@@ -9764,9 +9868,13 @@
       },
       "tags": [
         "audio",
+        "dustline-sounds",
+        "sfx.building.destroyed",
         "sfx.rocket.explode",
+        "sfx.stone.struck",
         "sfx.weapon.shotgun",
-        "shooter-sounds"
+        "shooter-sounds",
+        "siege-sounds"
       ],
       "title": "Sci-Fi Sounds — explosionCrunch_003"
     },
@@ -9998,6 +10106,8 @@
       },
       "tags": [
         "audio",
+        "dustline-sounds",
+        "sfx.building.destroyed",
         "sfx.rocket.explode",
         "shooter-sounds"
       ],
@@ -10027,6 +10137,8 @@
       },
       "tags": [
         "audio",
+        "dustline-sounds",
+        "sfx.building.destroyed",
         "sfx.rocket.explode",
         "shooter-sounds"
       ],
@@ -10317,7 +10429,9 @@
       },
       "tags": [
         "audio",
+        "race-master-sounds",
         "sfx.arm.dock",
+        "sfx.car.land",
         "shooter-sounds"
       ],
       "title": "Impact Sounds — impactPlate_medium_000"
@@ -10404,7 +10518,9 @@
       },
       "tags": [
         "audio",
+        "household-sounds",
         "sfx.bag.store",
+        "sfx.ui.order",
         "shooter-sounds"
       ],
       "title": "Interface Sounds — drop_003"
@@ -10437,6 +10553,2750 @@
         "shooter-sounds"
       ],
       "title": "Interface Sounds — maximize_008"
+    },
+    {
+      "id": "opengameart.tree-creak-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/tree-creaking",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "AntumDeluge",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 71424,
+        "path": "tree_creak_0.ogg",
+        "revision": "2021-11-17",
+        "sha256": "465356e0e32e71a5c29fda529a0ac23af7791c62e3bd862e8cb2961eb104e1b1",
+        "upstreamId": "tree-creaking",
+        "url": "https://opengameart.org/sites/default/files/tree_creak_0.ogg"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "sfx",
+        "sfx.engine.loosed",
+        "siege-sounds"
+      ],
+      "title": "Tree Creaking"
+    },
+    {
+      "id": "opengameart.100-cc0-metal-and-wood-sfx",
+      "kind": "audio-pack",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/zip",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "CC0 sound effects pack; game sound members (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1990361,
+        "path": "100-CC0-wood-metal-SFX.zip",
+        "revision": "2018-07-04",
+        "sha256": "be6eba63b03409ac0c77787a956b1503a7c186403d04aef9725c52644a4b7878",
+        "upstreamId": "100-cc0-metal-and-wood-sfx",
+        "url": "https://opengameart.org/sites/default/files/100-CC0-wood-metal-SFX.zip"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "sfx"
+      ],
+      "title": "100 CC0 metal and wood SFX"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "wood_squeak_01.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.wood-squeak-01-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 21785,
+        "sha256": "c6c90e02993b2e044937f344351b417aeff6841aa4cd683f208d85ececf23392"
+      },
+      "tags": [
+        "audio",
+        "sfx.engine.loosed",
+        "sfx.thing.swing",
+        "shade-sounds",
+        "siege-sounds"
+      ],
+      "title": "100 CC0 metal and wood SFX — wood_squeak_01"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "wood_squeak_02.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.wood-squeak-02-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 19159,
+        "sha256": "841793c92034e419afec66538f7cf08f0f36f307aa3a1a5aaf7b664a0a178dee"
+      },
+      "tags": [
+        "audio",
+        "sfx.engine.loosed",
+        "sfx.thing.swing",
+        "shade-sounds",
+        "siege-sounds"
+      ],
+      "title": "100 CC0 metal and wood SFX — wood_squeak_02"
+    },
+    {
+      "id": "opengameart.100-cc0-sfx-2",
+      "kind": "audio-pack",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-sfx-2",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/zip",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "CC0 sound effects pack; game sound members (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 2367871,
+        "path": "sfx_100_v2.zip",
+        "revision": "2018-10-26",
+        "sha256": "0fc61b4494e2e893c0c015ced4877b3f689c7d84a48cb61daecd7ddb52db797b",
+        "upstreamId": "100-cc0-sfx-2",
+        "url": "https://opengameart.org/sites/default/files/sfx_100_v2.zip"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "sfx"
+      ],
+      "title": "100 CC0 SFX #2"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-sfx-2",
+        "path": "sfx100v2_air_03.ogg"
+      },
+      "id": "opengameart.100-cc0-sfx-2.sfx100v2-air-03-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-sfx-2",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 8034,
+        "sha256": "df32019155c3a8b5fc77244126261695f762ba7018a4fc4c6d9ad201cedeb985"
+      },
+      "tags": [
+        "audio",
+        "sfx.engine.released",
+        "sfx.wall.out",
+        "shade-sounds",
+        "siege-sounds"
+      ],
+      "title": "100 CC0 SFX #2 — sfx100v2_air_03"
+    },
+    {
+      "id": "opengameart.80-cc0-rpg-sfx",
+      "kind": "audio-pack",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/80-cc0-rpg-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/zip",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "CC0 sound effects pack; game sound members (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1845114,
+        "path": "80-CC0-RPG-SFX_0.zip",
+        "revision": "2018-07-08",
+        "sha256": "1c2f06ff4e8563b5b8b745b23cf213c1474142a69bb82bd8f5e10d9b3f7a7bbd",
+        "upstreamId": "80-cc0-rpg-sfx",
+        "url": "https://opengameart.org/sites/default/files/80-CC0-RPG-SFX_0.zip"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "sfx"
+      ],
+      "title": "80 CC0 RPG SFX"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.80-cc0-rpg-sfx",
+        "path": "wood_01.ogg"
+      },
+      "id": "opengameart.80-cc0-rpg-sfx.wood-01-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/80-cc0-rpg-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 13512,
+        "sha256": "55d4527a1f7d8e158eff0921f7a533340ab6be69a7b9b52fdac7a19b9d8e1cb2"
+      },
+      "tags": [
+        "audio",
+        "sfx.engine.adjusted",
+        "siege-sounds"
+      ],
+      "title": "80 CC0 RPG SFX — wood_01"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.80-cc0-rpg-sfx",
+        "path": "wood_02.ogg"
+      },
+      "id": "opengameart.80-cc0-rpg-sfx.wood-02-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/80-cc0-rpg-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 10311,
+        "sha256": "e64b95a1ec7675f28f8837ee4e4e81aa8e5b28e272159a0b3ed124fed037fc4f"
+      },
+      "tags": [
+        "audio",
+        "sfx.engine.adjusted",
+        "siege-sounds"
+      ],
+      "title": "80 CC0 RPG SFX — wood_02"
+    },
+    {
+      "id": "opengameart.75-cc0-breaking-falling-hit-sfx",
+      "kind": "audio-pack",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/zip",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "CC0 sound effects pack; game sound members (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1624406,
+        "path": "sfx_breaking_and_falling.zip",
+        "revision": "2019-10-08",
+        "sha256": "e6ee04d91c5f4d30cfda1260d2c9d1faf96fda36319287215fbd07bcb1a80451",
+        "upstreamId": "75-cc0-breaking-falling-hit-sfx",
+        "url": "https://opengameart.org/sites/default/files/sfx_breaking_and_falling.zip"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "sfx"
+      ],
+      "title": "75 CC0 breaking / falling / hit sfx"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.75-cc0-breaking-falling-hit-sfx",
+        "path": "bfh1_rock_falling_07.ogg"
+      },
+      "id": "opengameart.75-cc0-breaking-falling-hit-sfx.bfh1-rock-falling-07-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 17452,
+        "sha256": "66a659f0082ab3a282804a3ce5c42f096d41706fff1fa24a5328905fe41883fc"
+      },
+      "tags": [
+        "audio",
+        "sfx.block.broke",
+        "sfx.stone.fell",
+        "siege-sounds"
+      ],
+      "title": "75 CC0 breaking / falling / hit sfx — bfh1_rock_falling_07"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.75-cc0-breaking-falling-hit-sfx",
+        "path": "bfh1_rock_falling_04.ogg"
+      },
+      "id": "opengameart.75-cc0-breaking-falling-hit-sfx.bfh1-rock-falling-04-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 15560,
+        "sha256": "a60fb182abebc50819d4794adbed365c940219307b713c3224d93b7f384635e9"
+      },
+      "tags": [
+        "audio",
+        "sfx.stone.fell",
+        "siege-sounds"
+      ],
+      "title": "75 CC0 breaking / falling / hit sfx — bfh1_rock_falling_04"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-sfx-2",
+        "path": "sfx100v2_stones_03.ogg"
+      },
+      "id": "opengameart.100-cc0-sfx-2.sfx100v2-stones-03-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-sfx-2",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 12455,
+        "sha256": "94d7e0978fd90621d2d24e8ea33eefbae2933a434bb14c643cc12ea5175cefa9"
+      },
+      "tags": [
+        "audio",
+        "sfx.stone.fell",
+        "siege-sounds"
+      ],
+      "title": "100 CC0 SFX #2 — sfx100v2_stones_03"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.75-cc0-breaking-falling-hit-sfx",
+        "path": "bfh1_rock_breaking_02.ogg"
+      },
+      "id": "opengameart.75-cc0-breaking-falling-hit-sfx.bfh1-rock-breaking-02-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 45809,
+        "sha256": "3e06b794511f693b6aaca5eee1d47491bab74d814746a68de6c8bf4eec744ccc"
+      },
+      "tags": [
+        "audio",
+        "sfx.stone.struck",
+        "siege-sounds"
+      ],
+      "title": "75 CC0 breaking / falling / hit sfx — bfh1_rock_breaking_02"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.80-cc0-rpg-sfx",
+        "path": "stones_03.ogg"
+      },
+      "id": "opengameart.80-cc0-rpg-sfx.stones-03-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/80-cc0-rpg-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 41046,
+        "sha256": "b86d143d7ef4974c2b97fda9e5d1861482646eec754e15935eeb3680ea0d71da"
+      },
+      "tags": [
+        "audio",
+        "sfx.stone.struck",
+        "siege-sounds"
+      ],
+      "title": "80 CC0 RPG SFX — stones_03"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.80-cc0-rpg-sfx",
+        "path": "stones_02.ogg"
+      },
+      "id": "opengameart.80-cc0-rpg-sfx.stones-02-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/80-cc0-rpg-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 35982,
+        "sha256": "57dc6b85ee986e68ddc4b7fb2b41cc1c885151677d32439fdb299492a3103a65"
+      },
+      "tags": [
+        "audio",
+        "sfx.stone.struck",
+        "siege-sounds"
+      ],
+      "title": "80 CC0 RPG SFX — stones_02"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.75-cc0-breaking-falling-hit-sfx",
+        "path": "bfh1_rock_breaking_03.ogg"
+      },
+      "id": "opengameart.75-cc0-breaking-falling-hit-sfx.bfh1-rock-breaking-03-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 26580,
+        "sha256": "a4f7a3ccebff4e8211b6aa146b8ff708bdea1c4e41115ab3b8a0d0c33094d6ee"
+      },
+      "tags": [
+        "audio",
+        "sfx.block.broke",
+        "siege-sounds"
+      ],
+      "title": "75 CC0 breaking / falling / hit sfx — bfh1_rock_breaking_03"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-sfx-2",
+        "path": "sfx100v2_stones_01.ogg"
+      },
+      "id": "opengameart.100-cc0-sfx-2.sfx100v2-stones-01-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-sfx-2",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 12669,
+        "sha256": "20d293a892e1fa6330da2569065aa260a822198bddce2b183f8c11642e7deb4d"
+      },
+      "tags": [
+        "audio",
+        "sfx.block.broke",
+        "siege-sounds"
+      ],
+      "title": "100 CC0 SFX #2 — sfx100v2_stones_01"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-sfx-2",
+        "path": "sfx100v2_stones_02.ogg"
+      },
+      "id": "opengameart.100-cc0-sfx-2.sfx100v2-stones-02-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-sfx-2",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 12558,
+        "sha256": "23f8c7335eb656ea759899946ed665712ec41f4572656f421f7f5652bea66279"
+      },
+      "tags": [
+        "audio",
+        "sfx.block.broke",
+        "siege-sounds"
+      ],
+      "title": "100 CC0 SFX #2 — sfx100v2_stones_02"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "wood_slam_01.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.wood-slam-01-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 13534,
+        "sha256": "a6c0789f549c57bf2022d2bc131b5d78b66c2ea9483d7bf2f6d2d5f74302137c"
+      },
+      "tags": [
+        "audio",
+        "sfx.gate.rammed",
+        "siege-sounds"
+      ],
+      "title": "100 CC0 metal and wood SFX — wood_slam_01"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "wood_slam_02.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.wood-slam-02-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 23991,
+        "sha256": "73606869502682f640ebc0ab330c66801650a58a363f90c93c7882cd1abb587f"
+      },
+      "tags": [
+        "audio",
+        "sfx.gate.rammed",
+        "siege-sounds"
+      ],
+      "title": "100 CC0 metal and wood SFX — wood_slam_02"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "wood_slam_03.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.wood-slam-03-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 20188,
+        "sha256": "fe61f296255b041c3bad6bbde0c7cf1325965b252d03833fe35deebaa7a1bd76"
+      },
+      "tags": [
+        "audio",
+        "sfx.gate.rammed",
+        "siege-sounds"
+      ],
+      "title": "100 CC0 metal and wood SFX — wood_slam_03"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "wood_breaking_01.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.wood-breaking-01-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 28031,
+        "sha256": "83a0e17e536a17897d5915e88c9e70d0be06d0a43bb3a38f44314ada46b06a3e"
+      },
+      "tags": [
+        "audio",
+        "sfx.gate.opened",
+        "siege-sounds"
+      ],
+      "title": "100 CC0 metal and wood SFX — wood_breaking_01"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "wood_breaking_02.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.wood-breaking-02-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 24126,
+        "sha256": "042e97ceaa551dd3fcccba0e9bdf1e8145133ac4d2ee0b0cbcd0ee698b7cb229"
+      },
+      "tags": [
+        "audio",
+        "sfx.gate.opened",
+        "siege-sounds"
+      ],
+      "title": "100 CC0 metal and wood SFX — wood_breaking_02"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "wood_falling_05.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.wood-falling-05-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 32966,
+        "sha256": "b3ed00cd0113912a28b65f56488ecf66002ab7f3dba68a675eca81684f9b10d5"
+      },
+      "tags": [
+        "audio",
+        "sfx.gate.opened",
+        "siege-sounds"
+      ],
+      "title": "100 CC0 metal and wood SFX — wood_falling_05"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "metal_falling_02.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.metal-falling-02-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 40266,
+        "sha256": "df317939deadccb4c1b4c83f7b18d549cb0b4d46ed996607d703f1a6122fea6f"
+      },
+      "tags": [
+        "audio",
+        "dustline-sounds",
+        "sfx.building.destroyed",
+        "sfx.gate.opened",
+        "siege-sounds"
+      ],
+      "title": "100 CC0 metal and wood SFX — metal_falling_02"
+    },
+    {
+      "id": "opengameart.male-gruntyelling-sounds",
+      "kind": "audio-pack",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/male-gruntyelling-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/zip",
+      "metadata": {
+        "author": "HaelDB",
+        "licenseNote": "Offered under CC0 and OGA-BY 3.0; used under the CC0 option.",
+        "purpose": "CC0 sound effects pack; game sound members (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 9715828,
+        "path": "yelling sounds.zip",
+        "revision": "2012-04-12",
+        "sha256": "e9100a4e3b9dcd146993089970dc6097dcf9935fa4683b196040012bad65d67a",
+        "upstreamId": "male-gruntyelling-sounds",
+        "url": "https://opengameart.org/sites/default/files/yelling%20sounds.zip"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "sfx"
+      ],
+      "title": "Male Grunt/Yelling sounds"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.male-gruntyelling-sounds",
+        "path": "yelling sounds/3grunt1.wav"
+      },
+      "id": "opengameart.male-gruntyelling-sounds.3grunt1-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/male-gruntyelling-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "HaelDB",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 177556,
+        "sha256": "57b3a59c39ffe74a1706bcb85c451443c3b388d1f6423827b2af4af508c8416b"
+      },
+      "tags": [
+        "audio",
+        "sfx.crew.heaved",
+        "siege-sounds"
+      ],
+      "title": "Male Grunt/Yelling sounds — 3grunt1"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.male-gruntyelling-sounds",
+        "path": "yelling sounds/1yell9.wav"
+      },
+      "id": "opengameart.male-gruntyelling-sounds.1yell9-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/male-gruntyelling-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "HaelDB",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 177556,
+        "sha256": "da11a59a017ad4ed3f371ca0829c1f5f3d6a59106eee1ae914d39e04ffe08d6e"
+      },
+      "tags": [
+        "audio",
+        "sfx.crew.heaved",
+        "siege-sounds"
+      ],
+      "title": "Male Grunt/Yelling sounds — 1yell9"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.male-gruntyelling-sounds",
+        "path": "yelling sounds/3yell4.wav"
+      },
+      "id": "opengameart.male-gruntyelling-sounds.3yell4-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/male-gruntyelling-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "HaelDB",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 177556,
+        "sha256": "804966a07b60c8e80c8f45c33ae5adfb1d7abbe4ebd07d67eb5d31351f4d250c"
+      },
+      "tags": [
+        "audio",
+        "sfx.crew.heaved",
+        "siege-sounds"
+      ],
+      "title": "Male Grunt/Yelling sounds — 3yell4"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.male-gruntyelling-sounds",
+        "path": "yelling sounds/3grunt4.wav"
+      },
+      "id": "opengameart.male-gruntyelling-sounds.3grunt4-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/male-gruntyelling-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "HaelDB",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 89356,
+        "sha256": "4ba97adf030acefa10195f88c3fb329ebbea2c9638bd412896e1b4fc0ca35404"
+      },
+      "tags": [
+        "audio",
+        "sfx.crew.heaved",
+        "siege-sounds"
+      ],
+      "title": "Male Grunt/Yelling sounds — 3grunt4"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "wood_slam_04.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.wood-slam-04-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 17868,
+        "sha256": "a1b97f2f3821eb52ab42852fb4538b7bd0a6f080e1608fba0a813105ba85cace"
+      },
+      "tags": [
+        "audio",
+        "sfx.tower.shot",
+        "siege-sounds"
+      ],
+      "title": "100 CC0 metal and wood SFX — wood_slam_04"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.male-gruntyelling-sounds",
+        "path": "yelling sounds/3yell3.wav"
+      },
+      "id": "opengameart.male-gruntyelling-sounds.3yell3-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/male-gruntyelling-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "HaelDB",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 177556,
+        "sha256": "2e55e23478c86bf9bfdf4297a24fb5135c18822dd38f95cabeb45612c840b64b"
+      },
+      "tags": [
+        "audio",
+        "sfx.person.hurt",
+        "siege-sounds"
+      ],
+      "title": "Male Grunt/Yelling sounds — 3yell3"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.male-gruntyelling-sounds",
+        "path": "yelling sounds/1yell1.wav"
+      },
+      "id": "opengameart.male-gruntyelling-sounds.1yell1-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/male-gruntyelling-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "HaelDB",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 177556,
+        "sha256": "d9fd329f37c07327bf6a3249ff9b30dad9ecec8762981c6d8eda225f892d028e"
+      },
+      "tags": [
+        "audio",
+        "sfx.person.hurt",
+        "siege-sounds"
+      ],
+      "title": "Male Grunt/Yelling sounds — 1yell1"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.male-gruntyelling-sounds",
+        "path": "yelling sounds/2yell1.wav"
+      },
+      "id": "opengameart.male-gruntyelling-sounds.2yell1-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/male-gruntyelling-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "HaelDB",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 177556,
+        "sha256": "7c14c178f7d765cc60e20f72d296de8a6ad26172dcc98e69a36b4f817df7fa25"
+      },
+      "tags": [
+        "audio",
+        "sfx.person.hurt",
+        "siege-sounds"
+      ],
+      "title": "Male Grunt/Yelling sounds — 2yell1"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.male-gruntyelling-sounds",
+        "path": "yelling sounds/yell7.wav"
+      },
+      "id": "opengameart.male-gruntyelling-sounds.yell7-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/male-gruntyelling-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "HaelDB",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 177556,
+        "sha256": "d6e6db12bdea249f86c476f660681d2e8bc34c513cdf21963f6368f5a6a097f7"
+      },
+      "tags": [
+        "audio",
+        "sfx.person.hurt",
+        "siege-sounds"
+      ],
+      "title": "Male Grunt/Yelling sounds — yell7"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "wood_hammer_01.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.wood-hammer-01-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 14174,
+        "sha256": "7af2b82ed659153da6c3dd69024e15bdb3c3c5b101c4086ee2181c1f846fe28a"
+      },
+      "tags": [
+        "audio",
+        "sfx.garrison.mended",
+        "siege-sounds"
+      ],
+      "title": "100 CC0 metal and wood SFX — wood_hammer_01"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "wood_hammer_02.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.wood-hammer-02-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 13316,
+        "sha256": "f3e8812f053d35d5ebbaec39c7d7136ccfcf4ad7b420beded1401c9aaca13625"
+      },
+      "tags": [
+        "audio",
+        "sfx.garrison.mended",
+        "siege-sounds"
+      ],
+      "title": "100 CC0 metal and wood SFX — wood_hammer_02"
+    },
+    {
+      "id": "opengameart.horde-war-drums-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/horde-war-drums-loop",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "William Hector",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 3908120,
+        "path": "horde_war_drums_by_william_hector.wav",
+        "revision": "2025-05-18",
+        "sha256": "a4d95514029dd928e5637c3b9edd659b8eaf14fa78d8afb2ab7ec4da064e4417",
+        "upstreamId": "horde-war-drums-loop",
+        "url": "https://opengameart.org/sites/default/files/horde_war_drums_by_william_hector.wav"
+      },
+      "tags": [
+        "audio",
+        "dustline-sounds",
+        "game",
+        "sfx",
+        "sfx.match.lost",
+        "sfx.siege.lost",
+        "siege-sounds"
+      ],
+      "title": "Horde War Drums loop"
+    },
+    {
+      "id": "opengameart.steam-whistle-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/steam-whistle",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "bart",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 409436,
+        "path": "steam_whistle.wav",
+        "revision": "2011-05-02",
+        "sha256": "0c8c1115767140baa19adee9ce131b7b00555cc62907049d1ee918a5aa4ab5d4",
+        "upstreamId": "steam-whistle",
+        "url": "https://opengameart.org/sites/default/files/steam_whistle.wav"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "railhead-sounds",
+        "sfx",
+        "sfx.train.depart"
+      ],
+      "title": "Steam whistle (steam_whistle)"
+    },
+    {
+      "id": "opengameart.steam-whistle-shrill-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/steam-whistle",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "bart",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 372482,
+        "path": "steamwhistle_0.wav",
+        "revision": "2011-05-02",
+        "sha256": "7325f18c0c43193f3c1a27b7d8f67173bbb0cff8bd49041e865c71195c27800c",
+        "upstreamId": "steam-whistle",
+        "url": "https://opengameart.org/sites/default/files/steamwhistle_0.wav"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "railhead-sounds",
+        "sfx",
+        "sfx.train.depart"
+      ],
+      "title": "Steam whistle (steamwhistle)"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.80-cc0-rpg-sfx",
+        "path": "item_coins_01.ogg"
+      },
+      "id": "opengameart.80-cc0-rpg-sfx.item-coins-01-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/80-cc0-rpg-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 18985,
+        "sha256": "4e701b281a4f88768beccbe87af4574d13ac5a4bc5cab6c522f0e79823d6e428"
+      },
+      "tags": [
+        "audio",
+        "household-sounds",
+        "railhead-sounds",
+        "sfx.home.money",
+        "sfx.trade.paid"
+      ],
+      "title": "80 CC0 RPG SFX — item_coins_01"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.80-cc0-rpg-sfx",
+        "path": "item_coins_02.ogg"
+      },
+      "id": "opengameart.80-cc0-rpg-sfx.item-coins-02-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/80-cc0-rpg-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 31942,
+        "sha256": "c1124868c928ef06e9b95fd9bd314eb3aa9a2869cbfde7f5aadcc341fe3edca0"
+      },
+      "tags": [
+        "audio",
+        "railhead-sounds",
+        "sfx.trade.paid"
+      ],
+      "title": "80 CC0 RPG SFX — item_coins_02"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.80-cc0-rpg-sfx",
+        "path": "item_coins_03.ogg"
+      },
+      "id": "opengameart.80-cc0-rpg-sfx.item-coins-03-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/80-cc0-rpg-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 24878,
+        "sha256": "cd89cae2221ab5e911f93c208e8b905290f695eea3b1830bc9012cc46f6c047b"
+      },
+      "tags": [
+        "audio",
+        "railhead-sounds",
+        "sfx.trade.paid"
+      ],
+      "title": "80 CC0 RPG SFX — item_coins_03"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "hammer_01.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.hammer-01-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 15402,
+        "sha256": "ebbeac7365b2b4f4eaa6829a3c09e0be46e20950f8322eb5c72a616679d6c482"
+      },
+      "tags": [
+        "audio",
+        "dustline-sounds",
+        "railhead-sounds",
+        "sfx.building.placed",
+        "sfx.track.built"
+      ],
+      "title": "100 CC0 metal and wood SFX — hammer_01"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "hammer_02.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.hammer-02-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 12076,
+        "sha256": "0e4a3eac2ffd7bd7f3d7dea84df761bd2ef1dbe754199d16f11aa8dd5a668781"
+      },
+      "tags": [
+        "audio",
+        "dustline-sounds",
+        "railhead-sounds",
+        "sfx.building.placed",
+        "sfx.track.built"
+      ],
+      "title": "100 CC0 metal and wood SFX — hammer_02"
+    },
+    {
+      "id": "opengameart.100-cc0-sfx",
+      "kind": "audio-pack",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/zip",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "CC0 sound effects pack; game sound members (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 2921904,
+        "path": "100-CC0-SFX_0.zip",
+        "revision": "2018-06-29",
+        "sha256": "a5c135878c132f1c59cca54e60061c296cd0ac27ad031ca2c41b8cd5cab3c706",
+        "upstreamId": "100-cc0-sfx",
+        "url": "https://opengameart.org/sites/default/files/100-CC0-SFX_0.zip"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "sfx"
+      ],
+      "title": "100 CC0 SFX"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-sfx",
+        "path": "bell_01.ogg"
+      },
+      "id": "opengameart.100-cc0-sfx.bell-01-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 38999,
+        "sha256": "b29cf8f3885eb2a266a16455227288dd3e004ea0414d2823b1a8677915f862d1"
+      },
+      "tags": [
+        "audio",
+        "railhead-sounds",
+        "sfx.news.bell"
+      ],
+      "title": "100 CC0 SFX — bell_01"
+    },
+    {
+      "id": "opengameart.gunshot-sounds",
+      "kind": "audio-pack",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/gunshot-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/zip",
+      "metadata": {
+        "author": "Tabasco",
+        "purpose": "CC0 sound effects pack; game sound members (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 5504243,
+        "path": "sounds.zip",
+        "revision": "2010-07-02",
+        "sha256": "5b3960083a94e18ee47bc84376615a476debc884b18f25b93ea4b6ab3f278e4f",
+        "upstreamId": "gunshot-sounds",
+        "url": "https://opengameart.org/sites/default/files/sounds.zip"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "sfx"
+      ],
+      "title": "Gunshot Sounds"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.gunshot-sounds",
+        "path": "sounds/mosin.wav"
+      },
+      "id": "opengameart.gunshot-sounds.mosin-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/gunshot-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "Tabasco",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 2824684,
+        "sha256": "ece6fff8f3b21aa8bc41943c0293d3fab6a553db33dd2427a388838324a39719"
+      },
+      "tags": [
+        "audio",
+        "dustline-sounds",
+        "sfx.shot.rifle"
+      ],
+      "title": "Gunshot Sounds — mosin"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.gunshot-sounds",
+        "path": "sounds/sks.wav"
+      },
+      "id": "opengameart.gunshot-sounds.sks-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/gunshot-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "Tabasco",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 2979538,
+        "sha256": "236b1fbc029dd44efe930c9a75d383a92b2ae72b69a78b44830e449e83da61a4"
+      },
+      "tags": [
+        "audio",
+        "dustline-sounds",
+        "sfx.shot.gun"
+      ],
+      "title": "Gunshot Sounds — sks"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "metal_falling_01.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.metal-falling-01-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 64014,
+        "sha256": "84f68de4298918630f328087486619e4b80892f7655724f9d391af730b37cea0"
+      },
+      "tags": [
+        "audio",
+        "dustline-sounds",
+        "sfx.building.destroyed"
+      ],
+      "title": "100 CC0 metal and wood SFX — metal_falling_01"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "hammer_03.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.hammer-03-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 12435,
+        "sha256": "98052d53c8a27747fe08cc0a7e0e7ff75a260bd6bea7b6de49968840dccda090"
+      },
+      "tags": [
+        "audio",
+        "dustline-sounds",
+        "sfx.building.placed"
+      ],
+      "title": "100 CC0 metal and wood SFX — hammer_03"
+    },
+    {
+      "id": "opengameart.85-short-music-jingles",
+      "kind": "audio-pack",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/85-short-music-jingles",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/zip",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "CC0 sound effects pack; game sound members (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1089319,
+        "path": "jingleSounds_Kenney.zip",
+        "revision": "2014-03-17",
+        "sha256": "be324b6cf26e35c95c2a344569a2470512819d0246cc81328bef3499de3682e5",
+        "upstreamId": "85-short-music-jingles",
+        "url": "https://opengameart.org/sites/default/files/jingleSounds_Kenney.zip"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "sfx"
+      ],
+      "title": "85 Short music jingles"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.85-short-music-jingles",
+        "path": "OGG/jingles_STEEL/jingles_STEEL00.ogg"
+      },
+      "id": "opengameart.85-short-music-jingles.jingles-steel00-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/85-short-music-jingles",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 15691,
+        "sha256": "8799eb726d784ae0aa1a9df80648a873ac60015bc00aea12c8e2dd1431a2bd7d"
+      },
+      "tags": [
+        "audio",
+        "dustline-sounds",
+        "race-master-sounds",
+        "sfx.news.good",
+        "sfx.race.split"
+      ],
+      "title": "85 Short music jingles — jingles_STEEL00"
+    },
+    {
+      "id": "opengameart.siren-mp3",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sirens-and-alarm-noise",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/mpeg",
+      "metadata": {
+        "author": "aquinn",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 661211,
+        "path": "siren_0.mp3",
+        "revision": "2015-04-26",
+        "sha256": "fabe96ad2116d310b38acc143780e1c47c3cb27227deda13f84ce8e3cfb2248b",
+        "upstreamId": "sirens-and-alarm-noise",
+        "url": "https://opengameart.org/sites/default/files/siren_0.mp3"
+      },
+      "tags": [
+        "audio",
+        "dustline-sounds",
+        "game",
+        "sfx",
+        "sfx.news.alarm"
+      ],
+      "title": "Sirens and Alarm Noise"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-sfx-2",
+        "path": "sfx100v2_air_02.ogg"
+      },
+      "id": "opengameart.100-cc0-sfx-2.sfx100v2-air-02-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-sfx-2",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 18127,
+        "sha256": "c2d5d5f73b70c155797c1655bdd1850145a47606803e1d9b6dd9c59d35a6909a"
+      },
+      "tags": [
+        "audio",
+        "race-master-sounds",
+        "sfx.track.pad",
+        "sfx.wall.in",
+        "shade-sounds"
+      ],
+      "title": "100 CC0 SFX #2 — sfx100v2_air_02"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-sfx",
+        "path": "gong_01.ogg"
+      },
+      "id": "opengameart.100-cc0-sfx.gong-01-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 55320,
+        "sha256": "4780a38e91688b59899b3679cf3534b4b75654b45a177af9d9fb681c447f7f9a"
+      },
+      "tags": [
+        "audio",
+        "sfx.wall.in",
+        "sfx.wall.out",
+        "shade-sounds"
+      ],
+      "title": "100 CC0 SFX — gong_01"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-sfx-2",
+        "path": "sfx100v2_footstep_wood_01.ogg"
+      },
+      "id": "opengameart.100-cc0-sfx-2.sfx100v2-footstep-wood-01-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-sfx-2",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 7391,
+        "sha256": "52465eeb853a8fa3cd9f4e218dc0b28bdcb3bb52da72f5bece5d47cae2523a20"
+      },
+      "tags": [
+        "audio",
+        "sfx.step.room",
+        "shade-sounds"
+      ],
+      "title": "100 CC0 SFX #2 — sfx100v2_footstep_wood_01"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-sfx-2",
+        "path": "sfx100v2_footstep_wood_02.ogg"
+      },
+      "id": "opengameart.100-cc0-sfx-2.sfx100v2-footstep-wood-02-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-sfx-2",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 7801,
+        "sha256": "e6c35ceaabd50775ba222d8c9566e807b876debf066443626a0a4906849982d4"
+      },
+      "tags": [
+        "audio",
+        "sfx.step.room",
+        "shade-sounds"
+      ],
+      "title": "100 CC0 SFX #2 — sfx100v2_footstep_wood_02"
+    },
+    {
+      "id": "opengameart.scrapes",
+      "kind": "audio-pack",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/scrapes",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/zip",
+      "metadata": {
+        "author": "AntumDeluge",
+        "purpose": "CC0 sound effects pack; game sound members (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 960162,
+        "path": "scrapes.zip",
+        "revision": "2018-02-10",
+        "sha256": "9598070ddd77ed99e922df1d4472a249624adcd945794d1b6eba88ac77f6a014",
+        "upstreamId": "scrapes",
+        "url": "https://opengameart.org/sites/default/files/scrapes.zip"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "sfx"
+      ],
+      "title": "Scrapes"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.scrapes",
+        "path": "scrape-1.wav"
+      },
+      "id": "opengameart.scrapes.scrape-1-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/scrapes",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "AntumDeluge",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 100908,
+        "sha256": "21075c276b96d0c602ac19e4d2235e3197bc9c35d27ed10eda4308e874125978"
+      },
+      "tags": [
+        "audio",
+        "sfx.thing.push",
+        "shade-sounds"
+      ],
+      "title": "Scrapes — scrape-1"
+    },
+    {
+      "id": "opengameart.clock-wind-single-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/clock-wind-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "BMacZero",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 14380,
+        "path": "singlewind1.wav",
+        "revision": "2020-10-04",
+        "sha256": "05216ac924a8616cb7e7862ab1a8b621c86e201b945eebdc5cdd5130c76c8984",
+        "upstreamId": "clock-wind-sounds",
+        "url": "https://opengameart.org/sites/default/files/singlewind1.wav"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "sfx",
+        "sfx.thing.crank",
+        "shade-sounds"
+      ],
+      "title": "Clock Wind Sounds (singlewind1)"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "wood_close_01.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.wood-close-01-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 18325,
+        "sha256": "e4cbbaa6331b42a32cc3a63d643f4849c65c39a45e7c57d568eb1790619af06d"
+      },
+      "tags": [
+        "audio",
+        "sfx.thing.shutter",
+        "shade-sounds"
+      ],
+      "title": "100 CC0 metal and wood SFX — wood_close_01"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "wood_close_02.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.wood-close-02-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 17485,
+        "sha256": "250275ce07101fa11ee8f371972e67e1024737a2d1d6b23a6772c2935b193f39"
+      },
+      "tags": [
+        "audio",
+        "sfx.thing.shutter",
+        "shade-sounds"
+      ],
+      "title": "100 CC0 metal and wood SFX — wood_close_02"
+    },
+    {
+      "id": "opengameart.ticking-clock",
+      "kind": "audio-pack",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/ticking-clock-0",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/zip",
+      "metadata": {
+        "author": "AntumDeluge",
+        "purpose": "CC0 sound effects pack; game sound members (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 73356,
+        "path": "ticking_clock.zip",
+        "revision": "2013-05-10",
+        "sha256": "6b42bab0d4cebb7194ff4ae3886e48ceacbabba892e240aaddded11a9226cfe0",
+        "upstreamId": "ticking-clock-0",
+        "url": "https://opengameart.org/sites/default/files/ticking_clock.zip"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "sfx"
+      ],
+      "title": "Ticking Clock"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.ticking-clock",
+        "path": "clock-1.wav"
+      },
+      "id": "opengameart.ticking-clock.clock-1-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/ticking-clock-0",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "AntumDeluge",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 322620,
+        "sha256": "9b2828190f51cfc94d93101ecba93b80659fcaa93f75dfd056c156e34347a7de"
+      },
+      "tags": [
+        "audio",
+        "sfx.clock.tick",
+        "shade-sounds"
+      ],
+      "title": "Ticking Clock — clock-1"
+    },
+    {
+      "id": "opengameart.30-cc0-sfx-loops",
+      "kind": "audio-pack",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/30-cc0-sfx-loops",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/zip",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "CC0 sound effects pack; game sound members (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 3526706,
+        "path": "sfx_loops.zip",
+        "revision": "2018-07-06",
+        "sha256": "9c013474c7e56192a0d1b2840535a1e1d8b93166948d4a9f7136bb6c3d5421cd",
+        "upstreamId": "30-cc0-sfx-loops",
+        "url": "https://opengameart.org/sites/default/files/sfx_loops.zip"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "sfx"
+      ],
+      "title": "30 CC0 SFX loops"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.30-cc0-sfx-loops",
+        "path": "rolling.ogg"
+      },
+      "id": "opengameart.30-cc0-sfx-loops.rolling-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/30-cc0-sfx-loops",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 51513,
+        "sha256": "24b5fd290b2008de9b087687ae41db833068a86ef7c0f1b230ce8bf0859b7291"
+      },
+      "tags": [
+        "audio",
+        "sfx.thing.roll",
+        "shade-sounds"
+      ],
+      "title": "30 CC0 SFX loops — rolling"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.85-short-music-jingles",
+        "path": "OGG/jingles_STEEL/jingles_STEEL06.ogg"
+      },
+      "id": "opengameart.85-short-music-jingles.jingles-steel06-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/85-short-music-jingles",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 18893,
+        "sha256": "7a332720d8a70ac87fe1eae55e440466c2b9a3b39068a946faa30da7753b1df8"
+      },
+      "tags": [
+        "audio",
+        "race-master-sounds",
+        "sfx.figure.back",
+        "sfx.race.back",
+        "shade-sounds"
+      ],
+      "title": "85 Short music jingles — jingles_STEEL06"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.85-short-music-jingles",
+        "path": "OGG/jingles_STEEL/jingles_STEEL10.ogg"
+      },
+      "id": "opengameart.85-short-music-jingles.jingles-steel10-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/85-short-music-jingles",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 16151,
+        "sha256": "88a6645658b15dc327a2377ca7354e364625f081cd6ff9fda0b46dc54f664b71"
+      },
+      "tags": [
+        "audio",
+        "sfx.room.solved",
+        "shade-sounds"
+      ],
+      "title": "85 Short music jingles — jingles_STEEL10"
+    },
+    {
+      "id": "opengameart.racing-car-engine-loop-5-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/racing-car-engine-sound-loops",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "domasx2",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 55648,
+        "path": "loop_5_0.wav",
+        "revision": "2011-07-24",
+        "sha256": "e0c65476764931770e46308dec744a196d8ecf996f8c7675f125805d28609b34",
+        "upstreamId": "racing-car-engine-sound-loops",
+        "url": "https://opengameart.org/sites/default/files/loop_5_0.wav"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "race-master-sounds",
+        "sfx",
+        "sfx.engine.a",
+        "sfx.engine.b",
+        "sfx.engine.c",
+        "sfx.engine.d",
+        "sfx.engine.e",
+        "sfx.engine.f",
+        "sfx.engine.g",
+        "sfx.engine.h",
+        "sfx.engine.i",
+        "sfx.engine.j",
+        "sfx.engine.k",
+        "sfx.engine.l",
+        "sfx.engine.m",
+        "sfx.engine.n"
+      ],
+      "title": "racing car engine sound loops (loop_5)"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.30-cc0-sfx-loops",
+        "path": "noise_01.ogg"
+      },
+      "id": "opengameart.30-cc0-sfx-loops.noise-01-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/30-cc0-sfx-loops",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 274225,
+        "sha256": "1daaaaa63889d840e810ccb10bd32d0288e1b071a89878da97daf0ec97ffeccf"
+      },
+      "tags": [
+        "audio",
+        "race-master-sounds",
+        "sfx.car.wind"
+      ],
+      "title": "30 CC0 SFX loops — noise_01"
+    },
+    {
+      "id": "freesound.71739-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://freesound.org/people/audible-edge/sounds/71739/",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "audible-edge",
+        "licenseNote": "The site's public high-quality preview, which needs no account. It has the recording's own CC0 licence.",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "freesound",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 219806,
+        "path": "71739_995351-hq.ogg",
+        "revision": "2009-04-27",
+        "sha256": "b77f5e8baf7d7479c1a3f68ac22e28670bace17cc75afde407a403bdf01e762a",
+        "upstreamId": "71739",
+        "url": "https://cdn.freesound.org/previews/71/71739_995351-hq.ogg"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "race-master-sounds",
+        "sfx",
+        "sfx.car.skid"
+      ],
+      "title": "Chrysler LHS tire squeal 04"
+    },
+    {
+      "id": "freesound.637162-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://freesound.org/people/kyles/sounds/637162/",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "kyles",
+        "licenseNote": "The site's public high-quality preview, which needs no account. It has the recording's own CC0 licence.",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "freesound",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 281625,
+        "path": "637162_612689-hq.ogg",
+        "revision": "2022-06-09",
+        "sha256": "a26ca0535b805e657fb721201719dececd62ff90b333ade8a9a2d4ad7d58ebf2",
+        "upstreamId": "637162",
+        "url": "https://cdn.freesound.org/previews/637/637162_612689-hq.ogg"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "race-master-sounds",
+        "sfx",
+        "sfx.car.gravel"
+      ],
+      "title": "auto car driving on gravel"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "metal_slam_01.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.metal-slam-01-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 24256,
+        "sha256": "a335ccf202578bd740f930f0648a4dcbbbce3ebb2519335be023532578f56176"
+      },
+      "tags": [
+        "audio",
+        "race-master-sounds",
+        "sfx.car.hit"
+      ],
+      "title": "100 CC0 metal and wood SFX — metal_slam_01"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "metal_sheet_06.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.metal-sheet-06-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 26995,
+        "sha256": "d420000a04be527a1cbd6ddf9f9d4a77e7929c8941364b2dc575c1254204a8c2"
+      },
+      "tags": [
+        "audio",
+        "race-master-sounds",
+        "sfx.car.hit"
+      ],
+      "title": "100 CC0 metal and wood SFX — metal_sheet_06"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.85-short-music-jingles",
+        "path": "OGG/jingles_STEEL/jingles_STEEL08.ogg"
+      },
+      "id": "opengameart.85-short-music-jingles.jingles-steel08-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/85-short-music-jingles",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 13885,
+        "sha256": "8b0df04c5e9e1adfd1d7a99c111894956e18374db03c681e14f2fd2c7d387626"
+      },
+      "tags": [
+        "audio",
+        "race-master-sounds",
+        "sfx.race.go"
+      ],
+      "title": "85 Short music jingles — jingles_STEEL08"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.85-short-music-jingles",
+        "path": "OGG/jingles_STEEL/jingles_STEEL07.ogg"
+      },
+      "id": "opengameart.85-short-music-jingles.jingles-steel07-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/85-short-music-jingles",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 22460,
+        "sha256": "206b5cb18870c1faa393047cb857eda28441b9682380c9eb5910119ea04c2ece"
+      },
+      "tags": [
+        "audio",
+        "race-master-sounds",
+        "sfx.race.miss"
+      ],
+      "title": "85 Short music jingles — jingles_STEEL07"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.85-short-music-jingles",
+        "path": "OGG/jingles_STEEL/jingles_STEEL02.ogg"
+      },
+      "id": "opengameart.85-short-music-jingles.jingles-steel02-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/85-short-music-jingles",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 21919,
+        "sha256": "891c2b48d3586744b38be18b8c5a35f46ac30fe06efb48f70f3f5528a0cec0c3"
+      },
+      "tags": [
+        "audio",
+        "race-master-sounds",
+        "sfx.race.won"
+      ],
+      "title": "85 Short music jingles — jingles_STEEL02"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "wood_hit_01.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.wood-hit-01-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 13573,
+        "sha256": "cf3211d80094cd363e8e56906ad42a8baf10f31ef9e197f3f63464a957bade3a"
+      },
+      "tags": [
+        "audio",
+        "household-sounds",
+        "sfx.home.built"
+      ],
+      "title": "100 CC0 metal and wood SFX — wood_hit_01"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "wood_hit_04.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.wood-hit-04-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 16065,
+        "sha256": "c7723f3c577cc6f46b091233fcb735016c6e15d462b371393baa4d265aef52b6"
+      },
+      "tags": [
+        "audio",
+        "household-sounds",
+        "sfx.home.built"
+      ],
+      "title": "100 CC0 metal and wood SFX — wood_hit_04"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.100-cc0-metal-and-wood-sfx",
+        "path": "wood_hit_06.ogg"
+      },
+      "id": "opengameart.100-cc0-metal-and-wood-sfx.wood-hit-06-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 13185,
+        "sha256": "6224beb74c930ac6b88358ced7c024b23a50d71acfe565e83cc29ffbe383676e"
+      },
+      "tags": [
+        "audio",
+        "household-sounds",
+        "sfx.home.built"
+      ],
+      "title": "100 CC0 metal and wood SFX — wood_hit_06"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.30-cc0-sfx-loops",
+        "path": "water_flowing.ogg"
+      },
+      "id": "opengameart.30-cc0-sfx-loops.water-flowing-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/30-cc0-sfx-loops",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "rubberduck",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 74344,
+        "sha256": "1a431f77d61661becdc87a5b1832d47f83a12a5c0b001077e41a202e739797a7"
+      },
+      "tags": [
+        "audio",
+        "household-sounds",
+        "sfx.home.water"
+      ],
+      "title": "30 CC0 SFX loops — water_flowing"
+    },
+    {
+      "id": "freesound.709951-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://freesound.org/people/Squidems/sounds/709951/",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Squidems",
+        "licenseNote": "The site's public high-quality preview, which needs no account. It has the recording's own CC0 licence.",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "freesound",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 466929,
+        "path": "709951_3199363-hq.ogg",
+        "revision": "2023-11-10",
+        "sha256": "a4657c98579ad394eb48de516da553846fa18f156fbd8c3017314eb3b8d9dc91",
+        "upstreamId": "709951",
+        "url": "https://cdn.freesound.org/previews/709/709951_3199363-hq.ogg"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "household-sounds",
+        "sfx",
+        "sfx.kitchen.sizzle"
+      ],
+      "title": "Egg frying in pan"
+    },
+    {
+      "id": "freesound.554017-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://freesound.org/people/dodrio/sounds/554017/",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "dodrio",
+        "licenseNote": "The site's public high-quality preview, which needs no account. It has the recording's own CC0 licence.",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "freesound",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 9807,
+        "path": "554017_1433422-hq.ogg",
+        "revision": "2021-01-10",
+        "sha256": "674360e167e6124e1d5ea2b68f8ec9a15683176ffacd0347083a6fc232ece43c",
+        "upstreamId": "554017",
+        "url": "https://cdn.freesound.org/previews/554/554017_1433422-hq.ogg"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "household-sounds",
+        "sfx",
+        "sfx.talk.murmur"
+      ],
+      "title": "dialogue_mumble_huh"
+    },
+    {
+      "id": "freesound.554018-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://freesound.org/people/dodrio/sounds/554018/",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "dodrio",
+        "licenseNote": "The site's public high-quality preview, which needs no account. It has the recording's own CC0 licence.",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "freesound",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 10039,
+        "path": "554018_1433422-hq.ogg",
+        "revision": "2021-01-10",
+        "sha256": "0570a55841b048547688ad2108fe572c4456dc8e78fd9f4f1a5a3fe85a301ca5",
+        "upstreamId": "554018",
+        "url": "https://cdn.freesound.org/previews/554/554018_1433422-hq.ogg"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "household-sounds",
+        "sfx",
+        "sfx.talk.murmur"
+      ],
+      "title": "dialogue_mumble_heh"
+    },
+    {
+      "id": "freesound.554019-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://freesound.org/people/dodrio/sounds/554019/",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "dodrio",
+        "licenseNote": "The site's public high-quality preview, which needs no account. It has the recording's own CC0 licence.",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "freesound",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 10665,
+        "path": "554019_1433422-hq.ogg",
+        "revision": "2021-01-10",
+        "sha256": "849daf015f4c1ac4844d904ca1e508f74817018c74f070280f752b0e95e6f9bc",
+        "upstreamId": "554019",
+        "url": "https://cdn.freesound.org/previews/554/554019_1433422-hq.ogg"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "household-sounds",
+        "sfx",
+        "sfx.talk.murmur"
+      ],
+      "title": "dialogue_mumble_hah"
+    },
+    {
+      "id": "freesound.554020-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://freesound.org/people/dodrio/sounds/554020/",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "dodrio",
+        "licenseNote": "The site's public high-quality preview, which needs no account. It has the recording's own CC0 licence.",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "freesound",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 9250,
+        "path": "554020_1433422-hq.ogg",
+        "revision": "2021-01-10",
+        "sha256": "4d3d16a9f8ac9853e677d392bdaae093244b2c91f99337b5e2431e0e483aaf31",
+        "upstreamId": "554020",
+        "url": "https://cdn.freesound.org/previews/554/554020_1433422-hq.ogg"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "household-sounds",
+        "sfx",
+        "sfx.talk.murmur"
+      ],
+      "title": "dialogue_mumble_haeh"
+    },
+    {
+      "id": "freesound.554023-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://freesound.org/people/dodrio/sounds/554023/",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "dodrio",
+        "licenseNote": "The site's public high-quality preview, which needs no account. It has the recording's own CC0 licence.",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "freesound",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 8762,
+        "path": "554023_1433422-hq.ogg",
+        "revision": "2021-01-10",
+        "sha256": "b50d120de7bbe2ba81ee2ff8c26c495e3e5b42d9c2b393ea488d9ca898ce34e2",
+        "upstreamId": "554023",
+        "url": "https://cdn.freesound.org/previews/554/554023_1433422-hq.ogg"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "household-sounds",
+        "sfx",
+        "sfx.talk.murmur"
+      ],
+      "title": "dialogue_mumble_huuh"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.85-short-music-jingles",
+        "path": "OGG/jingles_PIZZA/jingles_PIZZA08.ogg"
+      },
+      "id": "opengameart.85-short-music-jingles.jingles-pizza08-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/85-short-music-jingles",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 10825,
+        "sha256": "b3cb6e790980c68be38e8d5cd2e50c408a1c9d8a7aa46ca855ab9b36c6be12c4"
+      },
+      "tags": [
+        "audio",
+        "household-sounds",
+        "sfx.talk.well"
+      ],
+      "title": "85 Short music jingles — jingles_PIZZA08"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.85-short-music-jingles",
+        "path": "OGG/jingles_PIZZA/jingles_PIZZA09.ogg"
+      },
+      "id": "opengameart.85-short-music-jingles.jingles-pizza09-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/85-short-music-jingles",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Game sound source (docs/game-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 10872,
+        "sha256": "582b561bcfc53c90ef3fef8549829d3be8e01dcd9a0312363d8ed9ca83ed2565"
+      },
+      "tags": [
+        "audio",
+        "household-sounds",
+        "sfx.talk.badly"
+      ],
+      "title": "85 Short music jingles — jingles_PIZZA09"
     }
   ]
 }

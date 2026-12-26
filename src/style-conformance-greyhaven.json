@@ -14,6 +14,12 @@
       "zoo-hud": "the zoo's flat icons and HUD frames, no meshes",
       "zoo-sounds": "audio only",
       "shooter-sounds": "audio only",
+      "household-sounds": "audio only",
+      "race-master-sounds": "audio only",
+      "shade-sounds": "audio only",
+      "dustline-sounds": "audio only",
+      "railhead-sounds": "audio only",
+      "siege-sounds": "audio only",
       "raid-effects": "raid-defense's sprites"
     },
     "skip": "[./](collision|clips|wear-masks|impostor-[a-z0-9-]+)$",
