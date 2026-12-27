@@ -16,7 +16,9 @@ type Point = [number, number, number];
 const CASTS = ["amphora", "arch", "crate", "drum", "frieze", "hand", "steps", "wing"];
 /** What carries a cast that moves casts a shadow of its own. */
 const CARRIERS = ["cart", "cradle", "table"];
-const THINGS = [...CASTS, ...CARRIERS];
+/** A suit of armour: its stand, and the pieces it comes apart into. */
+const ARMOUR = ["armour.breast", "armour.helm", "armour.legs", "armour.shield", "armour.stand"];
+const THINGS = [...CASTS, ...CARRIERS, ...ARMOUR];
 const LAMPS = ["lamp.lantern", "lamp.low", "lamp.stand"];
 const FIGURE = ["arm", "chest", "forearm", "hat", "head", "hips", "scarf", "shin", "tail", "thigh"].map((part) => `figure.${part}`);
 const REST = ["beam", "clockwork", "clockwork.key", "cradle.frame", "cradle.rope", "crank", "door.frame", "dress.mask", "dress.shelf", "dress.tools", "floor.board", "hoist.cord", "hoist.guide", "hoist.lamp", "hoist.pulley", "hoist.stop", "hoist.weight", "lamp.head", "lamp.pole", "lantern.housing", "ledge.bracket", "pendulum.lamp", "pendulum.pivot", "pendulum.rod", "rail.bar", "rail.hanger", "rail.stop", "table.base", "track.bar", "track.sleeper", "track.stop", "trolley.lamp", "turntable", "window.frame", "window.leaf", "window.pull"];

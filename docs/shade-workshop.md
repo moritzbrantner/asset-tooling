@@ -2,7 +2,7 @@
 
 A plaster caster's workshop at night, for [Shade](https://github.com/moenarch-games/shade), where the player walks through a room and as a shadow over the shadows on its wall. It is built to the [kit standard](kit-standard.md), with one rule of its own: **what is seen, what is bumped into and what casts the shadow are one shape**. The player stands on a cast's shadow, so a piece neither sticks out of the hulls its shadow is projected from nor leaves a gap in them.
 
-It is a reproducible Blender recipe, [`adapters/blender/shade_workshop.py`](../adapters/blender/shade_workshop.py), in one rolling release, `shade-workshop` (`shade-workshop.kit.tar`). It is original procedural work with no third-party sources. The setting is the game's current proposal, not the owner's decision.
+It is a reproducible Blender recipe, [`adapters/blender/shade_workshop.py`](../adapters/blender/shade_workshop.py), in one rolling release, `shade-workshop` (`shade-workshop.kit.tar`). It is original procedural work with no third-party sources. The setting is the game's current proposal, not the owner's decision; that its hero makes for a knight's armour is decided.
 
 ![A room, as the game's camera sees it](../review/shade-workshop/room.jpg)
 
@@ -38,6 +38,7 @@ Keys are `shade-workshop.kit.<piece>`, with `.<variant>` where there are several
 | `track.bar`, `track.sleeper`, `track.stop` | | 60–356 | the cart's track and the buffers at its ends |
 | `table`, `table.base` | 1.44 across, 0.24 high | 2062, 992 | turns a cast; the ring of marks on its base shows how far |
 | `cradle`, `cradle.frame`, `cradle.rope`, `beam` | 1.5 × 1.1 | 36–1332 | a platform on four ropes that rises and sinks or swings, and the timber it hangs from |
+| `armour.stand`, `armour.legs`, `armour.breast`, `armour.helm`, `armour.shield` | 1.82 high together | 140–1472 | a suit of armour that comes apart: on the stand the legs begin at 0.06 m, the breastplate at 0.82 m, the helm at 1.46 m, and the shield stands beside it; then the pieces are pushed or carried |
 | `lantern.housing` | 0.34 × 0.48 × 0.34 | 1232 | a lantern with one open side, which turns |
 | `turntable` | 2.2 across | 1598 | under a thing that only turns |
 | `door.frame`, `window.frame`, `window.leaf`, `window.pull` | | 240–676 | the way out; a window with its shutters |
@@ -62,6 +63,8 @@ Keys are `shade-workshop.kit.<piece>`, with `.<variant>` where there are several
 | ![A lamp on a rod, swung out](../review/shade-workshop/works-pendulum.jpg) | ![A lantern with one open side, turned to the wall](../review/shade-workshop/works-lantern.jpg) |
 
 ![What carries a cast](../review/shade-workshop/pieces-carriers.jpg)
+
+![A suit of armour in its pieces](../review/shade-workshop/pieces-armour.jpg)
 
 One lamp stands still and the cast moves; the same wall at two moments:
 

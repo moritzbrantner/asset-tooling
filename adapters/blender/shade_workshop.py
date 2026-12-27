@@ -29,8 +29,8 @@ MATERIAL = "shade-workshop"
 # ---------------------------------------------------------------- what the game's rules need (metres)
 
 
-def ring(radius, y, count=12):
-    return [[round(radius * math.cos(math.tau * (i + 0.5) / count), 4), y, round(radius * math.sin(math.tau * (i + 0.5) / count), 4)] for i in range(count)]
+def ring(radius, y, count=12, squash=1):
+    return [[round(radius * math.cos(math.tau * (i + 0.5) / count), 4), y, round(squash * radius * math.sin(math.tau * (i + 0.5) / count), 4)] for i in range(count)]
 
 
 def corners(x0, x1, y0, y1, z0, z1):
@@ -51,11 +51,20 @@ def flat(outline, half):
     return [[x, y, z] for x, y in outline for z in (-half, half)]
 
 
+def mirrored(outline):
+    return outline + [(-x, y) for x, y in outline if x]
+
+
 # A wing's outline, from its root on the socle up to its tip: its upper edge is a ramp of 27 degrees.
 WING = [(-0.25, 0.5), (0.3, 0.5), (1.3, 1.5), (1.2, 1.72), (-0.25, 1.0)]
 # What carries a cast that moves: how far it reaches to either side, and how high its top is.
 CART, CRADLE, TABLE = (0.75, 0.55, 0.24), (0.75, 0.55, 0.10), (0.72, 0.24)
 HAND = [(-0.4, 0.4, 0, 0.9, -0.3, 0.3), (-0.38, 0.34, 0.9, 1.42, -0.24, 0.24), (0.34, 1.3, 1.24, 1.4, -0.08, 0.08)]
+# A suit of armour in four pieces about its stand: the legs stand on its foot, the breastplate 0.76 m above that, the helm 0.64 m
+# above the breastplate, the shield beside them. Its pieces are plain, for their outlines are what is walked on.
+LEGS = [(x0, x1, y0, y1, z0, z1) for x0, x1 in ((-0.21, -0.05), (0.05, 0.21)) for y0, y1, z0, z1 in ((0, 0.76, -0.09, 0.09), (0, 0.1, -0.09, 0.24))]
+BREAST, OVAL = [(0.26, 0), (0.2, 0.2), (0.25, 0.46), (0.12, 0.66)], 0.68
+PAULDRON, HEATER = [(0.2, 0.34), (0.36, 0.38), (0.36, 0.52), (0.26, 0.62)], [(0.0, 0.08), (0.27, 0.36), (0.42, 0.72), (0.42, 1.15)]
 # name -> boxes (x0, x1, y0, y1, z0, z1), the convex pieces of its shadow, where its lamp is
 PARTS = {
     "crate": dict(boxes=[(-0.5, 0.5, 0, 1, -0.5, 0.5)]),
@@ -68,6 +77,13 @@ PARTS = {
     "frieze": dict(boxes=[(-0.55, 0.55, 0, 0.12, -0.24, 0.24), (-1.1, 1.1, 0.12, 1.0, -0.11, 0.11)]),
     "wing": dict(boxes=[(-0.3, 0.3, 0, 0.5, -0.3, 0.3), (-0.25, 0.45, 0.5, 1.15, -0.09, 0.09), (0.45, 1.25, 0.8, 1.6, -0.09, 0.09)],
                  casts=[corners(-0.3, 0.3, 0, 0.5, -0.3, 0.3), flat(WING, 0.09)]),
+    "armour.stand": dict(boxes=[(-0.28, 0.28, 0, 0.06, -0.22, 0.22), (-0.035, 0.035, 0.06, 1.5, -0.035, 0.035), (-0.2, 0.2, 1.3, 1.36, -0.03, 0.03)]),
+    "armour.legs": dict(boxes=LEGS),
+    "armour.breast": dict(boxes=[(-0.24, 0.24, 0, 0.66, -0.16, 0.16), (-0.36, 0.36, 0.38, 0.6, -0.13, 0.13)],
+                          casts=[sum((ring(r, y, squash=OVAL) for r, y in BREAST[:2]), []), sum((ring(r, y, squash=OVAL) for r, y in BREAST[1:]), []), flat(mirrored(PAULDRON), 0.13)]),
+    "armour.helm": dict(boxes=[(-0.15, 0.15, 0, 0.36, -0.15, 0.15)], casts=[ring(0.15, 0) + ring(0.17, 0.1) + ring(0.17, 0.25) + ring(0.08, 0.36)]),
+    "armour.shield": dict(boxes=[(-0.22, 0.22, 0, 0.1, -0.2, 0.2), (-0.28, 0.28, 0.1, 0.68, -0.05, 0.05), (-0.42, 0.42, 0.68, 1.15, -0.05, 0.05)],
+                          casts=[corners(-0.22, 0.22, 0, 0.1, -0.2, 0.2), flat(mirrored(HEATER), 0.05)]),
     "cart": dict(boxes=[(-CART[0], CART[0], 0, CART[2], -CART[1], CART[1])]),
     "cradle": dict(boxes=[(-CRADLE[0], CRADLE[0], 0, CRADLE[2], -CRADLE[1], CRADLE[1])]),
     "table": dict(boxes=[(-0.62, 0.62, 0, TABLE[1], -0.62, 0.62)], casts=[ring(0.62, 0) + ring(0.62, 0.14), ring(TABLE[0], 0.14) + ring(TABLE[0], TABLE[1])]),
@@ -124,7 +140,8 @@ GROUPS = {
     "metal": ["lamp.stand", "lamp.low", "lamp.lantern", "lamp.head", "lamp.pole", "crank", "rail.bar", "rail.hanger", "turntable", "window.pull",
               "rail.stop", "trolley.lamp", "clockwork", "clockwork.key", "hoist.pulley", "hoist.cord", "hoist.guide", "hoist.stop", "hoist.lamp", "hoist.weight",
               "pendulum.pivot", "pendulum.rod", "pendulum.lamp", "lantern.housing",
-              "table", "table.base", "track.bar", "track.stop", "cradle.rope"],
+              "table", "table.base", "track.bar", "track.stop", "cradle.rope",
+              "armour.stand", "armour.legs", "armour.breast", "armour.helm", "armour.shield"],
     "figure": [f"figure.{part}" for part in FIGURE],
 }
 VARIANTS = {"floor.board": 4, "crate": 1}
@@ -136,6 +153,7 @@ GYPSUM = dict(base=(0.80, 0.765, 0.695), light=(0.90, 0.875, 0.82), dark=(0.56, 
 BRASS = ((0.36, 0.235, 0.09), (0.78, 0.58, 0.27))
 BLACKENED = ((0.085, 0.082, 0.085), (0.21, 0.195, 0.185))
 WORN = ((0.30, 0.285, 0.27), (0.66, 0.63, 0.59))
+STEEL = ((0.36, 0.37, 0.39), (0.70, 0.71, 0.73))
 FELT, BAND = ((0.27, 0.045, 0.04), (0.47, 0.095, 0.075)), (0.10, 0.075, 0.06)
 WOOL = ((0.56, 0.31, 0.055), (0.86, 0.58, 0.17))
 WOODS = {"honey": ((0.46, 0.29, 0.145), (0.76, 0.555, 0.325)), "walnut": ((0.205, 0.125, 0.075), (0.42, 0.275, 0.17)), "pine": ((0.42, 0.29, 0.165), (0.70, 0.53, 0.335))}
@@ -232,6 +250,10 @@ def iron(key):
 def worn(key):
     """Iron that wheels have run bright: it has to be seen across a dark floor."""
     return metal_surface(f"worn-{key}", WORN, 0.45, 0.6)
+
+
+def steel(key):
+    return metal_surface(f"steel-{key}", STEEL, 0.38, 0.85)
 
 
 def felt_surface(p, n, convex):
@@ -980,6 +1002,58 @@ def pull():
     return solids
 
 
+# ---------------------------------------------------------------- the armour, plain
+
+def armour_stand():
+    timber = lambda key: M["timber_surface"]("walnut", key)
+    return [slab((-0.28, 0.0, -0.22), (0.28, 0.06, 0.22), timber("armour-foot"), "armour-foot", (0.003, 0.008)), bar((0, 0.05, 0), (0, 1.5, 0), 0.032, 0.026, 12, turned_wood("armour-post", "walnut")),
+            bar((-0.2, 1.33, 0), (0.2, 1.33, 0), 0.027, 0.027, 10, turned_wood("armour-arms", "walnut"))]
+
+
+def armour_legs():
+    solids = []
+    for side in (-1, 1):
+        at, key = Matrix.Translation((side * 0.13, 0, 0)), f"leg{side}"
+        solids.append(solid(lathe([(0.055, 0.06), (0.052, 0.12), (0.078, 0.28), (0.062, 0.40), (0.064, 0.46), (0.080, 0.62), (0.080, 0.755), (0.066, 0.760)], 18), steel(key), at))
+        solids.append(ball((side * 0.13, 0.43, 0.012), 0.073, steel(f"{key}-knee"), (1, 0.85, 1)))
+        solids.append(bar((side * 0.13 - 0.078, 0.43, 0), (side * 0.13 + 0.078, 0.43, 0), 0.020, 0.020, 10, brass(f"{key}-pin")))
+        shoe = M["hull"]([Vector((side * 0.13 + x * wide, y, z)) for y, z, wide in ((0, -0.085, 0.045), (0, 0.10, 0.070), (0, 0.235, 0.030), (0.04, 0.235, 0.025), (0.098, 0.05, 0.050), (0.098, -0.06, 0.045)) for x in (-1, 1)])
+        solids.append(solid(M["wear"](shoe, f"{key}-shoe", (0.002, 0.006), tilt=0.0), steel(f"{key}-shoe")))
+    return solids
+
+
+def armour_breast():
+    lames = [(0.256, 0.0), (0.260, 0.010), (0.236, 0.075), (0.242, 0.080), (0.216, 0.140), (0.222, 0.145), (0.200, 0.200)]
+    chest = [(0.198, 0.195), (0.212, 0.260), (0.244, 0.400), (0.250, 0.460), (0.222, 0.540), (0.130, 0.620), (0.120, 0.660)]
+    solids = [solid(lathe(lames, 28, OVAL), steel("fauld")), solid(lathe(chest, 28, OVAL), steel("breast")), solid(lathe([(0.200, 0.186), (0.208, 0.192), (0.208, 0.210), (0.200, 0.216)], 28, OVAL), brass("waist"))]
+    solids.append(solid(lathe([(0.121, 0.630), (0.130, 0.636), (0.130, 0.652), (0.119, 0.658)], 20, OVAL), brass("collar")))
+    for side in (-1, 1):
+        solids += [ball((side * 0.265, 0.485, 0), 0.10, steel(f"pauldron{side}"), (0.93, 1.25, 1.26)), ball((side * 0.29, 0.405, 0), 0.07, steel(f"pauldron-low{side}"), (0.95, 0.85, 1.45))]
+    return solids
+
+
+def armour_helm():
+    solids = [solid(lathe([(0.146, 0.0), (0.152, 0.006), (0.168, 0.100), (0.170, 0.250), (0.140, 0.315), (0.080, 0.356), (0.0, 0.360)], 24), steel("helm"))]
+    dark = lambda p, n, convex: (np.zeros(len(p)), np.tile((0.02, 0.02, 0.022), (len(p), 1)), np.full(len(p), 0.9), np.zeros(len(p)))
+    for side in (-1, 1):  # the slit one would look out of, and the ridge between
+        solids.append(bar((side * 0.012, 0.212, 0.170), (side * 0.122, 0.212, 0.117), 0.015, 0.015, 8, dark, 0.004))
+    solids += [bar((0, 0.02, 0.150), (0, 0.27, 0.169), 0.009, 0.009, 8, brass("ridge"), 0.004), hoop((0, 0.262, 0), 0.164, 0.007, (0, 1, 0), brass("brow"), 28), hoop((0, 0.010, 0), 0.147, 0.007, (0, 1, 0), brass("helm-rim"), 28)]
+    return solids
+
+
+def armour_shield():
+    outline = [(0.0, 0.11), (0.245, 0.365), (0.388, 0.72), (0.388, 1.118)]
+    plate = M["hull"]([Vector((x, y, z)) for x, y in mirrored(outline) for z in (-0.030, 0.030)])
+    solids = [slab((-0.22, 0.0, -0.20), (0.22, 0.10, 0.20), M["timber_surface"]("walnut", "shield-foot"), "shield-foot", (0.003, 0.008)), solid(M["wear"](plate, "shield-plate", (0.002, 0.006), tilt=0.0), steel("shield"))]
+    round_about = outline + [(-x, y) for x, y in outline[:0:-1]]
+    for k, (a, b) in enumerate(zip(round_about, round_about[1:] + round_about[:1])):
+        solids.append(bar((*a, 0), (*b, 0), 0.038, 0.038, 8, iron(f"shield-rim{k}")))
+    for side in (-1, 1):
+        for k, (x0, x1, y0, y1) in enumerate(((-0.035, 0.035, 0.20, 1.075), (-0.345, -0.036, 0.80, 0.87), (0.036, 0.345, 0.80, 0.87))):
+            solids.append(slab((x0, y0, side * 0.036 - 0.009), (x1, y1, side * 0.036 + 0.009), brass(f"shield-cross{side}{k}"), f"shield-cross{side}{k}", (0.001, 0.003)))
+    return solids
+
+
 # ---------------------------------------------------------------- the lay figure
 
 def limb(length, thick, thin, key):
@@ -1048,6 +1122,7 @@ BUILD = {
     "pendulum.pivot": pendulum_pivot, "pendulum.rod": lambda: [bar((0, 0, 0), (0, -1, 0), 0.013, 0.011, 8, iron("pendulum-rod"))], "pendulum.lamp": pendulum_lamp, "lantern.housing": lantern_housing,
     "frieze": frieze, "wing": wing, "cart": cart, "cradle": cradle, "cradle.frame": cradle_frame, "beam": beam, "table": table, "table.base": table_base, "track.bar": track_bar, "track.sleeper": sleeper, "track.stop": track_stop,
     "cradle.rope": lambda: [bar((0, 0, 0), (0, 1, 0), 0.014, 0.014, 10, rope("cradle-rope"))],
+    "armour.stand": armour_stand, "armour.legs": armour_legs, "armour.breast": armour_breast, "armour.helm": armour_helm, "armour.shield": armour_shield,
     "rail.bar": rail_bar, "rail.hanger": hanger, "turntable": turntable, "lamp.stand": lambda: stand(1.6), "lamp.low": lambda: stand(0.6),
 }
 
