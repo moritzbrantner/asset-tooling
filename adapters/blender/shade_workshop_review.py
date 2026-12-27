@@ -24,6 +24,7 @@ GROUPS = {
     "works": [("clockwork", 0, 0), ("clockwork.key", 0.45, 0), ("trolley.lamp", 1.05, 0), ("rail.stop", 1.5, 0), ("hoist.pulley", 1.9, 0), ("hoist.lamp", 2.8, 0), ("hoist.weight", 3.15, 0), ("hoist.stop", 3.4, 0),
               ("pendulum.pivot", 3.75, 0), ("pendulum.lamp", 4.25, 0), ("lantern.housing", 4.8, 0)],
     "carriers": [("cart", 0, 0), ("track.bar", 1.1, 0), ("track.sleeper", 2.4, 0), ("track.stop", 3.0, 0), ("table", 4.1, 0), ("table.base", 6.1, 0), ("cradle", 8.2, 0), ("cradle.frame", 10.2, 0), ("beam", 11.4, 0)],
+    "armour": [("armour.stand", 0, 0), ("armour.legs", 0.8, 0), ("armour.breast", 1.5, 0), ("armour.helm", 2.2, 0), ("armour.shield", 2.9, 0)],
 }
 MOMENTS = 3
 RAISED = {"dress.mask": 1.0, "dress.shelf": 0.9, "dress.tools": 1.0, "ledge.bracket": 0.8, "rail.bar": 0.6, "lamp.head": 0.5, "window.frame": 0.3, "window.leaf": 0.3, "clockwork.key": 0.5, "trolley.lamp": 0.45, "rail.stop": 0.5, "hoist.pulley": 0.75, "hoist.lamp": 0.45,
@@ -305,7 +306,7 @@ def main():
     path, out, *views = sys.argv[sys.argv.index("--") + 1:]
     stage = Stage(path)
     for view in views or ["pieces-cast", "pieces-wood", "pieces-metal", "pieces-works", "works-trolley", "works-hoist", "works-pendulum", "works-lantern",
-                          "pieces-carriers", *(f"moves-{kind}-{k}" for kind in ("cart", "hoist", "swing", "table") for k in range(MOMENTS)), "figure", "room", "wall"]:
+                          "pieces-carriers", "pieces-armour", *(f"moves-{kind}-{k}" for kind in ("cart", "hoist", "swing", "table") for k in range(MOMENTS)), "figure", "room", "wall"]:
         target = f"{out}/{view}.jpg"
         if view.startswith("pieces-"):
             stage.studio()
