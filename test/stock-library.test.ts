@@ -206,7 +206,21 @@ test("repair a collapsed UV without moving a corner or changing the adjacent tri
   expect(corners("POSITION")).toEqual(points);
   expect(corners("TEXCOORD_0").slice(0, 3)).toEqual(before.slice(0, 3));
   expect(corners("TEXCOORD_0").slice(3)).not.toEqual(before.slice(3));
-  expect(p.getAttribute("TANGENT")).toBeTruthy();
+  // A previously reduced chain can already have valid UVs and zero tangents.
+  const tangent = p.getAttribute("TANGENT")!;
+  const frame = (i: number) => tangent.getElement(i, [0, 0, 0, 0] as [number, number, number, number]);
+  const valid = frame(2);
+  tangent.setElement(0, [0, 0, 0, -1]);
+  tangent.setElement(1, [0, 0, 0, 1]);
+  p.getAttribute("NORMAL")!.setElement(1, [1, 0, 0]);
+  expect(await repairStockUVs(doc)).toBe(2);
+  for (const i of [0, 1]) {
+    const [x, y, z, sign] = frame(i);
+    expect(Math.hypot(x, y, z)).toBeCloseTo(1);
+    expect(i === 0 ? z : x).toBeCloseTo(0);
+    expect(sign).toBe(i === 0 ? -1 : 1);
+  }
+  expect(frame(2)).toEqual(valid);
   expect(await repairStockUVs(doc)).toBe(0);
 });
 
