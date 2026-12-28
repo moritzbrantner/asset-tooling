@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "defaults": {
+    "weather": 0.41,
+    "layers": { "rain": 0.24, "wear": 0.28, "soot": 0.09 },
+    "triangles": 22000
+  }
+}

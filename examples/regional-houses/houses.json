@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "houses": [
+    { "id": "weaver", "name": "Weaver's gable", "style": "timber", "bays": 2, "depth": 6, "floors": 2 },
+    { "id": "guildhall", "name": "Cloth guild hall", "style": "timber", "bays": 3, "depth": 7, "floors": 3 },
+    { "id": "forester", "name": "Forester's cabin", "style": "alpine", "bays": 3, "depth": 5, "floors": 1 },
+    { "id": "lodge", "name": "Pass lodge", "style": "alpine", "bays": 4, "depth": 6, "floors": 2 },
+    { "id": "potter", "name": "Potter's terrace", "style": "terrace", "bays": 3, "depth": 5, "floors": 1 },
+    { "id": "caravan", "name": "Caravan court", "style": "terrace", "bays": 4, "depth": 7, "floors": 2 }
+  ]
+}

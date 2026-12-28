@@ -1,0 +1,41 @@
+# Regional houses
+
+Six closed buildings for street and landscape studies. Each plan produces a ProcGen Studio list, a textured display GLB and a separate compound collision proxy. The Blender library keeps the node graphs editable. There are no downloaded models, interior routes, working doors or game-specific placement rules. The stock surfaces and graphs are local authoring candidates. They use several tiled PNG materials per house. A game release would need its own material packing, budgets and consumer review.
+
+| Style | Plans | Construction |
+| --- | --- | --- |
+| Timber | weaver, guildhall | Stone footing, projecting upper floors, braced plaster panels, oriel and steep slate slopes |
+| Alpine | forester, lodge | Interlocking log ends, deep eaves, shutters and a gallery on the two-storey plan |
+| Terrace | potter, caravan | Shaded arcade, stepped roof, parapets, stair tower and timber pergola |
+
+## Build
+
+Use this checkout and a prepared [ProcGen Studio](https://github.com/moritzbrantner/procgen-studio) checkout with its workflow producers built. Set STUDIO to its absolute path and ASSET_TOOLING_BLENDER to Blender 5.3. Run from the asset-tooling root.
+
+```sh
+export GEOMETRY_ASSET_TOOLING="$PWD"
+out="$PWD/.artifacts/regional-houses"
+geometry="$STUDIO/projects/geometry"
+profile="$PWD/examples/regional-houses/finish.json"
+
+bun examples/regional-houses/build.ts "$out"
+bun "$geometry/stock-families.mjs" "$out/links.json" "$out/lists"
+STOCK_LINKS="$out/links.json" STOCK_FAMILY="$profile" bun "$geometry/steampunk/build.mjs" "$out"
+```
+
+Append one or more plan IDs to the last command to rebuild just those displays. Reuse the same directory while editing. If you remove or rename a plan, use a fresh directory so the list collector cannot pick up a retired file. Build the whole selection before packing.
+
+```sh
+heavy --gpu "$ASSET_TOOLING_BLENDER" -b --factory-startup --python-exit-code 1 -P "$STUDIO/scripts/stock-thumbnails.py" -- "$out/models"
+"$ASSET_TOOLING_BLENDER" -b --factory-startup --disable-autoexec --python-exit-code 1 -P "$STUDIO/scripts/stock-blend.py" -- "$PWD" "$out/models" "$out/Houses.blend" "$out/graphs"
+bun scripts/stock-build.ts "$out/library.json" "$out/kit"
+GEOMETRY_RENDER_ENGINE="$STUDIO/.producers/render-engine" bun "$geometry/stock-workshop.mjs" "$out/kit" "$profile" "$out/Houses.html"
+```
+
+The [stock packer](../../docs/stock-library.md) takes a new kit path and serializes the silhouette checks. Read fallback.json for models kept at full detail. Open Houses.html to orbit the packed models and compare their distance levels. Use models/ID/display.glb for a self-contained export. The origin is at ground level under the main volume, with the door facing positive Z in glTF and negative Y in Blender. For contact, use the separate boxes in parts.json. One bounding box around all the columns would close the loggia. Roofs, balconies, steps and trim are visual details.
+
+## Change a plan
+
+Add a distinct lowercase ID and name to [houses.json](houses.json). Width is measured in 2.16 m bays, depth in whole metres. Use 2–4 bays and 5–8 m depth. A terrace needs at least 3 bays to fit the tower and pergola. Timber takes 2–3 floors, the other styles 1–2. The tower is extra. Each floor adds 2.85 m. Check the actual bounds for eaves and balconies. Edit the shared fittings in [details.ts](details.ts), the roof construction in [pitched.ts](pitched.ts) or the loggia in [terrace.ts](terrace.ts). Change the weathering in [finish.json](finish.json) independently.
+
+Inspect one close view and one gameplay view before reducing a new plan. Check whether the entrance reads in shadow, the upper floor has visible support and the eaves break the skyline. Compare the same camera at each switch. A high silhouette score can still hide a missing window frame, a filled arch or a railing reduced to spikes. Keep small grain and staining in the surface maps.
