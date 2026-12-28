@@ -133,7 +133,7 @@ export const GROUP_PROFILES = {
     // Town House's parts (docs/geometry-nodes.md#the-parts-of-a-house). Levels are meant for the house Join Parts
     // makes of them; no run has built a part's own levels yet.
     "Door", "Window", "Windows", "Walls", "Timber Frame", "Wall Stones", "Flower Boxes", "Roof", "Dormers", "Chimneys", "Join Parts",
-    "Cut Stock", "Turned Stock", "Bored Stock", "Place Part", "Repeat Part", "Radial Repeat", "Fit Parts",
+    "Cut Stock", "Chamfered Stock", "Turned Stock", "Bored Stock", "Place Part", "Repeat Part", "Radial Repeat", "Fit Parts",
     "Part Bounds", "Wheel Bounds",
     "Remove Hidden Faces", "Smooth By Angle", "Box Projection UV", "Trim Sheet UV", "Wind Weights",
     "Rain Streaks", "Soot Deposits", "Edge Wear", "Metal Oxidation", "Surface Scratches", "Raised Trim", "Warning Decal",

@@ -40,11 +40,36 @@ function repairs(p: Primitive) {
   return { missing, scale:scales[Math.floor(scales.length/2)] ?? 1 };
 }
 
+// A collapse can leave the U direction parallel to a retained corner normal.
+// MikkTSpace then emits a zero tangent even for a face with nonzero UV area.
+// Choose a perpendicular axis only at those corners and keep the UV handedness.
+function repairZeroTangents(parts: Primitive[]) {
+  let count = 0;
+  for (const part of parts) {
+    const tangents = part.getAttribute("TANGENT");
+    if (!tangents) continue;
+    const normals = part.getAttribute("NORMAL")!;
+    const tangent: [number, number, number, number] = [0, 0, 0, 0];
+    const normal: Point = [0, 0, 0];
+    for (let i = 0; i < tangents.getCount(); i++) {
+      const [x, y, z, sign] = tangents.getElement(i, tangent);
+      if (x !== 0 || y !== 0 || z !== 0) continue;
+      const [a, b, c] = normals.getElement(i, normal);
+      const [u, v, w]: Point = Math.abs(a) > Math.abs(c) ? [-b, a, 0] : [0, -c, b];
+      const length = Math.hypot(u, v, w);
+      if (!Number.isFinite(length) || !length) throw new Error("Invalid stock normal");
+      tangents.setElement(i, [u / length, v / length, w / length, sign]);
+      count++;
+    }
+  }
+  return count;
+}
+
 export async function repairStockUVs(doc: Document) {
   const parts = doc.getRoot().listMeshes().flatMap(mesh=>mesh.listPrimitives());
   const jobs = parts.map(primitive=>({ primitive, ...repairs(primitive) }));
   const count = jobs.reduce((n,job)=>n+job.missing.length,0);
-  if (!count) return 0;
+  if (!count) return repairZeroTangents(parts);
   await doc.transform(unweld());
   for (const { primitive, missing, scale } of jobs) {
     const tex = primitive.getAttribute("TEXCOORD_0")!;
@@ -55,5 +80,5 @@ export async function repairStockUVs(doc: Document) {
   }
   await doc.transform(tangents({generateTangents,overwrite:true}),weld(),prune());
   if (parts.some(p=>repairs(p).missing.length)) throw new Error("Collapsed stock UV after projection");
-  return count;
+  return count + repairZeroTangents(parts);
 }

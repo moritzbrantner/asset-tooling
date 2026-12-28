@@ -4,13 +4,13 @@ import math
 import bpy
 
 FAMILY = "stock"
-BOARD, TURN, ROW, JOIN, BOUNDS, BORE, PLACE = GROUPS = (
-    "Cut Stock", "Turned Stock", "Repeat Part", "Fit Parts", "Part Bounds", "Bored Stock", "Place Part",
+BOARD, TURN, ROW, JOIN, BOUNDS, BORE, PLACE, CHAMFER = GROUPS = (
+    "Cut Stock", "Turned Stock", "Repeat Part", "Fit Parts", "Part Bounds", "Bored Stock", "Place Part", "Chamfered Stock",
 )
 PORTS = tuple(f"Piece {i}" for i in range(1, 13))
 GEOMETRY_KINDS = {
     name: {"inputs": dict.fromkeys(inputs, "mesh"), "outputs": {"Mesh": "mesh"}}
-    for name, inputs in [(BOARD, ()), (TURN, ()), (ROW, ("Part",)), (JOIN, PORTS), (BOUNDS, ("Part",)), (BORE, ()), (PLACE, ("Part",))]
+    for name, inputs in [(BOARD, ()), (CHAMFER, ()), (TURN, ()), (ROW, ("Part",)), (JOIN, PORTS), (BOUNDS, ("Part",)), (BORE, ()), (PLACE, ("Part",))]
 }
 FINISHES = {
     "Oak": (.32, .134, .05), "Iron": (.066, .085, .105), "Brass": (.62, .32, .07),
@@ -60,11 +60,14 @@ def build(c):
             ("Finish", "Int", ", ".join(f"{i} {key}" for i, key in enumerate(FINISHES)), 0, 0, len(finishes)-1),
             ("Tile", "Float", "Metres per texture repeat.", 1, .001, 20),
         ]
+        if name == CHAMFER:
+            settings.append(("Bevel", "Float", "Chamfer in metres, limited by the narrowest end. Zero keeps square edges.", .015, 0, 1))
         if name in (TURN, BORE):
             settings.append(("Sides", "Int", "Facets around the shaft.", 12, 3, 32))
         if name == BORE:
             settings.append(("Bore", "Float", "Hole diameter as a share of the outside diameter.", .62, .025, .985))
         b, src, out = group(name, {TURN: "A tapered round or elliptical shaft.", BOARD: "A rectangular or tapered board.",
+                                   CHAMFER: "A rectangular or tapered block with a flat bevel on each edge.",
                                    BORE: "An open sleeve, washer or polygonal ring with a through hole."}[name], settings)
         if name == BORE:
             # Wrap a grid around the outside, top, inside and bottom of the sleeve.
@@ -112,6 +115,23 @@ def build(c):
         u = x + (y - x) * side * (1 - end)
         v = z + (y - z) * end
         mesh = shape.outputs["Geometry"]
+        if name == CHAMFER:
+            # Cut after sizing, before UV projection, so the new faces get their own coordinates.
+            width, depth, height = b.split(src["Size"])
+            narrow = b.min(height, b.min(width, depth) * b.min(1, src["Taper"]))
+            offset = b.min(src["Bevel"], narrow * .4)
+            bevel = b.add("GeometryNodeMeshBevel")
+            b.feed(bevel.inputs["Mesh"], mesh)
+            b.feed(bevel.inputs["Selection"], True)
+            b.feed(bevel.inputs["Segments"], 1)
+            for end_name in ("Start", "End"):
+                for side_name in ("Left", "Right"):
+                    b.feed(bevel.inputs[f"{end_name} {side_name} Offset"], offset)
+            choice = b.add("GeometryNodeSwitch", input_type="GEOMETRY")
+            b.feed(choice.inputs["Switch"], b.gt(offset, 0))
+            b.feed(choice.inputs["False"], mesh)
+            b.feed(choice.inputs["True"], bevel.outputs["Mesh"])
+            mesh = choice.outputs["Output"]
         if name == TURN:
             around, cap, _ = b.split(b.attribute("stock_wall", vector=True))
             width, depth, _ = b.split(src["Size"])
@@ -180,4 +200,4 @@ def build(c):
         b.feed(out, box.outputs["Bounding Box"])
         return b.t
 
-    return {tree.name: tree for tree in (stock(BOARD), stock(TURN), row(), fit(), bounds(), stock(BORE), place())}
+    return {tree.name: tree for tree in (stock(BOARD), stock(TURN), row(), fit(), bounds(), stock(BORE), place(), stock(CHAMFER))}
