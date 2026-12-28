@@ -1,6 +1,6 @@
 // ProcGen Studio geometry lists. Keep repeated parts as shared nodes so a single
 // edit in the Blender modifier reaches every instance, including its bounds.
-type Vec = [number, number, number];
+export type Vec = [number, number, number];
 type Settings = Record<string, Vec | number>;
 export type Part = { label: string; group: string; settings: Settings; inputs: Record<string, Part> };
 const zero: Vec = [0, 0, 0];
@@ -18,7 +18,9 @@ export const oak = 0,
   walnut = 18,
   granite = 21,
   amber = 25,
-  plaster = 26;
+  plaster = 26,
+  shale = 27,
+  blueShale = 28;
 
 export function box(
   label: string,
@@ -64,6 +66,26 @@ export function row(part: Part, count: number, pitch: Vec): Part {
     return part;
   }
   return { label: part.label, group: "Repeat Part", settings: { count, pitch }, inputs: { part } };
+}
+
+type Variation = {
+  seed: number;
+  rows?: number;
+  stride?: Vec;
+  offset?: Vec;
+  tilt?: Vec;
+  stretch?: Vec;
+  chance?: number;
+  grain?: number;
+};
+
+export function varied(part: Part, count: number, pitch: Vec, options: Variation, alternate?: Part): Part {
+  return {
+    label: part.label,
+    group: "Varied Array",
+    settings: { count, pitch, ...options },
+    inputs: alternate ? { part, alternate } : { part },
+  };
 }
 
 export function fit(label: string, ...parts: Part[]): Part {

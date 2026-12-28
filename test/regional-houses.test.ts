@@ -33,6 +33,8 @@ test("reject invalid layouts and duplicate file names before writing lists", () 
     { reduction: "unknown" },
     { id: "../test" },
     { bays: 1 },
+    { seed: 1.2 },
+    { seed: 2147483648 },
     { floors: 2.5 },
     { depth: -1 },
   ]) {
@@ -77,6 +79,30 @@ test("larger frames add repeated supports without scaling the fittings", () => {
   expect(sizes(small, "Storey")).not.toEqual(sizes(large, "Storey"));
   for (const nodes of [small, large]) {
     expect(nodes.some((n) => n.group === "Chamfered Stock" && n.label === "Sill")).toBe(true);
-    expect(nodes.some((n) => n.group === "Repeat Part" && n.label === "Eaves")).toBe(true);
+    expect(nodes.some((n) => n.group === "Varied Array" && n.label === "Eaves")).toBe(true);
+  }
+});
+
+test("rerolling a house changes only the arrays, leaving structural parts and contacts fixed", () => {
+  for (const plan of spec.houses) {
+    const build = (seed: number) => houses({ version: 1, houses: [{ ...plan, seed }] }).lists[0]!;
+    const original = build(plan.seed);
+    const changed = build(-73);
+    const arrays = original.nodes.filter((node) => node.group === "Varied Array");
+    const labels = plan.style === "terrace" ? ["Shade lath", "Water jar"] : ["Slates", "Eaves"];
+    expect(new Set(arrays.map((node) => node.label))).toEqual(new Set(labels));
+    expect(changed.connections).toEqual(original.connections);
+    for (const [i, node] of original.nodes.entries()) {
+      const other = changed.nodes[i]!;
+      if (node.group !== "Varied Array") {
+        expect(other).toEqual(node);
+        continue;
+      }
+      expect(other.settings.seed).not.toEqual(node.settings.seed);
+      expect(node.settings).toEqual({ ...other.settings, seed: node.settings.seed! });
+      if (node.settings.chance) {
+        expect(original.connections.some(([, to]) => to === node.id + ".alternate")).toBe(true);
+      }
+    }
   }
 });

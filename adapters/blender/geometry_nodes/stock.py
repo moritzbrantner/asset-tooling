@@ -4,13 +4,15 @@ import math
 import bpy
 
 FAMILY = "stock"
-BOARD, TURN, ROW, JOIN, BOUNDS, BORE, PLACE, CHAMFER = GROUPS = (
+BOARD, TURN, ROW, JOIN, BOUNDS, BORE, PLACE, CHAMFER, ARRAY = GROUPS = (
     "Cut Stock", "Turned Stock", "Repeat Part", "Fit Parts", "Part Bounds", "Bored Stock", "Place Part", "Chamfered Stock",
+    "Varied Array",
 )
 PORTS = tuple(f"Piece {i}" for i in range(1, 13))
 GEOMETRY_KINDS = {
     name: {"inputs": dict.fromkeys(inputs, "mesh"), "outputs": {"Mesh": "mesh"}}
-    for name, inputs in [(BOARD, ()), (CHAMFER, ()), (TURN, ()), (ROW, ("Part",)), (JOIN, PORTS), (BOUNDS, ("Part",)), (BORE, ()), (PLACE, ("Part",))]
+    for name, inputs in [(BOARD, ()), (CHAMFER, ()), (TURN, ()), (ROW, ("Part",)),
+                         (ARRAY, ("Part", "Alternate")), (JOIN, PORTS), (BOUNDS, ("Part",)), (BORE, ()), (PLACE, ("Part",))]
 }
 FINISHES = {
     "Oak": (.32, .134, .05), "Iron": (.066, .085, .105), "Brass": (.62, .32, .07),
@@ -22,6 +24,7 @@ FINISHES = {
     "Walnut": (.118, .068, .04), "Gunmetal": (.048, .054, .057), "Tarnish": (.393, .239, .096),
     "Granite": (.22, .201, .172), "Pewter": (.261, .271, .255), "Pitch": (.032, .046, .044),
     "Smut": (.108, .085, .066), "Amber": (.49, .234, .076), "Plaster": (.289, .247, .208),
+    "Shale": (.053, .067, .082), "Blue Shale": (.079, .102, .129),
 }
 
 
@@ -185,6 +188,72 @@ def build(c):
         b.feed(out, realize.outputs["Geometry"])
         return b.t
 
+    def varied_array():
+        # Studio can also open just the stock family in an editable Blender file.
+        if c.SEEDED_VALUE not in bpy.data.node_groups:
+            c.build_seeded_value()
+        zero = (0, 0, 0)
+        b, src, out = group(ARRAY, "Fit a seeded row or grid of whole parts, varying each about its own origin.", [
+            ("Seed", "Int", "Seed shared by all cells.", 0, -c.INT_MAX - 1, c.INT_MAX),
+            ("Count", "Int", "Pieces across each row.", 2, 1, 64),
+            ("Pitch", "Vector", "Step across a row in metres.", (1, 0, 0), -100, 100),
+            ("Rows", "Int", "Number of rows.", 1, 1, 64),
+            ("Stride", "Vector", "Step between row origins in metres.", (0, 1, 0), -100, 100),
+            ("Offset", "Vector", "Maximum displacement either way per axis in metres.", zero, 0, 100),
+            ("Tilt", "Vector", "Maximum XYZ Euler rotation either way in radians.", zero, 0, math.pi),
+            ("Stretch", "Vector", "Maximum fractional change in local size per axis.", zero, 0, .95),
+            ("Chance", "Float", "Fraction using Alternate when connected.", .5, 0, 1),
+            ("Grain", "Float", "Random shift in repeats of a tiling UVMap. Leave zero for an atlas.", 0, 0, 1),
+        ])
+        b.seed = src["Seed"]
+        count = c.F(b, src["Count"])
+        line = b.add("GeometryNodeMeshLine", mode="OFFSET")
+        b.feed(line.inputs["Count"], count * src["Rows"])
+        i = b.index()
+        row = b.floor(i / count)
+        column = i - row * count
+        # Reserve a stride of 64 so extending either dimension keeps existing cells.
+        cell = column + row * 64
+
+        def draw(slot):
+            return b.seeded(0, 1, slot, cell)
+
+        def spread(name, start):
+            return b.xyz(*(2 * draw(start + axis) - 1 for axis in range(3))) * c.V(b, src[name])
+
+        grid = b.add("GeometryNodeSetPosition")
+        b.feed(grid.inputs["Geometry"], line.outputs["Mesh"])
+        b.feed(grid.inputs["Position"], c.V(b, src["Pitch"]) * column + c.V(b, src["Stride"]) * row + spread("Offset", 0))
+        # Capture before instancing so all corners, including seams and subparts,
+        # receive the same translation without exporting a scratch attribute.
+        grain = b.add("GeometryNodeCaptureAttribute", domain="POINT")
+        grain.capture_items.new("VECTOR", "Shift")
+        b.feed(grain.inputs["Geometry"], grid.outputs["Geometry"])
+        b.feed(grain.inputs["Shift"], b.xyz(draw(10), draw(11), 0) * src["Grain"])
+
+        size = b.add("GeometryNodeAttributeDomainSize", component="MESH")
+        b.feed(size.inputs["Geometry"], src["Alternate"])
+        choices = b.add("GeometryNodeGeometryToInstance")
+        for port in ("Alternate", "Part"):
+            b.feed(choices.inputs["Geometry"], src[port])
+        copies = b.add("GeometryNodeInstanceOnPoints")
+        b.feed(copies.inputs["Points"], grain.outputs["Geometry"])
+        b.feed(copies.inputs["Instance"], choices.outputs["Instances"])
+        b.feed(copies.inputs["Pick Instance"], True)
+        b.feed(copies.inputs["Instance Index"], b.gt(size.outputs["Point Count"], 0) * b.gt(src["Chance"], draw(9)))
+        b.feed(copies.inputs["Rotation"], spread("Tilt", 3))
+        b.feed(copies.inputs["Scale"], b.xyz(1, 1, 1) + spread("Stretch", 6))
+        realize = b.add("GeometryNodeRealizeInstances")
+        b.feed(realize.inputs["Geometry"], copies.outputs["Instances"])
+        mesh = realize.outputs["Geometry"]
+        shifted = b.store(mesh, "UVMap", b.attribute("UVMap", vector=True) + c.V(b, grain.outputs["Shift"]), "FLOAT2", "CORNER")
+        use_shift = b.add("GeometryNodeSwitch", input_type="GEOMETRY")
+        b.feed(use_shift.inputs["Switch"], b.gt(src["Grain"], 0))
+        b.feed(use_shift.inputs["False"], mesh)
+        b.feed(use_shift.inputs["True"], shifted)
+        b.feed(out, use_shift.outputs["Output"])
+        return b.t
+
     def fit():
         b, src, out = group(JOIN, "Join fitted pieces without changing their placement or materials.")
         join = b.add("GeometryNodeJoinGeometry")
@@ -200,4 +269,4 @@ def build(c):
         b.feed(out, box.outputs["Bounding Box"])
         return b.t
 
-    return {tree.name: tree for tree in (stock(BOARD), stock(TURN), row(), fit(), bounds(), stock(BORE), place(), stock(CHAMFER))}
+    return {tree.name: tree for tree in (stock(BOARD), stock(TURN), row(), fit(), bounds(), stock(BORE), place(), stock(CHAMFER), varied_array())}

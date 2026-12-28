@@ -10,7 +10,7 @@ function plan(value: unknown): Plan {
   if (!value || typeof value !== "object") {
     throw new Error("Missing house");
   }
-  const { id, name, style, bays, depth, floors, reduction = "stock" } = value as Partial<Plan>;
+  const { id, name, style, bays, depth, floors, seed = 0, reduction = "stock" } = value as Partial<Plan>;
   if (
     typeof id !== "string" ||
     !/^[a-z][a-z0-9-]*$/.test(id) ||
@@ -31,12 +31,17 @@ function plan(value: unknown): Plan {
     !Number.isInteger(floors) ||
     floors < (style === "timber" ? 2 : 1) ||
     floors > (style === "timber" ? 3 : 2) ||
+    !Number.isInteger(seed) ||
+    seed < -2147483648 ||
+    seed > 2147483647 ||
     (reduction !== "stock" && reduction !== "stock-fit") ||
-    Object.keys(value).some((key) => !["id", "name", "style", "bays", "depth", "floors", "reduction"].includes(key))
+    Object.keys(value).some(
+      (key) => !["id", "name", "style", "bays", "depth", "floors", "seed", "reduction"].includes(key),
+    )
   ) {
     throw new Error("Invalid house plan " + id);
   }
-  return { id, name, style, bays, depth, floors, reduction };
+  return { id, name, style, bays, depth, floors, seed, reduction };
 }
 
 export function houses(input: { version: number; houses: unknown[] }) {
