@@ -94,11 +94,27 @@ export function lantern() {
   );
 }
 
-export function quoins(width: number, depth: number) {
+export function quoins(width: number, depth: number, lined: boolean) {
+  // Keep the exposed ends fixed. Stop the short axis inside the 18 cm wall.
+  const trim = lined ? 0.075 : 0;
   const corner = fit(
     "Bonded corner",
-    dressed(0.035, "Long quoin", [0.568, 0.347, 0.296], [0.132, 0.052, 0.458], granite, [0, 0.013, 0.012]),
-    dressed(0.029, "Return quoin", [0.345, 0.603, 0.317], [0.052, 0.134, 0.786], granite, [0, -0.009, -0.016]),
+    dressed(
+      0.035,
+      "Long quoin",
+      [0.568, 0.347 - trim, 0.296],
+      [0.132, 0.052 - trim / 2, 0.458],
+      granite,
+      [0, 0.013, 0.012],
+    ),
+    dressed(
+      0.029,
+      "Return quoin",
+      [0.345 - trim, 0.603, 0.317],
+      [0.052 - trim / 2, 0.134, 0.786],
+      granite,
+      [0, -0.009, -0.016],
+    ),
   );
   const stack = row(corner, 4, [0, 0, 0.661]);
   return fit(

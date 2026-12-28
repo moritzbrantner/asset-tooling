@@ -149,3 +149,22 @@ test("every plan can export its room lining alone or fit it inside the exterior"
     }
   }
 });
+
+test("the bay roof and stone returns stay behind the inner wall", () => {
+  for (const { nodes } of houses(spec, "both").lists) {
+    const wall = nodes.find((n) => n.label === "End wall")!;
+    const thickness = (wall.settings.size as number[])[1]!;
+    for (const { label, settings } of nodes) {
+      if (!["Bay roof", "Long quoin", "Return quoin"].includes(label)) continue;
+      const axis = label === "Return quoin" ? 0 : 1;
+      const size = settings.size as number[],
+        centre = settings.centre as number[];
+      const half = size[axis]! / 2;
+      expect(centre[axis]! + half).toBeLessThan(thickness);
+      if (label === "Bay roof") {
+        expect(centre[axis]! - half).toBeCloseTo(-0.949);
+        expect(centre[axis]! + half * (settings.taper as number)).toBeGreaterThan(0);
+      }
+    }
+  }
+});

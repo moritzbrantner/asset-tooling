@@ -188,7 +188,9 @@ function balcony(width: number, paint: number) {
   );
 }
 
-function oriel(sash: Part) {
+function oriel(sash: Part, lined: boolean) {
+  // Keep the eave at -0.949 m and the upper edge against the facade.
+  const roofDepth = lined ? 1.11 : 1.72;
   const cheek = place(sash, [0, 0, 1.554], quarter, [0.42, 1, 1]);
   return fit(
     "Oriel",
@@ -197,7 +199,15 @@ function oriel(sash: Part) {
     place(cheek, [0.676, -0.316, 0]),
     place(cheek, [-0.676, -0.316, 0], Math.PI),
     dressed(0.029, "Apron", [1.06, 0.794, 0.33], [0, -0.353, 0.618], walnut, undefined, 1, 1.346),
-    box("Bay roof", [1.703, 1.72, 0.427], [0, -0.089, 2.552], slate, undefined, 1.6, 0.48),
+    box(
+      "Bay roof",
+      [1.703, roofDepth, 0.427],
+      [0, lined ? roofDepth / 2 - 0.949 : -0.089, 2.552],
+      slate,
+      undefined,
+      1.6,
+      lined ? 0.74 : 0.48,
+    ),
     row(box("Console", [0.136, 0.846, 0.16], [-0.483, -0.28, 0.34], oak, [-0.446, 0, 0]), 2, [0.966, 0, 0]),
   );
 }
@@ -227,7 +237,7 @@ export function pitched(plan: Plan, view: View) {
     solids.push(wall);
     parts.push(wall, box("Floor band", [w + 0.29, d + 0.29, 0.213], [0, 0, z + 0.128], walnut));
     if (material === stone) {
-      parts.push(quoins(w, d));
+      parts.push(quoins(w, d, view === "both"));
     }
     const sideBays = Math.round(d / bay);
     function facade(length: number, count: number, front: boolean) {
@@ -243,7 +253,7 @@ export function pitched(plan: Plan, view: View) {
         } else {
           const sash = (i + level) % 3 === 0 ? light : dark;
           if (front && level === 1 && !alpine && i === 0) {
-            members.push(place(oriel(sash), [x, 0, 0]));
+            members.push(place(oriel(sash, view === "both"), [x, 0, 0]));
           } else {
             members.push(place(sash, [x, -0.012, 1.554]));
           }
