@@ -1,6 +1,6 @@
 # Regional houses
 
-Six closed buildings for street and landscape studies. Each plan produces a ProcGen Studio list, a textured display GLB and a separate compound collision proxy. The Blender library keeps the node graphs editable. There are no downloaded models, interior routes, working doors or game-specific placement rules. The stock surfaces and graphs are local authoring candidates. They use several tiled PNG materials per house. A game release would need its own material packing, budgets and consumer review.
+Six buildings with exterior, interior and combined views. Each plan produces a ProcGen Studio list, a textured display GLB and a separate compound collision proxy. The Blender library keeps the node graphs editable. There are no downloaded models, interior routes, working doors or game-specific placement rules. The stock surfaces and graphs are local authoring candidates. They use several tiled PNG materials per house. A game release would need its own material packing, budgets and consumer review.
 
 | Style | Plans | Construction |
 | --- | --- | --- |
@@ -14,11 +14,12 @@ Use this checkout and a prepared [ProcGen Studio](https://github.com/moritzbrant
 
 ```sh
 export GEOMETRY_ASSET_TOOLING="$PWD"
-out="$PWD/.artifacts/regional-houses"
+view=outside
+out="$PWD/.artifacts/regional-houses/$view"
 geometry="$STUDIO/projects/geometry"
-profile="$PWD/examples/regional-houses/finish.json"
+profile="$out/finish.json"
 
-bun examples/regional-houses/build.ts "$out"
+bun examples/regional-houses/build.ts "$out" "$view"
 bun "$geometry/stock-families.mjs" "$out/links.json" "$out/lists"
 STOCK_LINKS="$out/links.json" STOCK_FAMILY="$profile" bun "$geometry/steampunk/build.mjs" "$out"
 ```
@@ -33,6 +34,22 @@ GEOMETRY_RENDER_ENGINE="$STUDIO/.producers/render-engine" bun "$geometry/stock-w
 ```
 
 The [stock packer](../../docs/stock-library.md) takes a new kit path and serializes the silhouette checks. Read fallback.json for models kept at full detail. Open Houses.html to orbit the packed models and compare their distance levels. Use models/ID/display.glb for a self-contained export. The origin is at ground level under the main volume, with the door facing positive Z in glTF and negative Y in Blender. For contact, use the separate boxes in parts.json. One bounding box around all the columns would close the loggia. Roofs, balconies, steps and trim are visual details.
+
+## Choose the camera side
+
+Select one view per output directory. Plan IDs and origins stay the same so the meshes can be exchanged in place.
+
+| View | Display | Contact |
+| --- | --- | --- |
+| `outside` (default) | Street exterior | Solid building and separate loggia columns |
+| `inside` | One inward-facing room per main storey, with fitted windows, floor courses, door and ceiling beams | Four walls plus floor and ceiling per room |
+| `both` | Exterior and the same finished rooms | Room boxes plus loggia columns where present |
+
+For a room check, place the eye at glTF `[0, 1.6 + level * 2.85, 0]`, starting with level zero. Turn toward positive Z for the entrance. Leave backface culling on. An outside orbit of the interior alone shows the far wall and the backs of some solid fittings. Inspect it from inside. Doors and panes are closed decorative surfaces. The tower and attic have no rooms, and the floors have no stairs or openings. Contact boxes are authoring proxies.
+
+The combined graph connects the exterior and the finished rooms to [Surface Sides](../../docs/geometry-nodes.md#surface-sides). Each room reverses only its wall shell. Trim keeps its ordinary winding. On pitched houses the lower faces of the gable core would cross the upstairs ceiling, so the combined graph removes those faces. Adjust the room dimensions and finishes in [interior.ts](interior.ts). Keep the clear ceiling below the jetty joists.
+
+Use the generated finish profile for the selected view. The combined authoring limit is 30,000 triangles, while the other views keep the 22,000 limit. Inspect the full-detail GLB first. Exterior silhouette checks alone cannot validate a reduced room.
 
 ## Change a plan
 

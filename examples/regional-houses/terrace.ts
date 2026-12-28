@@ -1,7 +1,8 @@
+import { houseAssembly } from "./interior.ts";
 import { bay, casement, entrance, lantern, quarter, storey } from "./details.ts";
 import type { Plan } from "./pitched.ts";
 import {
-  assembly,
+  type View,
   box,
   cream,
   dressed,
@@ -55,7 +56,8 @@ function arcade() {
   );
 }
 
-export function terrace({ id, name, bays, depth, floors, seed }: Plan) {
+export function terrace(plan: Plan, view: View) {
+  const { name, bays, depth, floors, seed } = plan;
   const width = bays * bay,
     h = floors * storey,
     front = -depth / 2,
@@ -142,9 +144,9 @@ export function terrace({ id, name, bays, depth, floors, seed }: Plan) {
       [0.091, 1.51, 2.26],
     ),
   );
-  return assembly(
-    id,
-    name,
+  return houseAssembly(
+    plan,
+    view,
     fit(
       name,
       walls,
@@ -171,6 +173,7 @@ export function terrace({ id, name, bays, depth, floors, seed }: Plan) {
         [-width / 2 + 0.753, front + 1, h + 0.08],
       ),
     ),
-    [wall, ...columns],
+    [wall],
+    columns,
   );
 }

@@ -1,8 +1,9 @@
-import { bay, brace, casement, chimney, entrance, lantern, quarter, quoins, storey } from "./details.ts";
+import { houseAssembly } from "./interior.ts";
+import { bay, brace, casement, chimney, entrance, lantern, quarter, quoins, storey, timberJetty } from "./details.ts";
 import {
   type Part,
   type Vec,
-  assembly,
+  type View,
   blueShale,
   box,
   cream,
@@ -33,7 +34,7 @@ export type Plan = {
   reduction?: "stock" | "stock-fit";
 };
 
-function roof(width: number, depth: number, alpine: boolean, seed: number) {
+function roof(width: number, depth: number, alpine: boolean, seed: number, lined: boolean) {
   const half = width / 2,
     over = alpine ? 0.9 : 0.4;
   const rise = half * (alpine ? 0.52 : 1.12);
@@ -110,7 +111,15 @@ function roof(width: number, depth: number, alpine: boolean, seed: number) {
   );
   return fit(
     "Roof",
-    gable,
+    // The buried lower slopes of the diamond would cut through the upper room.
+    lined
+      ? {
+          label: "Gable",
+          group: "Remove Hidden Faces",
+          settings: { direction: [0, 0, -1], tolerance: 85 },
+          inputs: { part: gable },
+        }
+      : gable,
     slope(-1),
     slope(1),
     row(
@@ -132,7 +141,7 @@ function roof(width: number, depth: number, alpine: boolean, seed: number) {
       [0, span, 0],
     ),
     row(place(truss, [0, -depth / 2, 0]), 2, [0, depth, 0]),
-    place(chimney(), [half * 0.54, depth * 0.23, rise * 0.46 - 1.1]),
+    place(chimney(), [half * 0.54, depth * 0.23, Math.max(lined ? -0.19 : -1.1, rise * 0.46 - 1.1)]),
   );
 }
 
@@ -179,7 +188,9 @@ function balcony(width: number, paint: number) {
   );
 }
 
-function oriel(sash: Part) {
+function oriel(sash: Part, lined: boolean) {
+  // Keep the eave at -0.949 m and the upper edge against the facade.
+  const roofDepth = lined ? 1.11 : 1.72;
   const cheek = place(sash, [0, 0, 1.554], quarter, [0.42, 1, 1]);
   return fit(
     "Oriel",
@@ -188,12 +199,21 @@ function oriel(sash: Part) {
     place(cheek, [0.676, -0.316, 0]),
     place(cheek, [-0.676, -0.316, 0], Math.PI),
     dressed(0.029, "Apron", [1.06, 0.794, 0.33], [0, -0.353, 0.618], walnut, undefined, 1, 1.346),
-    box("Bay roof", [1.703, 1.72, 0.427], [0, -0.089, 2.552], slate, undefined, 1.6, 0.48),
+    box(
+      "Bay roof",
+      [1.703, roofDepth, 0.427],
+      [0, lined ? roofDepth / 2 - 0.949 : -0.089, 2.552],
+      slate,
+      undefined,
+      1.6,
+      lined ? 0.74 : 0.48,
+    ),
     row(box("Console", [0.136, 0.846, 0.16], [-0.483, -0.28, 0.34], oak, [-0.446, 0, 0]), 2, [0.966, 0, 0]),
   );
 }
 
-export function pitched({ id, name, style, bays, depth, floors, seed }: Plan) {
+export function pitched(plan: Plan, view: View) {
+  const { name, style, bays, depth, floors, seed } = plan;
   const alpine = style === "alpine",
     paint = alpine ? wine : teal;
   const width = bays * bay,
@@ -201,7 +221,7 @@ export function pitched({ id, name, style, bays, depth, floors, seed }: Plan) {
     parts: Part[] = [];
   const light = casement(paint, true, alpine),
     dark = casement(paint, false, alpine);
-  const jetty = alpine ? 0 : 0.225;
+  const jetty = alpine ? 0 : timberJetty;
   for (let level = 0; level < floors; level++) {
     const inset = level === 0 ? jetty : 0;
     const w = width - 2 * inset,
@@ -217,7 +237,7 @@ export function pitched({ id, name, style, bays, depth, floors, seed }: Plan) {
     solids.push(wall);
     parts.push(wall, box("Floor band", [w + 0.29, d + 0.29, 0.213], [0, 0, z + 0.128], walnut));
     if (material === stone) {
-      parts.push(quoins(w, d));
+      parts.push(quoins(w, d, view === "both"));
     }
     const sideBays = Math.round(d / bay);
     function facade(length: number, count: number, front: boolean) {
@@ -233,7 +253,7 @@ export function pitched({ id, name, style, bays, depth, floors, seed }: Plan) {
         } else {
           const sash = (i + level) % 3 === 0 ? light : dark;
           if (front && level === 1 && !alpine && i === 0) {
-            members.push(place(oriel(sash), [x, 0, 0]));
+            members.push(place(oriel(sash, view === "both"), [x, 0, 0]));
           } else {
             members.push(place(sash, [x, -0.012, 1.554]));
           }
@@ -280,6 +300,6 @@ export function pitched({ id, name, style, bays, depth, floors, seed }: Plan) {
     }
   }
   const plinth = box("Footing", [width - 2 * jetty + 0.32, depth - 2 * jetty + 0.32, 0.258], [0, 0, 0.129], granite);
-  parts.push(plinth, place(roof(width, depth, alpine, seed), [0, 0, floors * storey]));
-  return assembly(id, name, fit(name, ...parts), [plinth, ...solids]);
+  parts.push(plinth, place(roof(width, depth, alpine, seed, view === "both"), [0, 0, floors * storey]));
+  return houseAssembly(plan, view, fit(name, ...parts), [plinth, ...solids]);
 }
