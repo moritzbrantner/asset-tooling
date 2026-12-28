@@ -1055,3 +1055,21 @@ test("a warm Blender runs the steps byte for byte as cold runs do", { skip, time
 test("clean up", { skip, timeout: TIMEOUT }, async () => {
   if (workPromise) await rm(await workPromise, { recursive: true, force: true });
 });
+
+test("Chamfered Stock softens exposed edges without changing size or losing UVs", { skip, timeout: TIMEOUT }, async () => {
+  const cut = async (size: Vec3, bevel?: number) => {
+    const values = { Size: size, ...(bevel === undefined ? {} : { Bevel: bevel }) };
+    const group = bevel === undefined ? "Cut Stock" : "Chamfered Stock";
+    return output(await run({ group, values }), "Mesh");
+  };
+  for (const size of [[1, .6, .35], [.12, .09, 2]] as Vec3[]) {
+    const sharp = triangles((await cut(size)).document);
+    assert.equal(sharp.length, 12);
+    const dressed = await cut(size, .02);
+    const faces = triangles(dressed.document);
+    assert.ok(closed(faces) && faces.length > sharp.length);
+    assert.deepEqual(bounds(faces.flat()), bounds(sharp.flat()));
+    assert.ok(volume(faces) > .9 * volume(sharp) && volume(faces) < volume(sharp));
+    assert.ok(uvSpan(dressed.document).u > 0);
+  }
+});
