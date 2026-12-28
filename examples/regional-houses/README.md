@@ -41,3 +41,11 @@ Add a distinct lowercase ID and name to [houses.json](houses.json). Width is mea
 The default reduction profile is `stock`. Set `"reduction": "stock-fit"` on a plan to try the alternative fitter with the same silhouette checks. The potter’s terrace uses it to retain the arcade outline at the farthest switch.
 
 Inspect one close view and one gameplay view before reducing a new plan. Check whether the entrance reads in shadow, the upper floor has visible support and the eaves break the skyline. Compare the same camera at each switch. A high silhouette score can still hide a missing window frame, a filled arch or a railing reduced to spikes. Keep small grain and staining in the surface maps.
+
+## Vary repeated pieces
+
+Set an optional signed 32-bit integer `seed` on a house in [houses.json](houses.json). It defaults to zero. A different seed changes the [Varied Array](../../docs/geometry-nodes.md#varied-array) placements, finish choices and texture samples without moving the walls or their collision proxies.
+
+The pitched roof alternates two grids of overlapping slates with different joint spacing. A separate chamfered course marks the eaves. Shale and Blue Shale are finishes for individual pieces. Slate retains its painted joints for larger surfaces. The terrace uses one row of laths and another of complete jars. Both jar sizes have their base at the local origin so the rims stay attached as the height changes.
+
+For another assembly, use `varied(part, count, pitch, options, alternate?)` in [stock.ts](stock.ts). For example, `varied(board, 8, [0.2, 0, 0], { seed: 42, stretch: [0, 0, 0.06], grain: 1 })` varies the height and grain of eight upright boards. Build the board with its bottom at Z = 0. Use `row` for exactly spaced joinery.

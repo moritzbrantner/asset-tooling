@@ -1,7 +1,9 @@
 import { bay, brace, casement, chimney, entrance, lantern, quarter, quoins, storey } from "./details.ts";
 import {
   type Part,
+  type Vec,
   assembly,
+  blueShale,
   box,
   cream,
   dressed,
@@ -11,9 +13,11 @@ import {
   place,
   round,
   row,
+  shale,
   slate,
   stone,
   teal,
+  varied,
   walnut,
   wine,
 } from "./stock.ts";
@@ -25,10 +29,11 @@ export type Plan = {
   bays: number;
   depth: number;
   floors: number;
+  seed: number;
   reduction?: "stock" | "stock-fit";
 };
 
-function roof(width: number, depth: number, alpine: boolean) {
+function roof(width: number, depth: number, alpine: boolean, seed: number) {
   const half = width / 2,
     over = alpine ? 0.9 : 0.4;
   const rise = half * (alpine ? 0.52 : 1.12);
@@ -42,42 +47,45 @@ function roof(width: number, depth: number, alpine: boolean) {
     0,
     [half, 1, rise],
   );
-  const courses = Math.ceil(length / 0.32);
-  // Overlap the last course with individual tails of three lengths. The
-  // ragged ends and the shadow under them survive an oblique street view.
-  const repeats = Math.ceil(span / 1.05),
-    tile = span / (3 * repeats);
-  const tails = fit(
-    "Eaves",
-    ...[0.041, 0.083, 0.061].map((extra, i) =>
-      dressed(
-        0.012,
-        "Slate tail",
-        [tile - 0.005, 0.35 + extra, 0.065],
-        [(i + 0.5) * tile - span / 2, length - 0.12 + extra / 2, 0.152],
-        slate,
-        [0.086, (i - 1) * 0.025, 0],
-        2.1,
-      ),
-    ),
-  );
+  const courses = Math.ceil(length / 0.43);
+  const step = length / courses;
+  // Alternate courses have one more slate. Both run to the same verge and
+  // overlap enough to keep the roof closed at the extremes of the offsets.
+  function slates(first: number, rows: number, eaves = false) {
+    const count = Math.ceil(span / 0.53) + (first % 2);
+    const pitch = (span + 0.07) / count;
+    const label = eaves ? "Eaves" : "Slates";
+    function tile(finish: number) {
+      const size: Vec = [pitch - 0.008, step + (eaves ? 0.164 : 0.108), 0.067];
+      const rotation: Vec = [0.105, 0, 0];
+      return eaves
+        ? dressed(0.012, label, size, [0, 0, 0], finish, rotation)
+        : box(label, size, [0, 0, 0], finish, rotation);
+    }
+    const field = varied(
+      tile(shale),
+      count,
+      [pitch, 0, 0],
+      {
+        seed: seed ^ first,
+        rows,
+        stride: [0, 2 * step, 0],
+        offset: [0.001, eaves ? 0.032 : 0.018, 0.006],
+        tilt: [0.018, 0.028, 0.006],
+        grain: 1,
+        chance: 0.29,
+      },
+      tile(blueShale),
+    );
+    return place(field, [(-(count - 1) * pitch) / 2, (first + 0.5) * step + (eaves ? 0.028 : 0), 0.11]);
+  }
   const purlins = Math.max(3, Math.round(length / 0.93));
   const pitch = fit(
     "Roof slope",
     box("Sarking", [span, length, 0.16], [0, length / 2, 0], walnut),
-    row(
-      box(
-        "Slates",
-        [span + 0.06, length / courses + 0.034, 0.072],
-        [0, length / (2 * courses), 0.103],
-        slate,
-        [0.094, 0, 0],
-        2.1,
-      ),
-      courses,
-      [0, length / courses, 0],
-    ),
-    row(tails, repeats, [3 * tile, 0, 0]),
+    slates(0, Math.ceil((courses - 1) / 2)),
+    slates(1, Math.floor((courses - 1) / 2)),
+    slates(courses - 1, 1, true),
     row(dressed(0.024, "Purlin", [span + 0.25, 0.166, 0.196], [0, 0.28, -0.158], walnut), purlins, [
       0,
       (length - 0.56) / (purlins - 1),
@@ -185,7 +193,7 @@ function oriel(sash: Part) {
   );
 }
 
-export function pitched({ id, name, style, bays, depth, floors }: Plan) {
+export function pitched({ id, name, style, bays, depth, floors, seed }: Plan) {
   const alpine = style === "alpine",
     paint = alpine ? wine : teal;
   const width = bays * bay,
@@ -272,6 +280,6 @@ export function pitched({ id, name, style, bays, depth, floors }: Plan) {
     }
   }
   const plinth = box("Footing", [width - 2 * jetty + 0.32, depth - 2 * jetty + 0.32, 0.258], [0, 0, 0.129], granite);
-  parts.push(plinth, place(roof(width, depth, alpine), [0, 0, floors * storey]));
+  parts.push(plinth, place(roof(width, depth, alpine, seed), [0, 0, floors * storey]));
   return assembly(id, name, fit(name, ...parts), [plinth, ...solids]);
 }

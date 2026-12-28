@@ -14,6 +14,7 @@ import {
   row,
   stone,
   teal,
+  varied,
   walnut,
 } from "./stock.ts";
 
@@ -54,7 +55,7 @@ function arcade() {
   );
 }
 
-export function terrace({ id, name, bays, depth, floors }: Plan) {
+export function terrace({ id, name, bays, depth, floors, seed }: Plan) {
   const width = bays * bay,
     h = floors * storey,
     front = -depth / 2,
@@ -130,7 +131,16 @@ export function terrace({ id, name, bays, depth, floors }: Plan) {
     "Pergola",
     row(row(box("Post", [0.147, 0.147, 2.16], [0.26, 0.29, 1.08], walnut), 2, [0, 2.45, 0]), 2, [2.52, 0, 0]),
     row(box("Header", [3.012, 0.154, 0.18], [1.52, 0.29, 2.12], walnut), 2, [0, 2.45, 0]),
-    row(box("Shade lath", [0.147, 3.177, 0.135], [0.091, 1.51, 2.26], oak), 11, [0.282, 0, 0]),
+    place(
+      varied(box("Shade lath", [0.147, 3.177, 0.135], [0, 0, 0], oak), 11, [0.282, 0, 0], {
+        seed,
+        offset: [0.018, 0.072, 0],
+        tilt: [0, 0.027, 0.014],
+        stretch: [0.115, 0.033, 0],
+        grain: 1,
+      }),
+      [0.091, 1.51, 2.26],
+    ),
   );
   return assembly(
     id,
@@ -143,8 +153,23 @@ export function terrace({ id, name, bays, depth, floors }: Plan) {
       place(parapet(width, depth), [0, 0, h]),
       place(tower, [x, y, h]),
       place(pergola, [-width / 2, front, h]),
-      place(urn, [-width / 2 + 1.04, front + 1, h + 0.08]),
-      place(urn, [-width / 2 + 1.652, front + 0.907, h + 0.08], 0, [0.72, 0.72, 0.74]),
+      place(
+        varied(
+          urn,
+          3,
+          [0.647, -0.084, 0],
+          {
+            seed: seed ^ 1,
+            offset: [0.012, 0.08, 0],
+            tilt: [0, 0, 0.45],
+            stretch: [0, 0, 0.16],
+            grain: 1,
+            chance: 0.5,
+          },
+          place(urn, [0, 0, 0], 0, [0.75, 0.75, 0.8]),
+        ),
+        [-width / 2 + 0.753, front + 1, h + 0.08],
+      ),
     ),
     [wall, ...columns],
   );
