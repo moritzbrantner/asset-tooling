@@ -2,6 +2,7 @@
 import math
 
 FAMILY = "techniques"
+SIDES = "Surface Sides"
 CULL = "Remove Hidden Faces"
 SMOOTH = "Smooth By Angle"
 BOX = "Box Projection UV"
@@ -17,8 +18,9 @@ LAYERS = {
     TRIM: ("trim", "Raise seams and studs on stock metal without extra faces."),
     WARNING: ("warning", "Stencil on Warning, Enamel, Teal or Gunmetal stock."),
 }
-GROUPS = (CULL, SMOOTH, BOX, UV_TRIM, WIND, RAIN, SOOT, WEAR, OXIDATION, SCRATCHES, TRIM, WARNING)
+GROUPS = (SIDES, CULL, SMOOTH, BOX, UV_TRIM, WIND, RAIN, SOOT, WEAR, OXIDATION, SCRATCHES, TRIM, WARNING)
 GEOMETRY_KINDS = {name: {"inputs": {"Part": "mesh"}, "outputs": {"Mesh": "mesh"}} for name in GROUPS}
+GEOMETRY_KINDS[SIDES]["inputs"]["Lining"] = "mesh"
 
 
 def build(c):
@@ -36,6 +38,28 @@ def build(c):
 
     def send(mesh):
         b.feed(b.add("NodeGroupOutput").inputs["Mesh"], mesh)
+
+    b, src = group(SIDES, "Choose the visible side of an outward mesh. Supply a finished interior or flip the original faces.",
+                   ("Lining", "Geometry", "Optional interior, already facing the viewer inside. An empty mesh uses reversed Part faces."),
+                   ("Mode", "Int", "0 outside, 1 inside, 2 both. Apply before fitting unrelated solids.", 0, 0, 2))
+
+    def choose(condition, yes, no):
+        switch = b.add("GeometryNodeSwitch", input_type="GEOMETRY")
+        b.feed(switch.inputs["Switch"], condition)
+        b.feed(switch.inputs["True"], yes)
+        b.feed(switch.inputs["False"], no)
+        return switch.outputs["Output"]
+
+    size = b.add("GeometryNodeAttributeDomainSize", component="MESH")
+    b.feed(size.inputs["Geometry"], src["Lining"])
+    flip = b.add("GeometryNodeFlipFaces")
+    b.feed(flip.inputs["Mesh"], src["Part"])
+    inside = choose(b.gt(size.outputs["Face Count"], 0), src["Lining"], flip.outputs["Mesh"])
+    both = b.add("GeometryNodeJoinGeometry")
+    b.feed(both.inputs["Geometry"], inside)
+    b.feed(both.inputs["Geometry"], src["Part"])
+    send(choose(b.gt(src["Mode"], 1), both.outputs["Geometry"],
+                choose(b.gt(src["Mode"], 0), inside, src["Part"])))
 
     b, src = group(CULL, "Delete faces pointing into a known solid backing. This does not test occlusion.",
                    ("Direction", "Vector", "Local outward normal to remove. Zero disables removal.", (0, 1, 0), -1, 1),

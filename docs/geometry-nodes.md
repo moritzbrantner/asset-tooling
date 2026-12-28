@@ -1319,6 +1319,20 @@ For arches, open containers and other compound contact surfaces, connect separat
 
 Chamfered Stock's **Bevel** cuts a single flat chamfer before projecting UVs. The width is in local metres and is limited to 40% of the narrowest dimension at either end. Zero preserves the original square section. Use it where a corner catches light, such as a stone sill, porch beam or stair tread. A later Place Part scale stretches the chamfer too. The [regional houses](../examples/regional-houses/README.md) use it selectively alongside square framing, round flues and individually fitted arch stones.
 
+### Surface Sides
+
+Use this [mesh group](../adapters/blender/geometry_nodes/techniques.py) on a surface with known winding. Connect the outward-facing mesh to **Part**. **Lining** optionally supplies a complete interior already oriented for viewing from inside.
+
+| Mode | Without a lining | With a lining |
+| --- | --- | --- |
+| 0 · Outside (default) | Part | Part |
+| 1 · Inside | Part with faces reversed | Lining as authored |
+| 2 · Both | Part plus a reversed copy | Part plus Lining |
+
+For a thin awning or banner, select 2 and leave Lining empty. This doubles the triangles, preserves corner UVs and keeps shared material settings unchanged. Enable backface culling in the renderer. The two faces occupy the same plane and the reverse view mirrors lettering. Supply a separate reverse print if it needs to read from both directions. An input with no mesh faces counts as empty.
+
+For an enclosure, reverse the plain shell with mode 1, then fit the interior trim with its usual normals. Feed that assembly to Lining on a second node set to 2, as in the [regional houses](../examples/regional-houses/README.md#choose-the-camera-side). This avoids duplicating the exterior fittings. The node does not infer a building's inside, add thickness, cut doorways or modify collision. Recheck both camera directions after any mesh reduction.
+
 ### Varied Array
 
 Use this stock group for a row of fence boards, a roof of individual slates or a shelf of assembled vessels. Feed **Part** a mesh with its pivot at the origin. Connect **Alternate** for a second shape or finish with the same pivot convention. **Chance** is the probability of choosing the alternate in each cell. Without it every cell uses Part. Fit Parts can combine a vessel, handle and lid before the array so they move together.

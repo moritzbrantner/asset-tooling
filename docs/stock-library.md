@@ -68,6 +68,7 @@ The layout contains one local block in Y-up metres, with angles in radians. The 
 
 Connect a mesh to **Part** in the [techniques family](../adapters/blender/geometry_nodes/techniques.py). Each group returns **Mesh**. Take collision, hit and hurt branches from the solid shape before any display processing.
 
+- [**Surface Sides**](geometry-nodes.md#surface-sides) selects the outside, inside or both. Connect an optional finished lining for rooms or reverse the source for thin sheets.
 - **Remove Hidden Faces** deletes faces whose normals point in a selected local direction within a tolerance. Use this only against permanent backing. It cannot infer occlusion or tell whether the back of a wall is visible from a room. A zero direction keeps all faces.
 - **Smooth By Angle** blends normals through shallow bends and leaves steeper rims sharp. Apply it after the last topology change.
 - **Box Projection UV** maps by dominant face axis with a tile size in metres. **Trim Sheet UV** fits the incoming V extent to a horizontal band with a padded border, shifting the band down if it would cross the top of the sheet. Use an existing UV map or project one first.

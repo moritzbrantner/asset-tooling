@@ -566,6 +566,7 @@ test("an input of the wrong geometry kind is rejected before Blender runs, namin
     ["Repeat Part", "Part", "mesh", "curve"], ["Part Bounds", "Part", "mesh", "points"],
     ["Varied Array", "Part", "mesh", "curve"], ["Varied Array", "Alternate", "mesh", "points"],
     ["Place Part", "Part", "mesh", "points"],
+    ["Surface Sides", "Part", "mesh", "points"], ["Surface Sides", "Lining", "mesh", "curve"],
     ...["Remove Hidden Faces", "Smooth By Angle", "Box Projection UV", "Trim Sheet UV", "Wind Weights",
       "Rain Streaks", "Soot Deposits", "Edge Wear", "Metal Oxidation", "Surface Scratches", "Raised Trim", "Warning Decal"
     ].map((name): [string,string,string,keyof typeof given] => [name, "Part", "mesh", "curve"]),
@@ -1051,6 +1052,34 @@ test("a warm Blender runs the steps byte for byte as cold runs do", { skip, time
   const runSteps = steps.filter((step) => step.asset === "geometry-nodes.run");
   assert.equal(runSteps.length, 3);
   assert.ok(runSteps.every((step) => step.mode === "checked" && !step.reason), `warm and cold agree: ${JSON.stringify(runSteps)}`);
+});
+
+test("Surface Sides reverses winding or uses a separate finished lining without reversing its fittings", { skip, timeout: TIMEOUT }, async () => {
+  const part = { glb: await box("shell", [-1, -1, -1], [1, 1, 1]) };
+  const lining = { glb: await box("fitting", [0, 0, 0], [1, 1, 1]) };
+  for (const [mode, lined, expected] of [[0, true, 8], [1, false, -8], [2, false, 0], [1, true, 1], [2, true, 9]] as const) {
+    const geometry = lined ? { Part: part, Lining: lining } : { Part: part };
+    const { document } = await output(await run({ group: "Surface Sides", geometry, values: { Mode: mode } }), "Mesh");
+    const faces = triangles(document);
+    assert.equal(faces.length, mode === 2 ? 24 : 12);
+    near(volume(faces), expected, 1e-5, "signed volume records face orientation and selected branches");
+    for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
+      assert.ok(primitive.getAttribute("TEXCOORD_0"));
+      const normals = primitive.getAttribute("NORMAL")!, positions = primitive.getAttribute("POSITION")!;
+      const indices = primitive.getIndices()!;
+      for (let i = 0; i < indices.getCount(); i += 3) {
+        const index = indices.getScalar(i);
+        const point = positions.getElement(index, [0, 0, 0]);
+        const normal = normals.getElement(index, [0, 0, 0]);
+        const axis = normal.findIndex((component) => Math.abs(component) > 0.99);
+        assert.ok(axis >= 0);
+        const u = (axis + 1) % 3, v = (axis + 2) % 3;
+        const b = positions.getElement(indices.getScalar(i + 1), [0, 0, 0]);
+        const c = positions.getElement(indices.getScalar(i + 2), [0, 0, 0]);
+        assert.ok(normal[axis]! * ((b[u]! - point[u]!) * (c[v]! - point[v]!) - (b[v]! - point[v]!) * (c[u]! - point[u]!)) > 0);
+      }
+    }
+  }
 });
 
 test("Varied Array keeps each fitting and its UVs together as a grid grows", { skip, timeout: TIMEOUT }, async () => {
