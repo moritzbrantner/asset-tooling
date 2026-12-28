@@ -10,7 +10,7 @@ function plan(value: unknown): Plan {
   if (!value || typeof value !== "object") {
     throw new Error("Missing house");
   }
-  const { id, name, style, bays, depth, floors } = value as Partial<Plan>;
+  const { id, name, style, bays, depth, floors, reduction = "stock" } = value as Partial<Plan>;
   if (
     typeof id !== "string" ||
     !/^[a-z][a-z0-9-]*$/.test(id) ||
@@ -31,11 +31,12 @@ function plan(value: unknown): Plan {
     !Number.isInteger(floors) ||
     floors < (style === "timber" ? 2 : 1) ||
     floors > (style === "timber" ? 3 : 2) ||
-    Object.keys(value).some((key) => !["id", "name", "style", "bays", "depth", "floors"].includes(key))
+    (reduction !== "stock" && reduction !== "stock-fit") ||
+    Object.keys(value).some((key) => !["id", "name", "style", "bays", "depth", "floors", "reduction"].includes(key))
   ) {
     throw new Error("Invalid house plan " + id);
   }
-  return { id, name, style, bays, depth, floors };
+  return { id, name, style, bays, depth, floors, reduction };
 }
 
 export function houses(input: { version: number; houses: unknown[] }) {
@@ -52,7 +53,9 @@ export function houses(input: { version: number; houses: unknown[] }) {
     throw new Error("Duplicate house id");
   }
   const lists = plans.map((p) => (p.style === "terrace" ? terrace(p) : pitched(p)));
-  const parts = Object.fromEntries(lists.map(({ id }) => [id, { family: "Architecture", roles: ["collision"] }]));
+  const parts = Object.fromEntries(
+    plans.map(({ id, reduction }) => [id, { family: "Architecture", roles: ["collision"], reduction }]),
+  );
   return {
     lists,
     library: { version: 1, roots: ["models"], limits: { triangles: finish.defaults.triangles, materials: 16 }, parts },

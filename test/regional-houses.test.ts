@@ -6,6 +6,8 @@ test("each house connects its entire stock graph to a display or a separate coll
   const { lists, library } = houses(spec);
   expect(lists.map((list) => list.id)).toEqual(Object.keys(library.parts));
   expect(lists.length).toBe(6);
+  expect(library.parts["potter"]?.reduction).toBe("stock-fit");
+  expect(library.parts["caravan"]?.reduction).toBe("stock");
   for (const { nodes, connections } of lists) {
     const groups = new Map(nodes.map((node) => [node.id, node.group]));
     expect(groups.size).toBe(nodes.length);
@@ -26,7 +28,14 @@ test("each house connects its entire stock graph to a display or a separate coll
 
 test("reject invalid layouts and duplicate file names before writing lists", () => {
   const first = spec.houses[0]!;
-  for (const edit of [{ style: "unknown" }, { id: "../test" }, { bays: 1 }, { floors: 2.5 }, { depth: -1 }]) {
+  for (const edit of [
+    { style: "unknown" },
+    { reduction: "unknown" },
+    { id: "../test" },
+    { bays: 1 },
+    { floors: 2.5 },
+    { depth: -1 },
+  ]) {
     expect(() => houses({ version: 1, houses: [{ ...first, ...edit }] })).toThrow();
   }
   expect(() => houses({ version: 1, houses: [first, first] })).toThrow();

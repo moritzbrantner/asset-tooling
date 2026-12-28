@@ -38,4 +38,6 @@ The [stock packer](../../docs/stock-library.md) takes a new kit path and seriali
 
 Add a distinct lowercase ID and name to [houses.json](houses.json). Width is measured in 2.16 m bays, depth in whole metres. Use 2–4 bays and 5–8 m depth. A terrace needs at least 3 bays to fit the tower and pergola. Timber takes 2–3 floors, the other styles 1–2. The tower is extra. Each floor adds 2.85 m. Check the actual bounds for eaves and balconies. Edit the shared fittings in [details.ts](details.ts), the roof construction in [pitched.ts](pitched.ts) or the loggia in [terrace.ts](terrace.ts). Change the weathering in [finish.json](finish.json) independently.
 
+The default reduction profile is `stock`. Set `"reduction": "stock-fit"` on a plan to try the alternative fitter with the same silhouette checks. The potter’s terrace uses it to retain the arcade outline at the farthest switch.
+
 Inspect one close view and one gameplay view before reducing a new plan. Check whether the entrance reads in shadow, the upper floor has visible support and the eaves break the skyline. Compare the same camera at each switch. A high silhouette score can still hide a missing window frame, a filled arch or a railing reduced to spikes. Keep small grain and staining in the surface maps.

@@ -25,6 +25,7 @@ export type Plan = {
   bays: number;
   depth: number;
   floors: number;
+  reduction?: "stock" | "stock-fit";
 };
 
 function roof(width: number, depth: number, alpine: boolean) {
