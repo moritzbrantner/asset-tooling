@@ -18,6 +18,7 @@ import {
 
 export const bay = 2.16,
   storey = 2.85,
+  timberJetty = 0.225,
   quarter = Math.PI / 2;
 
 export function casement(paint: number, lit: boolean, shutters: boolean) {

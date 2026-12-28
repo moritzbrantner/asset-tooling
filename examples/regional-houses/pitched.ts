@@ -1,8 +1,9 @@
-import { bay, brace, casement, chimney, entrance, lantern, quarter, quoins, storey } from "./details.ts";
+import { houseAssembly } from "./interior.ts";
+import { bay, brace, casement, chimney, entrance, lantern, quarter, quoins, storey, timberJetty } from "./details.ts";
 import {
   type Part,
   type Vec,
-  assembly,
+  type View,
   blueShale,
   box,
   cream,
@@ -33,7 +34,7 @@ export type Plan = {
   reduction?: "stock" | "stock-fit";
 };
 
-function roof(width: number, depth: number, alpine: boolean, seed: number) {
+function roof(width: number, depth: number, alpine: boolean, seed: number, lined: boolean) {
   const half = width / 2,
     over = alpine ? 0.9 : 0.4;
   const rise = half * (alpine ? 0.52 : 1.12);
@@ -110,7 +111,15 @@ function roof(width: number, depth: number, alpine: boolean, seed: number) {
   );
   return fit(
     "Roof",
-    gable,
+    // The buried lower slopes of the diamond would cut through the upper room.
+    lined
+      ? {
+          label: "Gable",
+          group: "Remove Hidden Faces",
+          settings: { direction: [0, 0, -1], tolerance: 85 },
+          inputs: { part: gable },
+        }
+      : gable,
     slope(-1),
     slope(1),
     row(
@@ -132,7 +141,7 @@ function roof(width: number, depth: number, alpine: boolean, seed: number) {
       [0, span, 0],
     ),
     row(place(truss, [0, -depth / 2, 0]), 2, [0, depth, 0]),
-    place(chimney(), [half * 0.54, depth * 0.23, rise * 0.46 - 1.1]),
+    place(chimney(), [half * 0.54, depth * 0.23, Math.max(lined ? -0.19 : -1.1, rise * 0.46 - 1.1)]),
   );
 }
 
@@ -193,7 +202,8 @@ function oriel(sash: Part) {
   );
 }
 
-export function pitched({ id, name, style, bays, depth, floors, seed }: Plan) {
+export function pitched(plan: Plan, view: View) {
+  const { name, style, bays, depth, floors, seed } = plan;
   const alpine = style === "alpine",
     paint = alpine ? wine : teal;
   const width = bays * bay,
@@ -201,7 +211,7 @@ export function pitched({ id, name, style, bays, depth, floors, seed }: Plan) {
     parts: Part[] = [];
   const light = casement(paint, true, alpine),
     dark = casement(paint, false, alpine);
-  const jetty = alpine ? 0 : 0.225;
+  const jetty = alpine ? 0 : timberJetty;
   for (let level = 0; level < floors; level++) {
     const inset = level === 0 ? jetty : 0;
     const w = width - 2 * inset,
@@ -280,6 +290,6 @@ export function pitched({ id, name, style, bays, depth, floors, seed }: Plan) {
     }
   }
   const plinth = box("Footing", [width - 2 * jetty + 0.32, depth - 2 * jetty + 0.32, 0.258], [0, 0, 0.129], granite);
-  parts.push(plinth, place(roof(width, depth, alpine, seed), [0, 0, floors * storey]));
-  return assembly(id, name, fit(name, ...parts), [plinth, ...solids]);
+  parts.push(plinth, place(roof(width, depth, alpine, seed, view === "both"), [0, 0, floors * storey]));
+  return houseAssembly(plan, view, fit(name, ...parts), [plinth, ...solids]);
 }

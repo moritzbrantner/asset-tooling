@@ -135,3 +135,14 @@ export function assembly(id: string, name: string, display: Part, solids: Part[]
   );
   return { id, name, exportedAt: "2026-12-28T00:00:00.000Z", nodes, connections };
 }
+
+export type View = "outside" | "inside" | "both";
+
+export function sides(part: Part, view: View, lining?: Part): Part {
+  return {
+    label: part.label + " sides",
+    group: "Surface Sides",
+    settings: { mode: { outside: 0, inside: 1, both: 2 }[view] },
+    inputs: lining ? { part, lining } : { part },
+  };
+}

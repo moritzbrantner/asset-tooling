@@ -106,3 +106,46 @@ test("rerolling a house changes only the arrays, leaving structural parts and co
     }
   }
 });
+
+test("every plan can export its room lining alone or fit it inside the exterior", () => {
+  expect(() => houses(spec, "invalid")).toThrow(/outside, inside or both/);
+  expect(houses(spec, "outside")).toEqual(houses(spec));
+  for (const view of ["inside", "both"]) {
+    const { lists, library, profile } = houses(spec, view);
+    expect(library.limits.triangles).toBe(profile.defaults.triangles);
+    for (const { id, nodes, connections } of lists) {
+      const plan = spec.houses.find((item) => item.id === id)!;
+      const byId = new Map(nodes.map((node) => [node.id, node]));
+      const incoming = (target: string) =>
+        connections.filter(([, port]) => port === target).map(([source]) => byId.get(source.split(".")[0]!)!);
+      const shells = nodes.filter((n) => n.group === "Surface Sides" && n.settings.mode === 1);
+      expect(shells).toHaveLength(plan.floors);
+      for (const shell of shells) {
+        expect(incoming(shell.id + ".part").map((n) => n.label)).toEqual(["Room"]);
+      }
+      if (view === "both") {
+        expect(byId.get("display")?.group).toBe("Surface Sides");
+        expect(byId.get("display")?.settings.mode).toBe(2);
+        expect(incoming("display.lining")[0]?.label).toBe("Interior");
+        expect(incoming("display.part")[0]?.label).toBe(plan.name);
+        expect(nodes.some((n) => n.group === "Remove Hidden Faces")).toBe(plan.style !== "terrace");
+      } else {
+        expect(byId.get("display")?.label).toBe("Interior");
+        expect(nodes.some((n) => n.label === "Roof" || n.label === "Loggia")).toBe(false);
+      }
+      const proxies = nodes.filter((n) => n.group === "Part Bounds");
+      const columns = view === "both" && plan.style === "terrace" ? plan.bays + 1 : 0;
+      expect(proxies).toHaveLength(6 * plan.floors + columns);
+      for (const node of proxies) {
+        const part = incoming(node.id + ".part")[0]!;
+        if (part.label === "Column") continue;
+        const size = part.settings.size as number[],
+          centre = part.settings.centre as number[];
+        for (let i = 0; i < plan.floors; i++) {
+          const eye = [0, 0, 1.6 + i * 2.85];
+          expect(eye.some((p, k) => Math.abs(p - centre[k]!) > size[k]! / 2)).toBe(true);
+        }
+      }
+    }
+  }
+});

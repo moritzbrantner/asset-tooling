@@ -44,7 +44,10 @@ function plan(value: unknown): Plan {
   return { id, name, style, bays, depth, floors, seed, reduction };
 }
 
-export function houses(input: { version: number; houses: unknown[] }) {
+export function houses(input: { version: number; houses: unknown[] }, view = "outside") {
+  if (view !== "outside" && view !== "inside" && view !== "both") {
+    throw new Error("Expected outside, inside or both");
+  }
   if (
     Object.keys(input).some((k) => k !== "version" && k !== "houses") ||
     input.version !== 1 ||
@@ -57,13 +60,15 @@ export function houses(input: { version: number; houses: unknown[] }) {
   if (new Set(plans.map((p) => p.id)).size !== plans.length) {
     throw new Error("Duplicate house id");
   }
-  const lists = plans.map((p) => (p.style === "terrace" ? terrace(p) : pitched(p)));
+  const lists = plans.map((p) => (p.style === "terrace" ? terrace(p, view) : pitched(p, view)));
   const parts = Object.fromEntries(
     plans.map(({ id, reduction }) => [id, { family: "Architecture", roles: ["collision"], reduction }]),
   );
+  const triangles = view === "both" ? 30000 : finish.defaults.triangles;
   return {
     lists,
-    library: { version: 1, roots: ["models"], limits: { triangles: finish.defaults.triangles, materials: 16 }, parts },
+    profile: { ...finish, defaults: { ...finish.defaults, triangles } },
+    library: { version: 1, roots: ["models"], limits: { triangles, materials: 16 }, parts },
   };
 }
 
@@ -72,7 +77,7 @@ if (import.meta.main) {
   if (!out) {
     throw new Error("Expected an output directory");
   }
-  const { lists, library } = houses(spec);
+  const { lists, library, profile } = houses(spec, process.argv[3]);
   const root = resolve(out);
   await mkdir(resolve(root, "lists"), { recursive: true });
   const save = (path: string, value: unknown) =>
@@ -81,4 +86,5 @@ if (import.meta.main) {
     await save("lists/" + list.id + ".list.json", list);
   }
   await save("library.json", library);
+  await save("finish.json", profile);
 }
