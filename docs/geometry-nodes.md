@@ -1318,3 +1318,14 @@ To add a finish, append a colour in FINISHES so existing numeric selections stay
 For arches, open containers and other compound contact surfaces, connect separate Part Bounds outputs to Fit Parts. Name the final node `collision`, `hit` or `hurt`. The finisher checks each direct input against the run’s Part Bounds outputs and records the local min/max of each named box in `parts.json`. Use the individual `boxes` for a `compound` shape. Its overall min/max enclose the gaps as well. The same geometry travels as one GLB for inspection. Each box contributes twelve triangles.
 
 Chamfered Stock's **Bevel** cuts a single flat chamfer before projecting UVs. The width is in local metres and is limited to 40% of the narrowest dimension at either end. Zero preserves the original square section. Use it where a corner catches light, such as a stone sill, porch beam or stair tread. A later Place Part scale stretches the chamfer too. The [regional houses](../examples/regional-houses/README.md) use it selectively alongside square framing, round flues and individually fitted arch stones.
+
+### Varied Array
+
+Use this stock group for a row of fence boards, a roof of individual slates or a shelf of assembled vessels. Feed **Part** a mesh with its pivot at the origin. Connect **Alternate** for a second shape or finish with the same pivot convention. **Chance** is the probability of choosing the alternate in each cell. Without it every cell uses Part. Fit Parts can combine a vessel, handle and lid before the array so they move together.
+
+- **Count** pieces run along **Pitch**. **Rows** starts another run every **Stride**. Both steps are vectors in metres and both counts range from 1 through 64. One row, no alternate and zero variation give the placement of Repeat Part.
+- **Stretch** is the maximum fractional change per local axis. **Tilt** is the maximum XYZ Euler rotation in radians. **Offset** is the maximum displacement in metres along the array axes. Each varies independently in both directions. Place Part can rotate or move the finished array.
+- **Grain** shifts the entire copy's tiling `UVMap` by up to that many repeats in each direction along positive U and V. Its scale and seams stay intact. Leave it at zero on meshes without that layer, lightmaps, atlases or surfaces whose pattern must align.
+- **Seed** uses Seeded Value at index `64 * row + column`, counting from zero. Slots 0–2 drive position, 3–5 rotation, 6–8 scale, 9 the alternate and 10–11 the texture shift. Changing the counts keeps the draws for existing cells. Altering the pitch still moves the cells.
+
+Keep clearance in the pitch for the largest tilted part. The node realizes the copies and has no collision solver. For a planted row, model the feet at Z = 0 and leave vertical offset and X/Y tilt at zero. Keep structural contacts on a separate branch if the variation is decorative. Check triangle counts after realization.

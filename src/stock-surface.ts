@@ -82,7 +82,7 @@ function mask(tile: Tile, u: number, v: number) {
 // Tileable height and colour share the same features. Wrap differences at the tile boundaries.
 export function surfacePixels(name: string, weather:number, layers?: Layers) {
   const aged = ["Brick", "Smut", "Granite", "Plaster", "Copper", "Oxide", "Pitch", "Tarnish", "Pewter", "Gunmetal",
-    "Amber", "Glass", "Walnut", "Slate", "Wine", "Porcelain"].includes(name);
+    "Amber", "Glass", "Walnut", "Slate", "Shale", "Blue Shale", "Wine", "Porcelain"].includes(name);
   const metal = ["Copper", "Oxide", "Pitch", "Tarnish", "Pewter", "Gunmetal"].includes(name);
   const hardware = metal || ["Brass","Steel","Iron","Teal","Enamel","Warning"].includes(name);
   const edge = aged ? 256 : 128;
@@ -138,7 +138,7 @@ export function surfacePixels(name: string, weather:number, layers?: Layers) {
       roughness = .69 + .21 * grain + .23 * cloud + .57 * oxide;
       metallic = 1 - oxide;
       relief += .067 * grain - .25 * oxide - (scratch ? .14 : 0);
-    } else if (name === "Granite" || name === "Plaster") {
+    } else if (name === "Granite" || name === "Plaster" || name === "Shale" || name === "Blue Shale") {
       relief += grain * .22;
       tint -= Math.max(0, streak) * 32;
     } else if (name === "Slate") {

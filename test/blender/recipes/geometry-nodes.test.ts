@@ -1052,8 +1052,47 @@ test("a warm Blender runs the steps byte for byte as cold runs do", { skip, time
   assert.ok(runSteps.every((step) => step.mode === "checked" && !step.reason), `warm and cold agree: ${JSON.stringify(runSteps)}`);
 });
 
-test("clean up", { skip, timeout: TIMEOUT }, async () => {
-  if (workPromise) await rm(await workPromise, { recursive: true, force: true });
+test("Varied Array keeps each fitting and its UVs together as a grid grows", { skip, timeout: TIMEOUT }, async () => {
+  const part = { glb: await box("slab", [-.25, 0, -.25], [.25, 1, .25], { name: "oak", color: [.5, .2, .1, 1] }) };
+  const alternate = { glb: await box("cap", [-.25, 0, -.25], [.25, .6, .25], { name: "stone", color: [.4, .4, .4, 1] }) };
+  for (const count of [2, 3]) {
+    const values = { Seed: 71, Count: count, Rows: 2, Pitch: [2, 0, 0] as Vec3, Stride: [0, 3, 0] as Vec3,
+      Offset: [.1, 0, 0] as Vec3, Stretch: [0, 0, .2] as Vec3, Grain: 1, Chance: .5 };
+    const request = { group: "Varied Array", values, geometry: { Part: part, Alternate: alternate } };
+    const { document, glb } = await output(await run(request), "Mesh");
+    const faces = triangles(document);
+    assert.equal(faces.length, 2 * count * 12);
+    assert.equal(closed(faces), true);
+    for (let row = 0; row < 2; row++) for (let col = 0; col < count; col++) {
+      const cell = row * 64 + col;
+      const stone = seeded(71, 9, cell) < .5;
+      const vertices: Vec3[] = [], uv: number[][] = [];
+      for (const primitive of document.getRoot().listMeshes()[0]!.listPrimitives()) {
+        for (const i of primitive.getIndices()!.getArray()!) {
+          const point = primitive.getAttribute("POSITION")!.getElement(i, [0, 0, 0]) as Vec3;
+          if (Math.abs(point[0] - 2 * col) > .5 || Math.abs(point[2] + 3 * row) > .5) continue;
+          assert.equal(primitive.getMaterial()!.getName(), stone ? "stone" : "oak");
+          vertices.push(point);
+          uv.push(primitive.getAttribute("TEXCOORD_0")!.getElement(i, [0, 0]));
+        }
+      }
+      assert.equal(vertices.length, 36);
+      const { min, max } = bounds(vertices);
+      near(min[0], col * 2 - .25 + seeded(71, 0, cell, -.1, .1), 1e-6, "seeded offset");
+      near(min[1], 0, 1e-6, "the foot stays seated");
+      near(max[1], (stone ? .6 : 1) * (1 + seeded(71, 8, cell, -.2, .2)), 1e-6, "local height");
+      for (const axis of [0, 1]) {
+        const coords = uv.map((v) => v[axis]!);
+        near(Math.min(...coords), (axis ? -1 : 1) * seeded(71, 10 + axis, cell), 1e-6, "one UV shift per cell");
+        near(Math.max(...coords) - Math.min(...coords), 1, 1e-6, "unchanged texture scale");
+      }
+    }
+    if (count === 2) assert.deepEqual((await output(await run(request, { replay: true }), "Mesh")).glb, glb);
+  }
+  const plain = await output(await run({ group: "Varied Array", geometry: { Part: part }, values: { Chance: 1 } }), "Mesh");
+  const regular = await output(await run({ group: "Repeat Part", geometry: { Part: part } }), "Mesh");
+  assert.deepEqual(triangles(plain.document), triangles(regular.document));
+  assert.deepEqual(uvSpan(plain.document), uvSpan(regular.document));
 });
 
 test("Chamfered Stock softens exposed edges without changing size or losing UVs", { skip, timeout: TIMEOUT }, async () => {
@@ -1072,4 +1111,8 @@ test("Chamfered Stock softens exposed edges without changing size or losing UVs"
     assert.ok(volume(faces) > .9 * volume(sharp) && volume(faces) < volume(sharp));
     assert.ok(uvSpan(dressed.document).u > 0);
   }
+});
+
+test("clean up", { skip, timeout: TIMEOUT }, async () => {
+  if (workPromise) await rm(await workPromise, { recursive: true, force: true });
 });
