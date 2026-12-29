@@ -1,10 +1,13 @@
 {
   "script": "scripts/build-woodland-bushes.ts",
   "blender": true,
+  "lfs": true,
   "ktx": true,
   "budget": {
     "materials": 3,
-    "textureMemoryMB": 4,
-    "downloadMB": 3.5
+    "textureMemoryMB": 6.5,
+    "downloadMB": 7.5,
+    "maxTriangles": 3000,
+    "maxDrawCalls": 2
   }
 }

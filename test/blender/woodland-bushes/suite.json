@@ -1,0 +1,9 @@
+{
+  "note": "The woodland bushes (#1494): twelve MTree-grown bushes at three levels, their impostors, and one bush regrown for the growth settings. About 10 minutes on the development machine.",
+  "timeout": 60,
+  "ktx": true,
+  "lfs": [
+    "assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-png/**",
+    "assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-normal-png/**"
+  ]
+}

@@ -221,14 +221,14 @@ async function turnHalfRound(glb: Uint8Array) {
   return io.writeBinary(document);
 }
 
-// Reuse the production woodland recipe for the two-part core/card convention.
+// Thin the cards over the kept core, then a hull: the two-part core/card convention of nature_lod.py.
 // Collapsing both together can leave a bare tetrahedron at close range.
 async function bushLevel(work: string, key: string, bytes: Buffer, level: "lod1" | "lod2" | "lod3") {
-  const { WOODLAND_BUSH_LODS } = await import(new URL("./build-woodland-bushes.ts", import.meta.url).href);
-  const { NATURE_LOD3_RECIPES } = await import(new URL("../src/greyhaven-nature-lods.ts", import.meta.url).href);
+  const { NATURE_LOD_RECIPES, NATURE_LOD3_RECIPES } = await import(new URL("../src/greyhaven-nature-lods.ts", import.meta.url).href);
   const { runBlenderRecipe } = await import(new URL("../src/blender-recipe-run.js", import.meta.url).href);
   const recipe = await readBlenderRecipeSource("nature_lod.py");
-  const parameters = level === "lod3" ? NATURE_LOD3_RECIPES.bush : WOODLAND_BUSH_LODS[level === "lod1" ? 0 : 1];
+  const parameters = level === "lod3" ? NATURE_LOD3_RECIPES.bush
+    : level === "lod1" ? { ...NATURE_LOD_RECIPES.bush[0], keep: 0.33, grow: 0.8 } : { ...NATURE_LOD_RECIPES.bush[1], gain: 0.72 };
   const result = await runBlenderRecipe(work, {
     workspace: join(work, "bushes", key, level),
     files: { "nature_lod.py": recipe.bytes, "source.glb": bytes },

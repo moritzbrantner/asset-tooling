@@ -3,6 +3,8 @@
   "timeout": 35,
   "lfs": [
     "assets/canonical/quaternius.universal-base-characters-standard.*/**",
+    "assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-png/**",
+    "assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-normal-png/**",
     "assets/canonical/quaternius.modular-character-outfits-fantasy-standard.*/**",
     "assets/authored/outpost-kit.blend",
     "assets/canonical/quaternius.fantasy-props-megakit-standard.barrel-*/**",
