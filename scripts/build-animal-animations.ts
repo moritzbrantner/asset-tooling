@@ -151,7 +151,7 @@ export async function buildAnimalAnimations({ outDir, only, log = () => {} }: { 
     gaits: JSON.parse(Buffer.from(recipe.gaits.bytes).toString("utf8")).sources,
     animals: built.map(({ entry, source, document, facts, measured }) => ({
       key: animalKey(entry.animal), variant: "default", animal: entry.animal, label: entry.label, profile: facts.profile, heightMetres: facts.height, hipHeightMetres: facts.hipHeight, massKg: facts.massKg,
-      triangles: documentTriangles(document), joints: facts.joints.length, textureSize: entry.textureSize, sockets: facts.sockets, clips: Object.keys(facts.clips),
+      triangles: documentTriangles(document), joints: facts.joints.length, textureSize: entry.textureSize, sockets: facts.sockets, animations: Object.keys(facts.clips),
       worstSlideMetres: +Math.max(...Object.values(measured).map((clip) => clip.slideMetres)).toFixed(4),
       provenance: source ? { catalogSource: entry.sourceId, license: "CC0-1.0", source, clips: "original" } : { authored: "original scripted model, rig and clips", license: "original" },
     })),
