@@ -421,9 +421,25 @@
     {
       "repo": "moenarch-games/railhead",
       "release": "railway-kit",
-      "note": "scripts/fetch-kit.sh checks the rolling tar against the pin",
+      "note": "scripts/fetch-kits.sh checks the rolling tar against the pin",
       "pins": [
         { "type": "tar-sha256", "path": "assets/railway-kit.pin.json", "after": "\"sha256\": \"" }
+      ]
+    },
+    {
+      "repo": "moenarch-games/railhead",
+      "release": "railway-country",
+      "note": "scripts/fetch-kits.sh checks the rolling tar against the pin",
+      "pins": [
+        { "type": "tar-sha256", "path": "assets/railway-country.pin.json", "after": "\"sha256\": \"" }
+      ]
+    },
+    {
+      "repo": "moenarch-games/railhead",
+      "release": "railway-people",
+      "note": "scripts/fetch-kits.sh checks the rolling tar against the pin",
+      "pins": [
+        { "type": "tar-sha256", "path": "assets/railway-people.pin.json", "after": "\"sha256\": \"" }
       ]
     },
     {
