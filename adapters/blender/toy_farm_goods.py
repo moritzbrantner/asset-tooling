@@ -15,7 +15,7 @@ TILE = 0.64
 
 RED, WHITE, SLATE, GLASS, STONE, CREAM = 0xD8332A, 0xF8F3E7, 0x424A5C, 0xA9DBF0, 0xC9BFAE, 0xF6ECD3
 WOOD, WOOD_LIGHT, WOOD_DARK = 0xB9834C, 0xDDB075, 0x8A5B36
-LEAF, LEAF_LIGHT, LEAF_DARK, STRAW, GOLD = 0x5DA63C, 0x8CC751, 0x3E8135, 0xEBC45A, 0xF4BE3A
+LEAF, LEAF_LIGHT, LEAF_DARK, STRAW, GOLD = 0x6CBB3F, 0x9AD857, 0x4C9B3B, 0xEBC45A, 0xF4BE3A
 IRON, IRON_LIGHT, INK = 0x55606B, 0x9FAAB4, 0x2E3138
 BLUE, TEAL, PINK, ORANGE, YELLOW = 0x4C93C9, 0x43978A, 0xF09AA0, 0xF08A2C, 0xF6CB45
 CRUST, CRUST_DARK, CRUMB = 0xD8954A, 0xB06E30, 0xF6DDA6
@@ -85,7 +85,7 @@ def soybean_early(s):
 def soybean_mature(s):
     for i, x, z, a in plants(s, 5):
         s.rod((x, 0, z), (x, 0.2, z), 0.016, LEAF_DARK, 5, caps=(False, False))
-        s.ball((x, 0.17, z), (0.11, 0.1, 0.11), 0x52A03F, 7, 4, dent=0.1)
+        s.ball((x, 0.17, z), (0.11, 0.1, 0.11), 0x62B346, 7, 4, dent=0.1)
         tuft(s, (x, 0.14, z), 5, 0.17, 0.11, LEAF, 0.45, a)
         tuft(s, (x, 0.24, z), 4, 0.14, 0.1, LEAF_LIGHT, 1.2, a + 0.5)
 
@@ -153,7 +153,7 @@ def potato_early(s):
 @piece("crop-potato-mature")
 def potato_mature(s):
     for i, x, z, a in plants(s, 4):
-        s.ball((x, 0.1, z), (0.14, 0.12, 0.14), 0x4C963A, 7, 4, dent=0.12)
+        s.ball((x, 0.1, z), (0.14, 0.12, 0.14), 0x5CAC44, 7, 4, dent=0.12)
         tuft(s, (x, 0.1, z), 6, 0.2, 0.13, LEAF, 0.35, a)
         tuft(s, (x, 0.18, z), 5, 0.15, 0.11, 0x6FB148, 1.0, a + 0.4)
         for k in (0, 1):
