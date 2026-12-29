@@ -272,7 +272,8 @@ async function writeDownloads(root: string, entries: readonly { key: string; var
   for (const { key, variant, asset, attachments } of entries) {
     const document = (await io.readBinary(new Uint8Array(await resolveAssetObject(root, asset)))).setLogger(new Logger(Logger.Verbosity.WARN)), animations = document.getRoot().listAnimations(), base = `${key}.${variant}`;
     const clips = animations.map((animation) => ({ name: animation.getName(), durationSeconds: round(clipDuration(animation)) })), textures: string[] = [];
-    await document.transform(meshopt({ encoder: MeshoptEncoder, level: animations.length ? "high" : "medium" }));
+    // One grid for the whole file: a grid per mesh would give each of the wardrobe's parts a skin of its own.
+    await document.transform(meshopt({ encoder: MeshoptEncoder, level: animations.length ? "high" : "medium", quantizationVolume: "scene" }));
     for (const texture of document.getRoot().listTextures()) {
       const image = texture.getImage()!, file = `tex-${sha256Bytes(image).slice(0, 16)}.ktx2`;
       if (!sizes.has(file)) await put(file, image);

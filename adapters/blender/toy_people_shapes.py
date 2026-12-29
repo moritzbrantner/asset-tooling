@@ -348,7 +348,9 @@ class Skull:
         (elevation, distance off the skin) or a point. ``inside`` turns the last row in to the skin."""
         n = part.sides(sides, least)
         azimuths = [-180 + 360 * i / n for i in range(n)]
-        spot = lambda row, a: row(a) if len(row(a)) == 3 else self.at(a, *row(a))
+        # Fewer sides cut the corners of the round head: a coarser cap lies a little further out.
+        extra = (0, .005, .014)[part.level]
+        spot = lambda row, a: row(a) if len(row(a)) == 3 else self.at(a, row(a)[0], row(a)[1] + (extra if row(a)[1] > .005 else 0))
         made = []
         for k, row in enumerate(rows):
             if k == 0 and row(0)[0] >= 89 and len(row(0)) == 2:
