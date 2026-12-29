@@ -301,6 +301,10 @@ The [field round a siege](docs/siege-field.md) is Siege's country in one small d
 
 The [battle army](docs/battle-army.md) is a levy, a spearman, an archer and a mounted knight with their movements, light enough for battles of thousands, for Medieval.
 
+The [country round a railway](docs/railway-country.md) is the land of Railhead: Greyhaven's trees, bushes, reeds and ground thinned for a camera 70 m and farther away, hedges, crops and what stands on a farm.
+
+The [people of a railway](docs/railway-people.md) are sixteen people of 1838 with 21 movements, the animals of a pasture, a cart, barrows and luggage, for Railhead.
+
 [Weapon recipes](docs/weapon-recipes.md) author an original arming sword and heater shield in the [humanlike style](docs/style-humanlike.md), each with a `grip` node at its origin. The [humanoid-sockets-v1](docs/humanoid-sockets.md) descriptor attaches them to the Ranger's hands, back and hip.
 
 For Maps' bounded, licensed real-world MVT/PMTiles candidates, see
