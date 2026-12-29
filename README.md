@@ -299,6 +299,8 @@ The [halls of the crypt](docs/crypt-halls.md) are the stones, slabs, gate, fires
 
 The [battle army](docs/battle-army.md) is a levy, a spearman, an archer and a mounted knight with their movements, light enough for battles of thousands, for Medieval.
 
+The [wasteland field](docs/wasteland-field.md) is the land round the wasteland kit's camps: the layers of its ground, what grows and lies about, how its people move, a crow and a dog, for Dustline.
+
 [Weapon recipes](docs/weapon-recipes.md) author an original arming sword and heater shield in the [humanlike style](docs/style-humanlike.md), each with a `grip` node at its origin. The [humanoid-sockets-v1](docs/humanoid-sockets.md) descriptor attaches them to the Ranger's hands, back and hip.
 
 For Maps' bounded, licensed real-world MVT/PMTiles candidates, see

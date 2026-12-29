@@ -699,6 +699,30 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "poly-haven.aerial-beach-01-diff-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.aerial-beach-01-diff-1k-jpg/aerial_beach_01_diff_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.aerial-beach-01-nor-gl-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.aerial-beach-01-nor-gl-1k-jpg/aerial_beach_01_nor_gl_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.asphalt-02-diff-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.asphalt-02-diff-1k-jpg/asphalt_02_diff_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.asphalt-02-nor-gl-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.asphalt-02-nor-gl-1k-jpg/asphalt_02_nor_gl_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "poly-haven.bark-brown-02-diff-2k-jpg",
       "storage": "git-lfs",
       "path": "assets/canonical/poly-haven.bark-brown-02-diff-2k-jpg/bark_brown_02_diff_2k.jpg"
@@ -768,6 +792,18 @@
       "sourceId": "poly-haven.brown-mud-02-nor-gl-2k-jpg",
       "storage": "git-lfs",
       "path": "assets/canonical/poly-haven.brown-mud-02-nor-gl-2k-jpg/brown_mud_02_nor_gl_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.burned-ground-01-diff-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.burned-ground-01-diff-1k-jpg/burned_ground_01_diff_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.burned-ground-01-nor-gl-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.burned-ground-01-nor-gl-1k-jpg/burned_ground_01_nor_gl_1k.jpg"
     },
     {
       "schemaVersion": 1,
@@ -879,6 +915,18 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "poly-haven.dirt-aerial-03-diff-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dirt-aerial-03-diff-1k-jpg/dirt_aerial_03_diff_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dirt-aerial-03-nor-gl-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dirt-aerial-03-nor-gl-1k-jpg/dirt_aerial_03_nor_gl_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "poly-haven.dry-branches-medium-01-arm-2k-jpg",
       "storage": "git-lfs",
       "path": "assets/canonical/poly-haven.dry-branches-medium-01-arm-2k-jpg/dry_branches_medium_01_arm_2k.jpg"
@@ -906,6 +954,18 @@
       "sourceId": "poly-haven.dry-branches-medium-01-nor-gl-2k-jpg",
       "storage": "git-lfs",
       "path": "assets/canonical/poly-haven.dry-branches-medium-01-nor-gl-2k-jpg/dry_branches_medium_01_nor_gl_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dry-ground-rocks-diff-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dry-ground-rocks-diff-1k-jpg/dry_ground_rocks_diff_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dry-ground-rocks-nor-gl-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dry-ground-rocks-nor-gl-1k-jpg/dry_ground_rocks_nor_gl_1k.jpg"
     },
     {
       "schemaVersion": 1,
@@ -996,6 +1056,18 @@
       "sourceId": "poly-haven.mossy-rock-diff-2k-jpg",
       "storage": "git-lfs",
       "path": "assets/canonical/poly-haven.mossy-rock-diff-2k-jpg/mossy_rock_diff_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.mud-cracked-dry-03-diff-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.mud-cracked-dry-03-diff-1k-jpg/mud_cracked_dry_03_diff_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.mud-cracked-dry-03-nor-gl-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.mud-cracked-dry-03-nor-gl-1k-jpg/mud_cracked_dry_03_nor_gl_1k.jpg"
     },
     {
       "schemaVersion": 1,
@@ -1158,6 +1230,18 @@
       "sourceId": "poly-haven.pine-bark-nor-gl-2k-jpg",
       "storage": "git-lfs",
       "path": "assets/canonical/poly-haven.pine-bark-nor-gl-2k-jpg/pine_bark_nor_gl_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.rock-boulder-cracked-diff-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.rock-boulder-cracked-diff-1k-jpg/rock_boulder_cracked_diff_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.rock-boulder-cracked-nor-gl-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.rock-boulder-cracked-nor-gl-1k-jpg/rock_boulder_cracked_nor_gl_1k.jpg"
     },
     {
       "schemaVersion": 1,

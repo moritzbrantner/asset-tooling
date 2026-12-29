@@ -378,6 +378,15 @@
     },
     {
       "repo": "moenarch-games/dustline",
+      "release": "wasteland-field",
+      "note": "scripts/fetch-kit.sh checks the rolling tar and its manifest against the pin",
+      "pins": [
+        { "type": "tar-sha256", "path": "assets/wasteland-field.pin.json", "after": "\"sha256\": \"" },
+        { "type": "manifest-sha256", "path": "assets/wasteland-field.pin.json", "after": "\"manifestSha256\": \"" }
+      ]
+    },
+    {
+      "repo": "moenarch-games/dustline",
       "release": "wasteland-kit",
       "note": "scripts/fetch-kit.sh checks the rolling tar and its manifest against the pin",
       "pins": [

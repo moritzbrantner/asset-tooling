@@ -1,0 +1,13 @@
+{
+  "note": "The land round Dustline's camps (docs/wasteland-field.md): the ground's layers from seven catalogued CC0 scans, what grows and lies about in one Blender run, and from the live releases how the wasteland kit's people move, a crow and a dog.",
+  "script": "scripts/build-wasteland-field.ts",
+  "blender": true,
+  "lfs": true,
+  "ktx": true,
+  "timeoutMinutes": 30,
+  "budget": {
+    "materials": 10,
+    "textureMemoryMB": 14,
+    "downloadMB": 6
+  }
+}
