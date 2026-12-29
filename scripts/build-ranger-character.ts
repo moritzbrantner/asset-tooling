@@ -22,6 +22,9 @@ import { ASSET_BUNDLE_REF_FILE, readAssetBundleTar } from "../src/asset-bundle-p
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
 import { canonicalJson } from "../src/canonical.js";
 import { validateHumanoidSocketDescriptor } from "../src/humanoid-sockets.js";
+import { measureFeet } from "../src/foot-contacts.js";
+import { HUMANOID_LEGS } from "../src/humanoid-retarget.js";
+import { denseClip, rigOf } from "../src/skeletal-clip.js";
 import { generateAsset } from "../src/index.js";
 import { generationCacheStatistics } from "../src/core.js";
 import { useSharedGenerationCache } from "./generation-cache.ts";
@@ -688,7 +691,7 @@ type RangerBuiltClip = {
   contactSeconds?: number;
 };
 
-async function rangerClipMotion(root: string, { character, targetRig, clips, roles = false }: {
+export async function rangerClipMotion(root: string, { character, targetRig, clips, roles = false }: {
   character: AssetRef; targetRig: AssetRef; clips: RangerBuiltClip[]; roles?: boolean;
 }) {
   const io = new NodeIO();
@@ -699,7 +702,7 @@ async function rangerClipMotion(root: string, { character, targetRig, clips, rol
   };
   const target = await read(character);
   const targetNode = (name: string) => target.getRoot().listNodes().find((node) => node.getName() === name)!;
-  const feet = [targetNode("foot_l"), targetNode("foot_r")];
+  const rig = rigOf(target);
   const entries: Json[] = [];
   for (const clip of clips) {
     const source = await read(clip.libraryAsset);
@@ -724,18 +727,15 @@ async function rangerClipMotion(root: string, { character, targetRig, clips, rol
       const travel = Math.hypot(entry.sourceRootDisplacement.x, entry.sourceRootDisplacement.z);
       if (travel > 0.05) entry.sourceRootSpeedMetersPerSecond = round4(travel / entry.durationSeconds);
     }
-    if (RANGER_GAITS.has(clip.name)) {
-      const retargeted = target.getRoot().listAnimations().find((candidate) => candidate.getName() === clip.name)!;
-      const times = Array.from(retargeted.listSamplers()[0]!.getInput()!.getArray()!);
-      const poses = times.map((_, index) => atKey(retargeted, () => index, () => feet.map((foot) => foot.getWorldTranslation())));
-      const speeds: number[] = [];
-      for (let index = 0; index + 1 < poses.length; index += 1) {
-        const planted = poses[index]![0]![1] <= poses[index]![1]![1] ? 0 : 1;
-        // A backward gait's planted foot moves forward (+Z); its speed is reported as a positive magnitude too.
-        speeds.push((clip.name.includes("_Bwd_") ? 1 : -1) * (poses[index + 1]![planted]![2] - poses[index]![planted]![2]) / (times[index + 1]! - times[index]!));
+    // #1493: a gait's speed is the one its planted feet go back at (src/foot-contacts.ts), not an average over a run's flight.
+    const travels = RANGER_GAITS.has(clip.name) || (entry.loop && clip.fields?.groundSpeedMetersPerSecond !== undefined);
+    if (travels) {
+      const speed = round4(measureFeet(rig, denseClip(rig, target.getRoot().listAnimations().find((candidate) => candidate.getName() === clip.name)!), HUMANOID_LEGS, { loop: true, travels }).speed);
+      const authored = clip.fields?.groundSpeedMetersPerSecond as number | undefined;
+      if (!(speed > 0.3) || (authored !== undefined && Math.abs(speed - authored) > 0.03 * authored)) {
+        throw new Error(`${clip.name}: its planted feet go at ${speed} m/s${authored === undefined ? "" : `, not the ${authored} m/s it was made for`}`);
       }
-      speeds.sort((a, b) => a - b);
-      entry.groundSpeedMetersPerSecond = round4(speeds[Math.floor(speeds.length / 2)]!);
+      if (authored === undefined) entry.groundSpeedMetersPerSecond = speed;
     }
     if (clip.bow) entry.bow = clip.bow;
     if (clip.swim) Object.assign(entry, clip.swim);
@@ -870,6 +870,105 @@ async function buildArmor(root: string, kit: ArmorKit, output: ArmorOutput, targ
     observations: (generated.receipt.observations as Json).script as Json };
 }
 
+/** A figure's sockets descriptor. The woman's follow her changed rest pose (#561). */
+export async function figureSockets(figure: RangerFigure, { restChange }: Awaited<ReturnType<typeof rangerSourceImporter>>) {
+  const bytes = await readFile(path.join(REPOSITORY_ROOT, figure === "female" ? RANGER_FEMALE_SOCKETS_DESCRIPTOR : RANGER_SOCKETS_DESCRIPTOR));
+  if (figure !== "female") return bytes;
+  return Buffer.from(`${canonicalJson(reproportionSockets(JSON.parse(bytes.toString("utf8")), restChange()!, RANGER_FEMALE_PROPORTIONS))}\n`);
+}
+
+/**
+ * Every clip of a figure on its rig: the library clips retargeted, then the authored families (one Blender run each),
+ * all inside the joint limits. `composed` is the plain figure the clips are authored on, `embedInto` the one that ships
+ * with them (the same rig). The figure releases pass nothing else; the animation kit (scripts/build-humanoid-animations.ts)
+ * adds its own library clips and families after them, so both ship the same recipes' output.
+ */
+export async function buildFigureClips(root: string, { composed, embedInto = composed, figure, processor, sources, library = RANGER_CLIPS, families = RANGER_CLIP_FAMILIES, limited = true, log }: {
+  composed: AssetRef; embedInto?: AssetRef; figure: RangerFigure; processor: Awaited<ReturnType<typeof rangerProcessor>>;
+  sources: Awaited<ReturnType<typeof rangerSourceImporter>>; library?: readonly RangerClip[]; families?: readonly ClipFamily[];
+  /** Hold every clip to the joint limits (#914). The animation kit steadies the arms itself and takes the recipes as they are. */
+  limited?: boolean; log: (line: string) => void;
+}) {
+  const { member, memberId } = sources;
+  log("extract target rig and source clips (scene.extract.animation.gltf@1)");
+  const targetRig = single(await cachedExtract(root, { inputs: { source: composed }, parameters: { hipsJoint: RANGER_HIPS.target, policy: POLICY } }), "rig");
+  const boneMaps = { clips: RANGER_BONE_MAP, clips2: RANGER_UBC_BONE_MAP };
+  const libraries = {
+    clips: { hips: RANGER_HIPS.source, bindings: boneMaps.clips, member: () => member(memberId(RANGER_MEMBERS.clips)) },
+    clips2: { hips: RANGER_HIPS.source2, bindings: boneMaps.clips2, member: () => member(memberId(RANGER_MEMBERS.clips2)) },
+  } as const;
+  const loaded: Partial<Record<string, AssetRef>> = {};
+  const sourceRigs: Partial<Record<string, AssetRef>> = {};
+  const catalogIds = { clips: memberId(RANGER_MEMBERS.clips), clips2: memberId(RANGER_MEMBERS.clips2) };
+  const clips: RangerBuiltClip[] = [];
+  for (const clip of library) {
+    const lib = libraries[clip.library];
+    const libraryAsset = loaded[clip.library] ??= await lib.member();
+    const sourceInfo = { catalogId: catalogIds[clip.library] };
+    const extracted = await cachedExtract(root, {
+      inputs: { source: libraryAsset }, parameters: { hipsJoint: lib.hips, clip: clip.name, policy: POLICY },
+    });
+    const sourceRig = sourceRigs[clip.library] = single(extracted, "rig");
+    const source = single(extracted, "animation");
+    log(`retarget ${clip.name} (animation.retarget@1, rootMotion ${clip.rootMotion})`);
+    const retargeted = await cachedRetarget(root, {
+      inputs: { animation: source, "source-rig": sourceRig, "target-rig": targetRig },
+      parameters: { bindings: lib.bindings, sampleRate: RANGER_SAMPLE_RATE, rootMotion: clip.rootMotion },
+    }, processor);
+    clips.push({ name: clip.name, library: clip.library, source, retargeted: single(retargeted), observations: retargeted.observations as Json,
+      libraryAsset, sourceRig, hips: lib.hips, sourceInfo });
+  }
+
+  log("embed clips (scene.embed.animation.gltf@1)");
+  let animated = single(await cachedEmbed(root, {
+    inputs: { source: composed, animations: clips.map((clip) => clip.retargeted) },
+    parameters: { clips: clips.map((clip) => ({ name: clip.name })), policy: POLICY },
+  }));
+  {
+    // Authored from the retargeted library clips on this rig, then embedded with the other clips: one Blender run per
+    // family (src/ranger-clips.ts), then each clip is extracted by name and re-indexed to the rig.
+    const socketsDescriptor = JSON.parse((await figureSockets(figure, sources)).toString("utf8"));
+    const context: ClipFamilyContext = {
+      socket: (id) => {
+        const found = (socketsDescriptor.sockets as Json[]).find((candidate) => candidate.id === id);
+        if (!found) throw new Error(`the sockets descriptor has no ${id}`);
+        return found as RangerSocket & { id: string };
+      },
+    };
+    for (const family of families) {
+      log(`author the ${family.id} clips in Blender (adapters/blender/${family.script})`);
+      const run = await authorClipFamily(root, family, animated, context);
+      for (const name of family.clips) {
+        const { keep, authored, basedOn, extra } = family.clip(name, run.observations, context);
+        const extracted = await cachedExtract(root, {
+          inputs: { source: run.glb }, parameters: { hipsJoint: RANGER_HIPS.target, clip: name, policy: POLICY },
+        });
+        const retargeted = await reindexClip(root, extracted, targetRig, name, keep);
+        const times = JSON.parse((await resolveAssetObject(root, retargeted)).toString("utf8")).channels
+          .flatMap((channel: Json) => channel.keyframes.map((key: Json) => key.time as number));
+        clips.push({ name, library: "authored", source: single(extracted, "animation"), retargeted, libraryAsset: run.glb,
+          observations: { rootMotion: "in-place", startSeconds: Math.min(...times), endSeconds: Math.max(...times), authored },
+          sourceRig: single(extracted, "rig"), hips: RANGER_HIPS.target,
+          sourceInfo: {
+            authored: `adapters/blender/${family.script}`,
+            // The seed's library: Idle_Shield_Loop is UAL2's (#417), the other seeds UAL1's.
+            ...(basedOn ? { basedOn: { catalogId: catalogIds[library.find((clip) => clip.name === basedOn)?.library ?? "clips"], clip: basedOn } } : {}),
+          },
+          ...extra });
+      }
+    }
+    // #914: the shipped clips stay inside the rig's joint limits; the authored families above were made from the
+    // library clips as retargeted, and every clip is limited once, here.
+    if (limited) await limitClipJoints(root, clips, targetRig, log);
+    animated = single(await cachedEmbed(root, {
+      inputs: { source: embedInto, animations: clips.map((clip) => clip.retargeted) },
+      parameters: { clips: clips.map((clip) => ({ name: clip.name })), policy: POLICY },
+    }));
+    if (limited) await assertClipJointLimits(root, animated);
+  }
+  return { targetRig, sourceRigs, loaded, clips, animated };
+}
+
 /**
  * What a figure build makes (#846): `ranger`, the Ranger figure with its outfits, armour and presets; or `body`, the
  * generic body in underwear (`humanoid.body.<figure>`) with the same rig, clips, sockets, face, physique and hair, and
@@ -877,6 +976,28 @@ async function buildArmor(root: string, kit: ArmorKit, output: ArmorOutput, targ
  */
 export type RangerProduct = "ranger" | "body";
 export const HUMANOID_BODY_KEYS = { male: "humanoid.body.male", female: "humanoid.body.female" } as const satisfies Record<RangerFigure, string>;
+
+/** A figure's sources on one rig: the outfit (the rig), the body, the head part and `onRig`, which puts a head and a body on it. */
+export async function figureParts(root: string, { figure, product, sources, log }: {
+  figure: RangerFigure; product: RangerProduct; sources: Awaited<ReturnType<typeof rangerSourceImporter>>; log: (line: string) => void;
+}) {
+  const shape = RANGER_FIGURES[figure];
+  log("import body and outfit (scene.import.gltf@2)");
+  const outfit = await sources.importGltf(shape.outfit);
+  const body = await sources.importGltf(shape.body);
+  log("subset body to head/face (scene.subset.skinned.gltf@1)");
+  const head = single(await cachedSubset(root, { inputs: { source: body }, parameters: { ...RANGER_HEAD_RECIPE, keepMeshes: [...shape.headMeshes] } }));
+  // #846: the generic body is the UBC body in its underwear: the same head part, and the rest of the body split into
+  // `body.<region>` nodes, on the outfit's skeleton (so the rig, clips and sockets are the Ranger's) without its meshes.
+  const outfitMeshes = (await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, outfit)))).getRoot().listMeshes().map((mesh) => mesh.getName());
+  /** The figure on the outfit's skeleton: the Ranger wears the outfit, the generic body only borrows its rig. */
+  const onRig = async (skeleton: AssetRef, headPart: AssetRef, bodySource: AssetRef) => {
+    if (product === "ranger") return single(await cachedCompose(root, { inputs: { skeleton, parts: [headPart] }, parameters: { policy: POLICY } }));
+    const regions = await bodyRegionsAsset(root, bodySource, shape.headMeshes, skeleton);
+    return withoutMeshes(root, single(await cachedCompose(root, { inputs: { skeleton, parts: [headPart, regions] }, parameters: { policy: POLICY } })), outfitMeshes);
+  };
+  return { outfit, body, head, onRig };
+}
 
 export async function buildRangerCharacter({ processorCheckout, outDir, figure = "male", product = "ranger", log: emit = () => {} }: {
   processorCheckout: string; outDir: string; figure?: RangerFigure; product?: RangerProduct; log?: (line: string) => void;
@@ -897,28 +1018,9 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
   const processor = await rangerProcessor(path.resolve(processorCheckout));
-  const { memberId, resourceId, member, importGltf, restChange } = await rangerSourceImporter(root, figure);
-  /** The figure's sockets. The woman's follow her changed rest pose (#561). */
-  const socketsFor = async (descriptorPath: string) => {
-    const bytes = await readFile(path.join(REPOSITORY_ROOT, descriptorPath));
-    if (figure !== "female") return bytes;
-    return Buffer.from(`${canonicalJson(reproportionSockets(JSON.parse(bytes.toString("utf8")), restChange()!, RANGER_FEMALE_PROPORTIONS))}\n`);
-  };
-
-  log("import body and outfit (scene.import.gltf@2)");
-  const outfit = await importGltf(shape.outfit);
-  const body = await importGltf(shape.body);
-  log("subset body to head/face (scene.subset.skinned.gltf@1)");
-  const head = single(await cachedSubset(root, { inputs: { source: body }, parameters: { ...RANGER_HEAD_RECIPE, keepMeshes: [...shape.headMeshes] } }));
-  // #846: the generic body is the UBC body in its underwear: the same head part, and the rest of the body split into
-  // `body.<region>` nodes, on the outfit's skeleton (so the rig, clips and sockets are the Ranger's) without its meshes.
-  const outfitMeshes = (await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, outfit)))).getRoot().listMeshes().map((mesh) => mesh.getName());
-  /** The figure on the outfit's skeleton: the Ranger wears the outfit, the generic body only borrows its rig. */
-  const onRig = async (skeleton: AssetRef, headPart: AssetRef, bodySource: AssetRef) => {
-    if (product === "ranger") return single(await cachedCompose(root, { inputs: { skeleton, parts: [headPart] }, parameters: { policy: POLICY } }));
-    const regions = await bodyRegionsAsset(root, bodySource, shape.headMeshes, skeleton);
-    return withoutMeshes(root, single(await cachedCompose(root, { inputs: { skeleton, parts: [headPart, regions] }, parameters: { policy: POLICY } })), outfitMeshes);
-  };
+  const sources = await rangerSourceImporter(root, figure);
+  const { memberId, resourceId, member, importGltf } = sources;
+  const { outfit, body, head, onRig } = await figureParts(root, { figure, product, sources, log });
   log(`compose on the outfit skeleton (scene.compose.skinned.gltf@1)${product === "body" ? ", the body's regions instead of the outfit (#846)" : ""}`);
   const composed = await onRig(outfit, head, body);
   // #846: the figure's standing height at rest, hood off, declared as `stature` so a consumer keeps the woman shorter.
@@ -939,82 +1041,7 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
   }
   const composedFace = await onRig(outfit, face.glb, body);
 
-  log("extract target rig and source clips (scene.extract.animation.gltf@1)");
-  const targetRig = single(await cachedExtract(root, { inputs: { source: composed }, parameters: { hipsJoint: RANGER_HIPS.target, policy: POLICY } }), "rig");
-  const boneMaps = { clips: RANGER_BONE_MAP, clips2: RANGER_UBC_BONE_MAP };
-  const libraries = {
-    clips: { hips: RANGER_HIPS.source, bindings: boneMaps.clips, member: () => member(memberId(RANGER_MEMBERS.clips)) },
-    clips2: { hips: RANGER_HIPS.source2, bindings: boneMaps.clips2, member: () => member(memberId(RANGER_MEMBERS.clips2)) },
-  } as const;
-  const loaded: Partial<Record<string, AssetRef>> = {};
-  const sourceRigs: Partial<Record<string, AssetRef>> = {};
-  const catalogIds = { clips: memberId(RANGER_MEMBERS.clips), clips2: memberId(RANGER_MEMBERS.clips2) };
-  const clips: RangerBuiltClip[] = [];
-  for (const clip of RANGER_CLIPS) {
-    const lib = libraries[clip.library];
-    const library = loaded[clip.library] ??= await lib.member();
-    const sourceInfo = { catalogId: catalogIds[clip.library] };
-    const extracted = await cachedExtract(root, {
-      inputs: { source: library }, parameters: { hipsJoint: lib.hips, clip: clip.name, policy: POLICY },
-    });
-    const sourceRig = sourceRigs[clip.library] = single(extracted, "rig");
-    const source = single(extracted, "animation");
-    log(`retarget ${clip.name} (animation.retarget@1, rootMotion ${clip.rootMotion})`);
-    const retargeted = await cachedRetarget(root, {
-      inputs: { animation: source, "source-rig": sourceRig, "target-rig": targetRig },
-      parameters: { bindings: lib.bindings, sampleRate: RANGER_SAMPLE_RATE, rootMotion: clip.rootMotion },
-    }, processor);
-    clips.push({ name: clip.name, library: clip.library, source, retargeted: single(retargeted), observations: retargeted.observations as Json,
-      libraryAsset: library, sourceRig, hips: lib.hips, sourceInfo });
-  }
-
-  log("embed clips (scene.embed.animation.gltf@1)");
-  let animated = single(await cachedEmbed(root, {
-    inputs: { source: composed, animations: clips.map((clip) => clip.retargeted) },
-    parameters: { clips: clips.map((clip) => ({ name: clip.name })), policy: POLICY },
-  }));
-  {
-    // Authored from the retargeted library clips on this rig, then embedded with the other clips: one Blender run per
-    // family (src/ranger-clips.ts), then each clip is extracted by name and re-indexed to the rig.
-    const socketsDescriptor = JSON.parse((await socketsFor(figure === "female" ? RANGER_FEMALE_SOCKETS_DESCRIPTOR : RANGER_SOCKETS_DESCRIPTOR)).toString("utf8"));
-    const context: ClipFamilyContext = {
-      socket: (id) => {
-        const found = (socketsDescriptor.sockets as Json[]).find((candidate) => candidate.id === id);
-        if (!found) throw new Error(`the sockets descriptor has no ${id}`);
-        return found as RangerSocket & { id: string };
-      },
-    };
-    for (const family of RANGER_CLIP_FAMILIES) {
-      log(`author the ${family.id} clips in Blender (adapters/blender/${family.script})`);
-      const run = await authorClipFamily(root, family, animated, context);
-      for (const name of family.clips) {
-        const { keep, authored, basedOn, extra } = family.clip(name, run.observations, context);
-        const extracted = await cachedExtract(root, {
-          inputs: { source: run.glb }, parameters: { hipsJoint: RANGER_HIPS.target, clip: name, policy: POLICY },
-        });
-        const retargeted = await reindexClip(root, extracted, targetRig, name, keep);
-        const times = JSON.parse((await resolveAssetObject(root, retargeted)).toString("utf8")).channels
-          .flatMap((channel: Json) => channel.keyframes.map((key: Json) => key.time as number));
-        clips.push({ name, library: "authored", source: single(extracted, "animation"), retargeted, libraryAsset: run.glb,
-          observations: { rootMotion: "in-place", startSeconds: Math.min(...times), endSeconds: Math.max(...times), authored },
-          sourceRig: single(extracted, "rig"), hips: RANGER_HIPS.target,
-          sourceInfo: {
-            authored: `adapters/blender/${family.script}`,
-            // The seed's library: Idle_Shield_Loop is UAL2's (#417), the other seeds UAL1's.
-            ...(basedOn ? { basedOn: { catalogId: catalogIds[RANGER_CLIPS.find((clip) => clip.name === basedOn)?.library ?? "clips"], clip: basedOn } } : {}),
-          },
-          ...extra });
-      }
-    }
-    // #914: the shipped clips stay inside the rig's joint limits; the authored families above were made from the
-    // library clips as retargeted, and every clip is limited once, here.
-    await limitClipJoints(root, clips, targetRig, log);
-    animated = single(await cachedEmbed(root, {
-      inputs: { source: composedFace, animations: clips.map((clip) => clip.retargeted) },
-      parameters: { clips: clips.map((clip) => ({ name: clip.name })), policy: POLICY },
-    }));
-    await assertClipJointLimits(root, animated);
-  }
+  const { targetRig, sourceRigs, loaded, clips, animated } = await buildFigureClips(root, { composed, embedInto: composedFace, figure, processor, sources, log });
 
   // The same GLB with game-resolution textures; nothing but image bytes changes.
   const textures: Record<string, Json> = {};
@@ -1390,10 +1417,10 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
   const descriptorPath = figure === "female" ? RANGER_FEMALE_SOCKETS_DESCRIPTOR : RANGER_SOCKETS_DESCRIPTOR;
   if (descriptorPath) {
     log(`attach ${descriptorPath} as '${RANGER_SOCKETS_ATTACHMENT}'`);
-    const figureSockets = await socketsFor(descriptorPath);
+    const socketBytes = await figureSockets(figure, sources);
     // The generic body (#846) has the Ranger's sockets under its own character key.
     const descriptor = product === "body"
-      ? Buffer.from(`${canonicalJson({ ...JSON.parse(figureSockets.toString("utf8")), character: bundleKey })}\n`) : figureSockets;
+      ? Buffer.from(`${canonicalJson({ ...JSON.parse(socketBytes.toString("utf8")), character: bundleKey })}\n`) : socketBytes;
     const { jointNames } = JSON.parse((await resolveAssetObject(root, targetRig)).toString("utf8"));
     validateHumanoidSocketDescriptor(JSON.parse(descriptor.toString("utf8")), { joints: jointNames });
     sockets = (await storeAssetObject(root, { bytes: descriptor, kind: "humanoid-sockets", mediaType: "application/json" })).asset;
