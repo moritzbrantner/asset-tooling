@@ -1,8 +1,8 @@
-"""Every opaque bark shell of the old-growth and deadwood pieces faces outward, at every level (#1112).
+"""Every opaque bark shell of the old-growth pieces faces outward, at every level (#1112).
 
 Per connected shell, a ray from each face's centre along its face normal is cast against that shell alone and its
 crossings counted: an odd count means the face points into the shell. A shell may be open (a tube's buried end) or
-flat (a hollow log's end-grain rim); rays out of an outward face then cross nothing, so only inside-out faces count.
+flat; rays out of an outward face then cross nothing, so only inside-out faces count.
 Builds the meshes in Blender from the recipes' own builders, without the atlases (a bare material stands in)."""
 import os
 import random
@@ -16,7 +16,6 @@ from mathutils.bvhtree import BVHTree
 
 adapters = Path(__file__).resolve().parents[3] / "adapters" / "blender"
 old_growth = runpy.run_path(str(adapters / "greyhaven_old_growth.py"))
-deadwood = runpy.run_path(str(adapters / "greyhaven_deadwood.py"))
 # The trees grow with MTree, from the archive scripts/install-mtree.ts put there.
 archive = os.environ.get("ASSET_TOOLING_MTREE_ARCHIVE") or next(map(str, adapters.parents[1].glob(".artifacts/toolchain/mtree/*/*.zip")))
 mods = {name: runpy.run_path(str(adapters / file)) for name, file in (("trees", "greyhaven_trees.py"), ("mtree", "mtree_tree.py"))}
@@ -96,15 +95,6 @@ for lod in old_growth["TUBE_LODS"]:
         check(f"{piece} lod{lod}", objects[0])
     objects, _ = old_growth["build_branches"](lod, collection, material)
     check(f"branches-mossy lod{lod}", objects[0])
-
-# Deadwood: every piece; the hollow log's rotten inside is seen from within it, so it alone faces inward.
-(r0x, r0y), (r1x, r1y) = deadwood["cell_uv"]("rotten", 0, 0), deadwood["cell_uv"]("rotten", 1, 1)
-lo, hi = (min(r0x, r1x) - 1e-4, min(r0y, r1y) - 1e-4), (max(r0x, r1x) + 1e-4, max(r0y, r1y) + 1e-4)
-in_rotten = lambda uvs: bool(uvs) and all(lo[0] <= u.x <= hi[0] and lo[1] <= u.y <= hi[1] for u in uvs)
-for piece, spec in deadwood["PIECES"].items():
-    for lod in deadwood["LODS"]:
-        obj, _ = deadwood["build"](piece, lod, collection, {"trees": str(adapters / "greyhaven_trees.py")}, mat=material)
-        check(f"{piece} lod{lod}", obj, in_rotten if spec.get("hollow") else lambda uvs: False)
 
 if failures:
     print("\n".join(failures), file=sys.stderr)

@@ -62,6 +62,14 @@ test("the recipe builds a verified kit from scans on one atlas within its limits
       for (const primitive of root.listMeshes().flatMap((mesh) => mesh.listPrimitives())) {
         assert.ok(primitive.getAttribute("COLOR_0"), `${piece} has vertex colours`);
         assert.equal(primitive.getAttribute("TANGENT") !== null, own, `${piece}'s tangents`);
+        // Wound outward (#1112): its faces enclose a positive volume.
+        const position = primitive.getAttribute("POSITION")!, indices = primitive.getIndices()!.getArray()!;
+        let volume = 0;
+        for (let i = 0; i < indices.length; i += 3) {
+          const [p, q, r] = [0, 1, 2].map((k) => position.getElement(indices[i + k]!, [])) as [number[], number[], number[]];
+          volume += (p[0]! * (q[1]! * r[2]! - q[2]! * r[1]!) - p[1]! * (q[0]! * r[2]! - q[2]! * r[0]!) + p[2]! * (q[0]! * r[1]! - q[1]! * r[0]!)) / 6;
+        }
+        assert.ok(volume > 0, `${piece} winds outward (${volume})`);
       }
     }
     // Every catalogued scan serves a piece, and every source is CC0.
