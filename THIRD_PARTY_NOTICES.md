@@ -52,6 +52,13 @@ The tree kits grow their spruces and firs with [MTree](https://github.com/GoodPi
 The meshes MTree generates are the kits' output; the kits keep their own sources' licences (their CC0 bark and needle
 maps).
 
+## CoACD
+
+The rocks' and the dead wood's `collisionPieces` are cut with [CoACD](https://github.com/SarahWeiii/CoACD) 1.0.14, MIT
+licensed, by Xinyue Wei and Minghua Liu, from the pinned PyPI wheel (`src/coacd.ts`). Nothing of it is copied into this repository:
+`scripts/install-coacd.ts` acquires the wheel and `adapters/blender/convex_pieces.py` runs it from there at build time.
+The pieces are the kits' output.
+
 ## Anatomical humans
 
 The [anatomical humans](docs/anatomical-humans.md) are built with these pinned sources

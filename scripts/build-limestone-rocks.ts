@@ -60,6 +60,10 @@ export const LIMESTONE_KIT: BakedRockKit<LimestonePart> = {
     ...scanSources(LIMESTONE_SCANS),
   },
   lodDistances: LIMESTONE_LOD_DISTANCES, lodChain: LIMESTONE_LOD_CHAIN,
+  convexPieces: { cuts: {
+    "outcrop-1": { threshold: 0.2 }, "outcrop-2": { threshold: 0.2 }, ledge: { threshold: 0.2 },
+    "block-1": { threshold: 0.15 }, "block-2": { threshold: 0.15 }, "block-3": { threshold: 0.15 },
+  } },
   // render-engine's material moss (worldgen#212), by the mask in COLOR_0's alpha, and the stone detail normal up close. The
   // scanned pieces bake no moss; the sculpted ones still carry their baked moss.
   surfaceDetail: { seed: "limestone-rocks", materials: { "limestone-rock": { map: "stone-rough", moss: { fields: GREYHAVEN_MOSS, mask: ROCK_MOSS_MASK } } } },
@@ -80,7 +84,7 @@ export const LIMESTONE_KIT: BakedRockKit<LimestonePart> = {
       };
     },
   },
-  placement: "Each rock's foot runs `bury` metres below y = 0 so it meets uneven ground. Scree lies loose on any terrain and declares `collision: \"none\"`; every other piece carries `collisionMesh`, a closed outward-wound triangle mesh that leaves the soft apron out.",
+  placement: "Each rock's foot runs `bury` metres below y = 0 so it meets uneven ground. Scree lies loose on any terrain and declares `collision: \"none\"`; every other piece carries `collisionMesh`, a closed outward-wound triangle mesh that leaves the soft apron out, and `collisionPieces`, convex solids that follow the rock and its loose stones as they are drawn.",
 };
 export const LIMESTONE_RELEASE = LIMESTONE_KIT.release;
 export const LIMESTONE_MATERIAL = LIMESTONE_KIT.material;

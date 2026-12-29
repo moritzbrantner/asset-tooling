@@ -139,7 +139,7 @@ function lfsMatches(lfs: string, changed: string[]): boolean {
  * this short: main moves several times an hour, and a file here that another merge touches makes every Blender job
  * run again after the next merge (a whole directory of release files did exactly that on the first trial).
  */
-const BLENDER_JOB = ["scripts/fetch-world-sources.ts", "scripts/install-mtree.ts", "src/mtree.ts"];
+const BLENDER_JOB = ["scripts/fetch-world-sources.ts", "scripts/install-mtree.ts", "src/mtree.ts", "scripts/install-coacd.ts", "src/coacd.ts"];
 
 /** Every tracked file with git's mode and blob id: its content, and for an LFS payload its pointer, without reading it. */
 export function trackedBlobs(root = ROOT): Map<string, string> {
@@ -405,7 +405,7 @@ const RELEASE_JOB = [
   "stability/processors.json", "stability/processor-cargo-patch.toml", "adapters/blender/release.json",
 ];
 const RELEASE_SCRIPTS = [
-  "publish-release", "check-game-loaders", "generation-cache", "repeatable-blender", "install-blender", "install-ffmpeg", "install-mtree", "fetch-world-sources",
+  "publish-release", "check-game-loaders", "generation-cache", "repeatable-blender", "install-blender", "install-ffmpeg", "install-mtree", "install-coacd", "fetch-world-sources",
 ].map((name) => `scripts/${name}.ts`);
 
 /**

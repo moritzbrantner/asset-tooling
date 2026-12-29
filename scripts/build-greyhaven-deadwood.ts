@@ -37,11 +37,19 @@ export const DEADWOOD_KIT: BakedRockKit<DeadwoodPiece> = {
   lodDistances: DEADWOOD_LOD_DISTANCES, scaleLodDistances: true,
   normalMapSpace: "object",
   ownMaps: { parts: DEADWOOD_WALK_THROUGH, material: DEADWOOD_BRANCH_MATERIAL },
+  // Twigs and roots thinner than 10 cm stay walk-through, as on the trees. The root plate's ragged soil takes a coarser cut.
+  convexPieces: {
+    cuts: {
+      "log-oak": { threshold: 0.1, thin: 0.1 }, "log-pine": { threshold: 0.1, thin: 0.1 }, "log-hollow": { threshold: 0.1, thin: 0.1 },
+      "stump-oak": { threshold: 0.1, thin: 0.1 }, "stump-pine": { threshold: 0.1, thin: 0.1 }, "root-plate": { threshold: 0.14, thin: 0.1 },
+    },
+    hollow: ["log-hollow"],
+  },
   placement: "Logs lie along X with the origin at the centre of their footprint on the ground; each sinks a few centimetres into it. "
     + "Stumps stand on the origin with their root flare 0.25 m below the ground. The root plate stands across X with its foot on the origin, 0.25 m buried, "
     + "and the torn stub of its trunk leaving towards +X: place a log beyond it to finish the fallen tree, and dig a hollow on the -X side if the terrain allows. "
     + "Branch piles and scatters centre on the origin on the ground. Turn every piece about +Y and scale it about 0.85 to 1.2; the game owns where deadwood lies. "
-    + "Logs, stumps and the root plate carry `collisionMesh`, a closed, outward-wound mesh a character can step or climb onto; the branch pile and scatter are "
+    + "Logs, stumps and the root plate carry `collisionMesh`, a closed, outward-wound mesh a character can step or climb onto, and the same wood as convex solids in `collisionPieces`; the branch pile and scatter are "
     + "walk-through and declare `collision: \"none\"`.",
 };
 export const DEADWOOD_RELEASE = DEADWOOD_KIT.release;

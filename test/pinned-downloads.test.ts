@@ -6,25 +6,27 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { sha256Bytes } from "../src/hash.ts";
 
-const PINNED = "the pinned bytes", WRONG = "other bytes here", WORLD = ".asset-tooling/world-sources", ARCHIVE = "cache/mtree/modular_tree.zip";
+const PINNED = "the pinned bytes", WRONG = "other bytes here", WORLD = ".asset-tooling/world-sources", ARCHIVE = "cache/mtree/modular_tree.zip", COACD = "cache/coacd/coacd.whl";
 let root: string, server: ReturnType<typeof Bun.serve>, requests: string[], answer: () => Response;
 
 beforeAll(() => {
   server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (request) => (requests.push(new URL(request.url).pathname), answer()) });
   // The scripts as they are, in a tree of their own whose pins name this server.
   root = mkdtempSync(join(tmpdir(), "asset-pinned-"));
-  for (const file of ["scripts/fetch-world-sources.ts", "scripts/install-mtree.ts", "src/hash.ts"]) cpSync(file, join(root, file));
+  for (const file of ["scripts/fetch-world-sources.ts", "scripts/install-mtree.ts", "scripts/install-coacd.ts", "src/hash.ts"]) cpSync(file, join(root, file));
   const pin = (name: string) => ({ url: `${server.url}${name}`, sha256: sha256Bytes(Buffer.from(PINNED)) });
   mkdirSync(join(root, "adapters/blender"), { recursive: true });
   writeFileSync(join(root, "adapters/blender/world-sources.json"), JSON.stringify({ "ant.py": pin("ant.py"), "mtree.whl": pin("mtree.whl") }));
-  let mtree = readFileSync("src/mtree.ts", "utf8");
-  for (const [value, replacement] of [
-    [/byteLength: \d+/, `byteLength: ${PINNED.length}`], [/ sha256: "[0-9a-f]{64}"/, ` sha256: "${pin("").sha256}"`], [/download: "[^"]+"/, `download: "${pin("mtree.zip").url}"`],
-  ] as const) {
-    expect(mtree).toMatch(value);
-    mtree = mtree.replace(value, replacement);
+  for (const [module, archive] of [["src/mtree.ts", "mtree.zip"], ["src/coacd.ts", "coacd.whl"]] as const) {
+    let source = readFileSync(module, "utf8");
+    for (const [value, replacement] of [
+      [/byteLength: \d+/, `byteLength: ${PINNED.length}`], [/ sha256: "[0-9a-f]{64}"/, ` sha256: "${pin("").sha256}"`], [/download: "[^"]+"/, `download: "${pin(archive).url}"`],
+    ] as const) {
+      expect(source).toMatch(value);
+      source = source.replace(value, replacement);
+    }
+    writeFileSync(join(root, module), source);
   }
-  writeFileSync(join(root, "src/mtree.ts"), mtree);
 });
 afterAll(async () => {
   await server.stop(true);
@@ -34,6 +36,7 @@ afterAll(async () => {
 const TOOLS = [
   { name: "fetch-world-sources.ts", args: [] as string[], files: { "ant.py": `${WORLD}/ant.py`, "mtree.whl": `${WORLD}/mtree.whl` } },
   { name: "install-mtree.ts", args: [ARCHIVE], files: { "mtree.zip": ARCHIVE } },
+  { name: "install-coacd.ts", args: [COACD], files: { "coacd.whl": COACD } },
 ];
 
 /** Runs `tool` over `cached` files; its exit code, the files it asked the source for and what it left there. */
@@ -79,15 +82,16 @@ test("CI checks the pinned files after restoring them, hit or not, and both call
   for (const [file, cache, check] of [
     [validate, "Cache the pinned MTree archive", "Acquire pinned MTree"], [validate, "Cache the pinned world sources", "Fetch pinned world sources"],
     [release, "Cache the pinned MTree archive", "Acquire pinned MTree"], [release, "Cache the pinned Modular Tree", "Fetch pinned Modular Tree"],
+    [validate, "Cache the pinned CoACD wheel", "Acquire pinned CoACD"], [release, "Cache the pinned CoACD wheel", "Acquire pinned CoACD"],
   ] as const) {
     const names = [...file.keys()], condition = (name: string) => /\n *if: (.*)/.exec(file.get(name)!)?.[1];
     expect(names.indexOf(cache), cache).toBeGreaterThan(-1);
     expect(names.indexOf(check), check).toBe(names.indexOf(cache) + 1);
     // The same condition, so nothing such as `cache-hit` skips the check.
     expect(condition(check), check).toBe(condition(cache)!);
-    expect(file.get(check)).toMatch(/bun scripts\/(install-mtree|fetch-world-sources)\.ts/);
+    expect(file.get(check)).toMatch(/bun scripts\/(install-mtree|install-coacd|fetch-world-sources)\.ts/);
   }
   const key = (step: string) => /\n *key: (.*)/.exec(step)![1]!;
-  expect(key(release.get("Cache the pinned MTree archive")!)).toBe(key(validate.get("Cache the pinned MTree archive")!));
+  for (const step of ["Cache the pinned MTree archive", "Cache the pinned CoACD wheel"]) expect(key(release.get(step)!)).toBe(key(validate.get(step)!));
   expect(key(release.get("Cache the pinned Modular Tree")!)).toBe(key(validate.get("Cache the pinned world sources")!).replace("${{ matrix.worldSources }}", "mtree"));
 });
