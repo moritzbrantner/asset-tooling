@@ -13,16 +13,20 @@ import { cloneDocument, meshopt } from "@gltf-transform/functions";
 import { MeshoptEncoder } from "meshoptimizer";
 import { ANIMATION_CATALOGUE_ATTACHMENT, ANIMATION_CATALOGUE_SCHEMA, catalogueProblems, type AnimationCatalogue, type CatalogueClip } from "../src/animation-catalogue.js";
 import { steadyArms } from "../src/arm-twist.js";
+import { EVERYDAY_CLIPS, STANDING_CLIP } from "../src/everyday-clips.js";
+import { compose, type Composed, type Composer } from "../src/motion-composer.js";
+import { readTake } from "../src/motion-capture.js";
+import { motionTakes } from "./fetch-motion-takes.ts";
 import { GLTF_RESOURCES_BUNDLE_PROFILE } from "../src/asset-bundle.js";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
 import { blenderScriptSpec } from "../src/blender-script-spec.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { runBlenderRecipe } from "../src/blender-recipe-run.js";
 import { canonicalJson } from "../src/canonical.js";
-import { SLIDE_LIMIT, closeLoop, holdFeet, loopGap, measureFeet, type FootMeasure } from "../src/foot-contacts.js";
+import { SLIDE_LIMIT, closeLoop, fromFootfall, holdFeet, loopGap, measureFeet, type FootMeasure } from "../src/foot-contacts.js";
 import { withoutTextures } from "../src/gltf-without-textures.js";
 import { sha256Bytes } from "../src/hash.js";
-import { KIT_CLIP_FAMILIES, KIT_FAMILIES, KIT_FIGURES, KIT_GAITS, KIT_LEFT_OUT, KIT_LIBRARY_CLIPS, KIT_RELEASE, KIT_SOURCES, catalogueClip, familyOf, sourceOf, standsOnGround, travelOf, type KitFigure } from "../src/humanoid-animation-kit.js";
+import { KIT_CLIP_FAMILIES, KIT_FAMILIES, KIT_FIGURES, KIT_GAITS, KIT_LEFT_OUT, KIT_LIBRARY_CLIPS, KIT_LIBRARY_NOTES, KIT_RELEASE, KIT_SOURCES, catalogueClip, familyOf, sourceOf, standsOnGround, travelOf, type KitFigure } from "../src/humanoid-animation-kit.js";
 import { HUMANOID_ARMS, HUMANOID_HIPS, HUMANOID_LEGS, retargetClip, rigidClip, rigidRig } from "../src/humanoid-retarget.js";
 import { validateHumanoidSocketDescriptor } from "../src/humanoid-sockets.js";
 import { exportKitBundle, runKitCli, triangles } from "../src/kit-bundle.js";
@@ -30,7 +34,7 @@ import type { AssetRef } from "../src/operations.js";
 import { RANGER_CLIP_FAMILIES } from "../src/ranger-clips.js";
 import { rigidFigureDocument } from "../src/rigid-figure.js";
 import { denseClip, rigOf, writeClip, type DenseClip, type Rig } from "../src/skeletal-clip.js";
-import { RANGER_CLIPS, buildFigureClips, figureParts, figureSockets, rangerClipMotion, rangerProcessor } from "./build-ranger-character.ts";
+import { buildFigureClips, figureParts, figureSockets, rangerClipMotion, rangerProcessor } from "./build-ranger-character.ts";
 import { DOWNLOAD_INDEX_SCHEMA, clipDuration, compactClips } from "./pack-downloads.ts";
 import { rangerSourceImporter } from "./ranger-sources.ts";
 import { useSharedGenerationCache } from "./generation-cache.ts";
@@ -49,7 +53,7 @@ const FINGERS = /^(index|middle|ring|pinky|thumb)_/;
 
 /** A clip as it ships on the man's skeleton, with what was measured on it. */
 export type KitClip = {
-  name: string; clip: DenseClip; loop: boolean; full: boolean; velocity: [number, number]; feet?: FootMeasure; entry: Json; slideBefore: number;
+  name: string; clip: DenseClip; loop: boolean; full: boolean; velocity: [number, number]; path?: readonly (readonly [number, number])[]; feet?: FootMeasure; entry: Json; slideBefore: number; joins?: Composed["joins"];
 };
 
 /** The skeleton alone: the joints and the nodes above them. */
@@ -76,7 +80,7 @@ async function clipsDocument(skeleton: Document, rig: Rig, clips: readonly Dense
 }
 
 /** Steady one recipe clip and measure it: what ships, and what its feet do. Throws where the result is not good enough. */
-export function finishClip(rig: Rig, raw: DenseClip, { name, loop, stands = standsOnGround(name) }: { name: string; loop: boolean; stands?: boolean }): Omit<KitClip, "entry"> {
+export function finishClip(rig: Rig, raw: DenseClip, { name, loop, stands = standsOnGround(name), path }: { name: string; loop: boolean; stands?: boolean; path?: readonly (readonly [number, number])[] }): Omit<KitClip, "entry"> {
   const joint = (part: string) => rig.index.get(part)!;
   const full = raw.turns.has(joint(HUMANOID_LEGS[0]!.hip)), direction = travelOf(name, full);
   let clip = raw;
@@ -93,7 +97,7 @@ export function finishClip(rig: Rig, raw: DenseClip, { name, loop, stands = stan
   }
   let velocity: [number, number] = [0, 0], feet: FootMeasure | undefined, slideBefore = 0;
   if (full && stands) {
-    const options = { loop, travels: direction !== undefined };
+    const way = path && ((k: number) => path[Math.min(k, path.length - 1)]!), options = { loop, travels: direction !== undefined, ...(way ? { way } : {}) };
     feet = measureFeet(rig, clip, HUMANOID_LEGS, options);
     slideBefore = feet.slide;
     if (direction) {
@@ -101,8 +105,13 @@ export function finishClip(rig: Rig, raw: DenseClip, { name, loop, stands = stan
       if (!(feet.speed > 0.3) || off < 0.94) throw new Error(`${name} should travel along ${direction} and its feet go ${feet.speed.toFixed(2)} m/s along ${feet.direction.map((v) => v.toFixed(2))}`);
       velocity = [direction[0] * feet.speed, direction[1] * feet.speed];
     }
-    clip = holdFeet(rig, clip, HUMANOID_LEGS, { loop, velocity, hips: HUMANOID_HIPS });
-    feet = measureFeet(rig, clip, HUMANOID_LEGS, options);
+    // A stand that rolls from heel to ball settles in a pass or two more.
+    for (let pass = 0; pass < 4; pass += 1) {
+      const held = holdFeet(rig, clip, HUMANOID_LEGS, { loop, velocity, hips: HUMANOID_HIPS, ...(way ? { way } : {}) }), now = measureFeet(rig, held, HUMANOID_LEGS, options);
+      if (pass && now.slide >= feet.slide) break;
+      clip = held; feet = now;
+      if (feet.slide < 0.003) break;
+    }
     if (direction) {
       const stated = Math.hypot(...velocity);
       if (Math.abs(feet.speed - stated) > 0.02 * stated) throw new Error(`${name}: its feet go ${feet.speed.toFixed(3)} m/s, not the ${stated.toFixed(3)} m/s it says`);
@@ -111,7 +120,7 @@ export function finishClip(rig: Rig, raw: DenseClip, { name, loop, stands = stan
     }
   }
   if (loop) { const gap = loopGap(clip); if (gap.degrees > 0.5 || gap.metres > 2e-3) throw new Error(`${name} does not close: ${gap.degrees.toFixed(2)} degrees, ${(gap.metres * 1000).toFixed(1)} mm`); }
-  return { name, clip, loop, full, velocity, ...(feet ? { feet } : {}), slideBefore };
+  return { name, clip, loop, full, velocity, ...(path ? { path } : {}), ...(feet ? { feet } : {}), slideBefore };
 }
 const dot4 = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]! + a[3]! * b[3]!;
 
@@ -129,6 +138,30 @@ export async function buildMannequin(root: string, figure: KitFigure, body: Uint
     if (at !== undefined) node.setTranslation(rig.translation[at]!).setRotation(rig.rotation[at]!);
   }
   return { document, observations, sha256: source.sha256 };
+}
+
+const along = (path: readonly (readonly [number, number])[]) => (k: number) => path[Math.max(0, Math.min(path.length - 1, k))]!;
+
+/**
+ * Compose the everyday clips (src/everyday-clips.ts) after the recipes' `clips` and add them, each finished like those. A clip
+ * may be made from any before it, so the standing pose and the plain gaits come first in the table.
+ */
+async function everydayClips(rig: Rig, clips: KitClip[], failures: string[], stand: Composer["stand"], sockets: { id: string; translation: number[]; rotation: number[] }[]) {
+  const recordings = await motionTakes(), takes = new Map([...recordings].map(([name, text]) => [name, readTake(name, text)])), done = new Map(clips.map((clip) => [clip.name, clip]));
+  const grip = (id: string) => { const { translation, rotation } = sockets.find((socket) => socket.id === id)!; return { translation, rotation } as unknown as Composer["grips"]["l"]; };
+  const known = (name: string) => { const clip = done.get(name); if (!clip) throw new Error(`${name} is no clip made before it`); return clip; };
+  const composer: Composer = { rig, takes, stand, clip: (name) => known(name).clip, speed: (name) => Math.hypot(...known(name).velocity), grips: { l: grip("hand_l.weapon"), r: grip("hand_r.weapon") } };
+  for (const [name, spec] of Object.entries(EVERYDAY_CLIPS)) {
+    try {
+      const { clip, loop, path: gone, joins } = compose(composer, name, spec);
+      let finished = finishClip(rig, clip, { name, loop, ...(gone ? { path: gone } : {}) });
+      if (finished.feet?.speed) finished = { ...finishClip(rig, fromFootfall(rig, finished.clip, HUMANOID_LEGS), { name, loop }), slideBefore: finished.slideBefore };
+      const recorded = "take" in spec.base || spec.layers?.some(({ of }) => "take" in of), base = "clip" in spec.base ? known(spec.base.clip).entry : undefined;
+      const made: KitClip = { ...finished, ...(joins ? { joins } : {}), entry: { name, loop, ...spec.notes, source: recorded ? "cmu-mocap" : sourceOf(base!) } };
+      clips.push(made); done.set(name, made);
+      if (name === STANDING_CLIP) composer.stand = made.clip.poses[0]!;
+    } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
+  }
 }
 
 export async function buildHumanoidAnimations({ outDir, processorCheckout = process.env.ASSET_TOOLING_PROCESSOR_CHECKOUT_3DLAB ?? "", log = () => {} }: { outDir: string; processorCheckout?: string; log?: (line: string) => void }) {
@@ -151,7 +184,7 @@ export async function buildHumanoidAnimations({ outDir, processorCheckout = proc
   log("author the clips with the figure releases' recipes");
   const built = await buildFigureClips(root, {
     composed, figure: "male", processor, sources, limited: false, log: (line) => log(`[clips] ${line}`),
-    library: [...RANGER_CLIPS, ...KIT_LIBRARY_CLIPS], families: [...RANGER_CLIP_FAMILIES, ...KIT_CLIP_FAMILIES],
+    more: KIT_LIBRARY_CLIPS, families: [...RANGER_CLIP_FAMILIES, ...KIT_CLIP_FAMILIES],
   });
   const motion = JSON.parse((await resolveAssetObject(root, await rangerClipMotion(root, { character: built.animated, targetRig: built.targetRig, clips: built.clips, roles: true }))).toString("utf8"));
   const animated = await read(built.animated), animations = new Map(animated.getRoot().listAnimations().map((animation) => [animation.getName(), animation]));
@@ -162,13 +195,16 @@ export async function buildHumanoidAnimations({ outDir, processorCheckout = proc
   for (const entry of motion.clips as Json[]) {
     if (KIT_LEFT_OUT[entry.name]) continue;
     try {
-      clips.push({ ...finishClip(rig, denseClip(rig, animations.get(entry.name)!, 30, stand), { name: entry.name, loop: entry.loop }), entry });
+      clips.push({ ...finishClip(rig, denseClip(rig, animations.get(entry.name)!, 30, stand), { name: entry.name, loop: entry.loop }), entry: { ...entry, ...KIT_LIBRARY_NOTES[entry.name] } });
     } catch (error) { failures.push(error instanceof Error ? error.message : String(error)); }
   }
+  log(`compose ${Object.keys(EVERYDAY_CLIPS).length} everyday clips from recorded motion`);
+  await everydayClips(rig, clips, failures, stand, JSON.parse((await figureSockets("male", sources)).toString("utf8")).sockets);
   if (failures.length) throw new Error(`${failures.length} clips are not good enough to ship:\n${failures.join("\n")}`);
 
   const names = new Set(clips.map(({ name }) => name));
-  const entries: CatalogueClip[] = clips.map(({ name, clip, loop, full, feet, entry }) => catalogueClip({
+  const entries: CatalogueClip[] = clips.map(({ name, clip, loop, full, feet, entry, path: gone, joins }) => catalogueClip({
+    ...(gone ? { path: gone } : {}), ...(joins ? { joins } : {}),
     name, entry, loop, names, seconds: (clip.poses.length - 1) / clip.rate, ...(feet ? { feet } : {}), source: sourceOf(entry),
     layer: full ? { layer: "full" } : { layer: "part", from: name.startsWith("Grip_") ? `hand_${/_L$/.test(name) ? "l" : "r"}` : "spine_01" },
   }));
@@ -191,14 +227,14 @@ export async function buildHumanoidAnimations({ outDir, processorCheckout = proc
   if (problems.length) throw new Error(`the catalogue contradicts itself:\n${problems.join("\n")}`);
 
   log("put every clip on the woman's proportions");
-  const women = new Map(clips.map(({ name, clip, loop, full, velocity, entry }) => {
+  const women = new Map(clips.map(({ name, clip, loop, full, velocity, path: gone }) => {
     const seated = byName.get(name)!.anchors?.seatHeightMeters !== undefined || /^Ride_|^Mount_|^Dismount_|^Sleep_/.test(name);
-    return [name, retargetClip(rig, figures.female.rig, clip, { loop, velocity, keepHeight: seated, feet: full && standsOnGround(name) && entry !== undefined }).clip] as const;
+    return [name, retargetClip(rig, figures.female.rig, clip, { loop, velocity, keepHeight: seated, feet: full && standsOnGround(name), ...(gone ? { way: along(gone) } : {}) }).clip] as const;
   }));
 
   log("reduce every clip to the rigid figure");
-  const limbs = rigidRig(rig), stiff = new Map(clips.filter(({ name }) => familyOf(name).family !== "grips").map(({ name, clip, loop, velocity, feet }) =>
-    [name, rigidClip(rig, limbs, clip, { loop, velocity, feet: feet !== undefined })] as const));
+  const limbs = rigidRig(rig), stiff = new Map(clips.filter(({ name }) => familyOf(name).family !== "grips").map(({ name, clip, loop, velocity, feet, path: gone }) =>
+    [name, rigidClip(rig, limbs, clip, { loop, velocity, feet: feet !== undefined, ...(gone ? { way: along(gone) } : {}) })] as const));
 
   const documents: { key: string; variant: string; document: Document; attachments: { name: string; asset: AssetRef }[] }[] = [];
   const attach = async (name: string, value: unknown) => ({ name, asset: (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(value as never)}\n`), kind: name, mediaType: "application/json" })).asset });
@@ -250,7 +286,9 @@ async function writeDownloads(root: string, documents: readonly { key: string; v
   for (const { key, variant, document, attachments } of documents) {
     const small = cloneDocument(document).setLogger(new Logger(Logger.Verbosity.WARN)), base = `${key}.${variant}`, list = small.getRoot().listAnimations();
     const clips = list.map((animation) => ({ name: animation.getName(), durationSeconds: round4(clipDuration(animation)) }));
-    await small.transform(meshopt({ encoder: MeshoptEncoder, level: list.length ? "high" : "medium" }));
+    // Quantizing moves and scales the nodes of an unskinned mesh, and the rigid clips turn exactly those: that figure stays as it is.
+    const limbs = small.getRoot().listMeshes().length > 0 && !small.getRoot().listSkins().length;
+    if (!limbs) await small.transform(meshopt({ encoder: MeshoptEncoder, level: list.length ? "high" : "medium" }));
     const files = [`${base}.glb`];
     await writeFile(path.join(root, files[0]!), await io.writeBinary(small));
     for (const { name, asset } of attachments) { files.push(`${base}.${name}.json`); await writeFile(path.join(root, files.at(-1)!), await resolveAssetObject(root, asset)); }

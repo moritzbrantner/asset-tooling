@@ -3,7 +3,7 @@
 // parts of a rigid figure, and `fitRigidFigure` gives those to a figure with its own limb lengths. All three scale the
 // body's path by leg length and then stand the feet where the clip stood them, so a short figure takes short steps, at a
 // lower speed, without sliding.
-import { holdFeet, type Leg } from "./foot-contacts.js";
+import { holdFeet, type Leg, type Way } from "./foot-contacts.js";
 import {
   add, copyPose, cross, jointIndex, length, qinv, qmul, qunit, restPoseOf, rotate, scale, solveLimb, sub, unit, worldOf,
   type DenseClip, type Pose, type Q4, type Rig, type V3, type World,
@@ -35,13 +35,17 @@ export type RetargetOptions = {
   keepHeight?: boolean;
   /** Stand the feet again after the scaling (off for a clip whose feet are not on the ground). */
   feet?: boolean;
+  /** The way it goes when that is not at one speed: a start, a stop. */
+  way?: Way;
+  /** Hold the planted feet too; off when what goes over the ground is not known yet. */
+  hold?: boolean;
 };
 
 /**
  * `clip` of `from` on `to`. Every joint makes the same turn from its rest in the world as the source's, so rigs with other bone
  * axes agree as long as both rest in the same stance. Returns the clip and its velocity on the new figure.
  */
-export function retargetClip(from: Rig, to: Rig, clip: DenseClip, { loop, velocity = [0, 0], joints = {}, keepHeight = false, feet = true }: RetargetOptions): { clip: DenseClip; velocity: [number, number]; scale: number } {
+export function retargetClip(from: Rig, to: Rig, clip: DenseClip, { loop, velocity = [0, 0], joints = {}, keepHeight = false, feet = true, hold = true, way }: RetargetOptions): { clip: DenseClip; velocity: [number, number]; scale: number } {
   const named = (name: string) => joints[name] ?? name;
   const legsTo = HUMANOID_LEGS.map((leg) => ({ id: leg.id, hip: named(leg.hip), knee: named(leg.knee), ankle: named(leg.ankle), ...(leg.ball && to.index.has(named(leg.ball)) ? { ball: named(leg.ball) } : {}) }));
   const size = (legLength(to, legsTo[0]!) + legLength(to, legsTo[1]!)) / (legLength(from, HUMANOID_LEGS[0]!) + legLength(from, HUMANOID_LEGS[1]!));
@@ -82,7 +86,7 @@ export function retargetClip(from: Rig, to: Rig, clip: DenseClip, { loop, veloci
   const carried = (set: ReadonlySet<number>) => new Set(to.names.flatMap((_, j) => (source[j]! >= 0 && set.has(source[j]!) ? [j] : [])));
   let made: DenseClip = { name: clip.name, rate: clip.rate, poses, turns: carried(clip.turns), moves: carried(clip.moves) };
   const speed: [number, number] = [velocity[0] * size, velocity[1] * size];
-  if (clip.moves.has(hips.from) && feet) made = holdFeet(to, made, legsTo, { loop, velocity: speed, hips: named(HUMANOID_HIPS) });
+  if (clip.moves.has(hips.from) && feet && hold) made = holdFeet(to, made, legsTo, { loop, velocity: speed, hips: named(HUMANOID_HIPS), ...(way ? { way: (k) => [way(k)[0] * size, way(k)[1] * size] } : {}) });
   return { clip: made, velocity: speed, scale: size };
 }
 
@@ -142,7 +146,7 @@ function rigidFrom(place: Record<RigidJoint, V3>): Rig {
 }
 
 /** `clip` of the shared humanoid on the rigid figure of `rigidRig`: the fifteen parts' turns and the pelvis' place. */
-export function rigidClip(rig: Rig, rigid: Rig, clip: DenseClip, { loop, velocity = [0, 0], feet = true }: { loop: boolean; velocity?: readonly [number, number]; feet?: boolean }): DenseClip {
+export function rigidClip(rig: Rig, rigid: Rig, clip: DenseClip, { loop, velocity = [0, 0], feet = true, way }: { loop: boolean; velocity?: readonly [number, number]; feet?: boolean; way?: Way }): DenseClip {
   const rest = worldOf(rig, restPoseOf(rig)), J = (name: string) => jointIndex(rig, name);
   const down: V3 = [0, -1, 0], turnOf = (world: World, name: string) => qmul(world.r[J(name)]!, qinv(rest.r[J(name)]!));
   const line = (world: World, a: string, b: string) => sub(world.p[J(b)]!, world.p[J(a)]!);
@@ -195,7 +199,7 @@ export function rigidClip(rig: Rig, rigid: Rig, clip: DenseClip, { loop, velocit
       solveLimb(rigid, pose, chain, [at[0], at[1] - sole + rigidAnkle(rigid), at[2] - hipsRest[2]], { facing: now.r[chain[2]]! });
     }
   });
-  return holdFeet(rigid, made, RIGID_LEGS, { loop, velocity, hips: "pelvis" });
+  return holdFeet(rigid, made, RIGID_LEGS, { loop, velocity, hips: "pelvis", ...(way ? { way } : {}) });
 }
 const rigidAnkle = (rigid: Rig) => worldOf(rigid, restPoseOf(rigid)).p[jointIndex(rigid, "foot_l")]![1];
 

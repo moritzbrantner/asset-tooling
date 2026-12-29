@@ -1,0 +1,157 @@
+{
+  "repository": "una-dinosauria/cmu-mocap",
+  "commit": "09a07f54f3bbb58797325f009282d0b2048a2871",
+  "licence": "Free for research and commercial use, no restrictions (mocap.cs.cmu.edu)",
+  "evidence": "https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/READMEFIRST.txt",
+  "acknowledgement": "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.",
+  "files": {
+    "104_06": {
+      "sha256": "a3f17ca859b857d97772485c36e3d9d101f8da83b1a63c6daa2c469b45e96034",
+      "byteLength": 258853
+    },
+    "104_09": {
+      "sha256": "265fc645e97673de5511961befb73d968828c8c072d3357b8f227ed61ad09221",
+      "byteLength": 267844
+    },
+    "104_19": {
+      "sha256": "2f368aed30bd053a33ccf81c78825bb60ed9070fcde744cf6aa407fd23e841a4",
+      "byteLength": 691487
+    },
+    "104_48": {
+      "sha256": "d8afb66f1b6c8b606a0bf196f76856b11aa0b5c8305a2328f177b9f39dac412a",
+      "byteLength": 96018
+    },
+    "115_06": {
+      "sha256": "b9da524c185c1d8175df685d7b7013720a2a662bb1eaa96b1c1556456ab56431",
+      "byteLength": 274283
+    },
+    "137_28": {
+      "sha256": "10ee250f5676265860a4fa4bad8c5d74af7116c038f9fea998e1bbd7f4d395ad",
+      "byteLength": 2791961
+    },
+    "139_02": {
+      "sha256": "d6eef8f4ab182bef1bb5db0c46cbec0261b81a63ce1720b8a19777b7e79887a9",
+      "byteLength": 705155
+    },
+    "139_28": {
+      "sha256": "33518938c33f34c188c0e0e937b28f33db50033222ae6967f2b90d9d16625984",
+      "byteLength": 2235587
+    },
+    "140_01": {
+      "sha256": "0e877369973888a526fc9230661ab53c12cd1a20023a71e0a3abcc8c1507bbc5",
+      "byteLength": 635166
+    },
+    "140_08": {
+      "sha256": "70e80d6da7acbbf840eeb0b149715e5668dff0d18b15168d2a1ad82d3de8d30c",
+      "byteLength": 679448
+    },
+    "142_05": {
+      "sha256": "d956c0bc116ceb7091602550c9fa8d4061cccab66527c675c32e33be5d1dce2b",
+      "byteLength": 5062536
+    },
+    "142_07": {
+      "sha256": "8fa3b494faf90ca7c28db9d3846715f988745025288c53ae83e2fbcb421371e5",
+      "byteLength": 6310788
+    },
+    "142_09": {
+      "sha256": "f8afc94a8dfb4348328d620bcbddc3e2f50ff776c5ae41e62aecdc92a916c48a",
+      "byteLength": 2019742
+    },
+    "142_12": {
+      "sha256": "26709c8201006b1f2f68d35e5252445e0a9506e65c724f6200a00320759dcf03",
+      "byteLength": 3552038
+    },
+    "142_13": {
+      "sha256": "151f0bc7c95bea2c0d613f4213b194ac5b8aef8a3ee7a34a64fded28a6a0831c",
+      "byteLength": 3873342
+    },
+    "142_14": {
+      "sha256": "a3cdd9c495298b45f6c5c4648ccebb71b7876c81d5d2c07d529ab8603b684148",
+      "byteLength": 1262745
+    },
+    "16_21": {
+      "sha256": "fa1ac84e2efca453c4cd002b0d908f1e6c1fab4aa237898ac3ee5c80efdddd0e",
+      "byteLength": 236759
+    },
+    "35_01": {
+      "sha256": "91d947f840845d00054dd331cb7e5c6a0195ee56406dc43273dbdc26467bc066",
+      "byteLength": 270282
+    },
+    "35_17": {
+      "sha256": "50c6469efea1edbba0f7acd46b1fa72e0b74b78e1698aa1b441990bd2a78d730",
+      "byteLength": 129702
+    },
+    "40_10": {
+      "sha256": "bae07b3e33b646f7b6cc14af8b041bf7e126e4b15c6802cf32dbb484a0fe2ec1",
+      "byteLength": 4668859
+    },
+    "62_03": {
+      "sha256": "b6716408b39646d2367fc827babf055b132a433674027153d7a34761d36d5988",
+      "byteLength": 1054963
+    },
+    "62_07": {
+      "sha256": "92ede457be02699056e08e3d169e16e5cb10df273ed9c32d2de37e4588a358ab",
+      "byteLength": 848089
+    },
+    "62_21": {
+      "sha256": "d3f4cc9780557a73003d5eb3defd6feecbc05bd87bd995532c4171b931464b2d",
+      "byteLength": 2611538
+    },
+    "79_04": {
+      "sha256": "268766a01c8a74739fc7595091301172b2249292ce96f410a905322c99dd05b8",
+      "byteLength": 686886
+    },
+    "79_15": {
+      "sha256": "70b5556be11ed352986bbcf64ff50c5d6a933ad96bc90f36e6ba2dac83045921",
+      "byteLength": 657071
+    },
+    "79_34": {
+      "sha256": "3344f2bffe646626ebbae680a60b39f49f14d1509578b1c495d528b34ac28fbc",
+      "byteLength": 566891
+    },
+    "79_38": {
+      "sha256": "ba49954cb42ff35be0589f7f1d459717e6aad1cb886ed0f1ca4db30d68a47a6d",
+      "byteLength": 407636
+    },
+    "79_42": {
+      "sha256": "e615cef925180a2fac29cc4aac1388888cf5da334b7c39181d7d02afb98215a8",
+      "byteLength": 594966
+    },
+    "79_69": {
+      "sha256": "35c5a46c0d1042b4eb4c0c0d5e71319abb39b50b4587b10202127ee1cb1ef579",
+      "byteLength": 617575
+    },
+    "79_78": {
+      "sha256": "84df8b0f9660a2b890b6889d24e83cf85aff3942728296c9461a867db2d6c438",
+      "byteLength": 955280
+    },
+    "79_80": {
+      "sha256": "163330698c80705b731807603cd6243df18200d2b189188951b29f47a1da2f0f",
+      "byteLength": 740337
+    },
+    "80_12": {
+      "sha256": "4558dbf8e36dcbd3ea6bc40aeb893f1cf1631bc2845fe68c6fde49a2d79521e3",
+      "byteLength": 1221436
+    },
+    "80_34": {
+      "sha256": "75df9d363f14da08951c9f5625a9127d937f085ad089880f6e933042e7d38763",
+      "byteLength": 1583995
+    },
+    "81_05": {
+      "sha256": "de960294dea18c5b3d63dc3e9c7a38abe47323ce99bce573cc3abdc2c940c194",
+      "byteLength": 1042853
+    },
+    "81_08": {
+      "sha256": "661b493300d4b1dfc9768733a24e55fd92cfd42670ccfe06193fc94e45d9b3da",
+      "byteLength": 1055882
+    },
+    "82_08": {
+      "sha256": "5f3e7cbbd18456914f94f1e87d2da8515361e325467f86e06b0011ba201045de",
+      "byteLength": 1276110
+    },
+    "82_09": {
+      "sha256": "268c90bdbeebb171e0d3a9af97ff142578cb4ca72be02c0483682c9928ed044a",
+      "byteLength": 970586
+    }
+  }
+}

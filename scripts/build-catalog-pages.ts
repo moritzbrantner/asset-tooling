@@ -9,6 +9,7 @@ import {
 import { renderAnimationViewerHtml, renderRangerComparisonHtml } from "../src/animation-viewer-page.js";
 import { writeRangerComparisonData } from "../src/ranger-comparison.js";
 import { renderYoungResidentsHtml, writeYoungResidentsData } from "../src/young-residents-page.js";
+import { renderAnimationKitHtml, writeAnimationKitData } from "../src/animation-kit-page.js";
 import { writeSurfaceTrialPage } from "../src/surface-trial-page.js";
 import { writeTerrainWorkbenchPage } from "../src/terrain-workbench-page.js";
 import { writeMaterialPlaygroundPage } from "../src/material-playground-page.js";
@@ -117,6 +118,18 @@ if (!youngBuild.success) {
   throw new Error("young residents bundle failed:\n" + youngBuild.logs.map((entry) => entry.message).join("\n"));
 }
 
+// Animation kit: every clip of the animation kits on a mannequin, from the releases' downloads under ASSET_TOOLING_ANIMATION_KITS.
+const animationsRoot = path.join(outputRoot, "animations");
+const animationKits = await writeAnimationKitData({ outDir: animationsRoot, ...(process.env.ASSET_TOOLING_ANIMATION_KITS ? { source: process.env.ASSET_TOOLING_ANIMATION_KITS } : {}) });
+await writeFile(path.join(animationsRoot, "index.html"), renderAnimationKitHtml(), "utf8");
+const animationsBuild = await Bun.build({
+  entrypoints: [path.join(root, "src", "browser", "animation-kit.ts")],
+  outdir: animationsRoot, target: "browser", format: "esm", splitting: false, minify: true, sourcemap: "none", naming: "app.js",
+});
+if (!animationsBuild.success) {
+  throw new Error("animation kit bundle failed:\n" + animationsBuild.logs.map((entry) => entry.message).join("\n"));
+}
+
 // Terrain workbench (#127): one terrain patch recipe, rebuilt component by component like the CLI (#139).
 await writeTerrainWorkbenchPage({ repositoryRoot: root, outDir: path.join(outputRoot, "workbench", "terrain") });
 // Feedback kits preview (#144): every kit of the feedback-kits release at an exact time, freshly built from its recipe.
@@ -135,6 +148,7 @@ console.log(JSON.stringify({
   limestoneSurfaceTrial: surfaceTrial.status === "built" ? "built" : `results only: ${surfaceTrial.reason}`,
   rangerComparison: comparison.status === "built" ? "built" : `unavailable: ${comparison.reason}`,
   youngResidents: young.status === "built" ? "built" : `unavailable: ${young.reason}`,
+  animationKits: animationKits.length ? animationKits : "no kit given (ASSET_TOOLING_ANIMATION_KITS)",
   assets: galleryModel.assets.length,
   detailPages: galleryModel.assets.length,
   animationViewer: true,

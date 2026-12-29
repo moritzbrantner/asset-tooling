@@ -69,10 +69,13 @@ function groundVelocity(paths: readonly V3[][], floors: readonly number[], rate:
   return [middle(0), middle(1)];
 }
 
+/** How far the figure has got over the ground by frame k (x, z); a loop's frames go on past its end. */
+export type Way = (frame: number) => readonly [number, number];
+const steadyWay = (velocity: readonly [number, number], rate: number): Way => (k) => [velocity[0] * k / rate, velocity[1] * k / rate];
+
 /** The frames each leg is planted while the ground goes by at `ground`: runs of [first, last], past the end over a loop's seam. */
-function plantedFrames(paths: readonly V3[][], points: readonly SolePoint[], floors: readonly number[], legs: number, rate: number, ground: readonly [number, number], loop: boolean): [number, number][][] {
-  const count = paths[0]!.length, period = count - 1, speed = Math.hypot(...ground);
-  const allowed = 0.25 * speed + 0.12;
+function plantedFrames(paths: readonly V3[][], points: readonly SolePoint[], floors: readonly number[], legs: number, rate: number, gone: Way, loop: boolean): [number, number][][] {
+  const count = paths[0]!.length, period = count - 1;
   return Array.from({ length: legs }, (_, leg) => {
     const down = Array.from({ length: count }, () => false);
     points.forEach((point, index) => {
@@ -81,7 +84,8 @@ function plantedFrames(paths: readonly V3[][], points: readonly SolePoint[], flo
       for (let k = 0; k + 1 < count; k += 1) {
         if (path[k]![1] > floors[index]! + GROUND_REACH || path[k + 1]![1] > floors[index]! + GROUND_REACH) continue;
         const v = horizontal(scale(sub(path[k + 1]!, path[k]!), rate));
-        if (Math.hypot(v[0] - ground[0], v[1] - ground[1]) <= allowed) { down[k] = true; down[k + 1] = true; }
+        const [a, b] = [gone(k), gone(k + 1)], ground = [(a[0] - b[0]) * rate, (a[1] - b[1]) * rate];
+        if (Math.hypot(v[0] - ground[0]!, v[1] - ground[1]!) <= 0.25 * Math.hypot(...ground) + 0.12) { down[k] = true; down[k + 1] = true; }
       }
     });
     if (loop) down[period] = down[0]! || down[period]!, down[0] = down[period]!;
@@ -101,13 +105,13 @@ function plantedFrames(paths: readonly V3[][], points: readonly SolePoint[], flo
 }
 
 /** Measure `clip`'s feet. `travels` says whether the figure goes anywhere: a clip that does not has the ground standing still. */
-export function measureFeet(rig: Rig, clip: DenseClip, legs: readonly Leg[], { loop, travels }: { loop: boolean; travels: boolean }): FootMeasure {
+export function measureFeet(rig: Rig, clip: DenseClip, legs: readonly Leg[], { loop, travels, way }: { loop: boolean; travels: boolean; way?: Way }): FootMeasure {
   const points = solePoints(rig, legs), paths = trace(rig, clip, points);
   const lows = paths.map((path) => Math.min(...path.map((p) => p[1])));
   // A foot that never comes down (sitting on a high seat, hanging, lying) has no floor to stand on.
-  const floor = Math.min(...lows), floors = lows.map((low) => (low < Math.max(floor, 0) + 0.03 ? low : -Infinity));
+  const floor = Math.min(...lows), floors = lows.map((low) => (low < Math.max(floor, 0) + 0.05 ? low : -Infinity));
   const ground: [number, number] = travels ? groundVelocity(paths, floors, clip.rate) : [0, 0];
-  const planted = plantedFrames(paths, points, floors, legs.length, clip.rate, ground, loop);
+  const gone = way ?? steadyWay([-ground[0], -ground[1]], clip.rate), planted = plantedFrames(paths, points, floors, legs.length, clip.rate, gone, loop);
   const speed = Math.hypot(...ground), period = clip.poses.length - 1;
   let slide = 0;
   points.forEach((point, index) => {
@@ -117,7 +121,7 @@ export function measureFeet(rig: Rig, clip: DenseClip, legs: readonly Leg[], { l
       for (let k = from; k <= to; k += 1) {
         const p = paths[index]![loop ? k % period : k]!;
         if (p[1] > floors[index]! + GROUND_REACH * 0.4) continue;
-        spots.push([p[0] - ground[0] * k / clip.rate, p[2] - ground[1] * k / clip.rate]);
+        spots.push([p[0] + gone(k)[0], p[2] + gone(k)[1]]);
       }
       if (spots.length < 2) continue;
       const mean = [0, 1].map((axis) => spots.reduce((sum, s) => sum + s[axis]!, 0) / spots.length);
@@ -161,6 +165,8 @@ export type LockOptions = {
   loop: boolean;
   /** The figure's velocity over the ground: x and z, metres a second. */
   velocity: readonly [number, number];
+  /** The way it goes when that is not at one speed (a start, a stop); `velocity` is then not read. */
+  way?: Way;
   /** The joint that carries the body, lowered where a leg would not reach. */
   hips: string;
   /** Bring the soles that stand to the ground at y = 0. */
@@ -172,12 +178,12 @@ export type LockOptions = {
  * sole's point on the ground is off by, the leg follows, the foot keeps its turn, and between two stands the correction
  * passes over smoothly. The hips come down where a leg would not reach.
  */
-export function holdFeet(rig: Rig, clip: DenseClip, legs: readonly Leg[], { loop, velocity, hips, level = true }: LockOptions): DenseClip {
+export function holdFeet(rig: Rig, clip: DenseClip, legs: readonly Leg[], { loop, velocity, way, hips, level = true }: LockOptions): DenseClip {
   const points = solePoints(rig, legs), paths = trace(rig, clip, points), rate = clip.rate;
-  const count = clip.poses.length, period = count - 1, ground: [number, number] = [-velocity[0], -velocity[1]];
+  const count = clip.poses.length, period = count - 1, gone = way ?? steadyWay(velocity, rate);
   const lows = paths.map((path) => Math.min(...path.map((p) => p[1]))), floor = Math.min(...lows);
-  const floors = lows.map((low) => (low < Math.max(floor, 0) + 0.03 ? low : -Infinity));
-  const planted = plantedFrames(paths, points, floors, legs.length, rate, ground, loop);
+  const floors = lows.map((low) => (low < Math.max(floor, 0) + 0.05 ? low : -Infinity));
+  const planted = plantedFrames(paths, points, floors, legs.length, rate, gone, loop);
   const wrap = (k: number) => (loop ? ((k % period) + period) % period : k);
   // Per leg and frame, how the ankle has to move.
   const moves = legs.map((_, leg) => {
@@ -187,7 +193,7 @@ export function holdFeet(rig: Rig, clip: DenseClip, legs: readonly Leg[], { loop
     for (const [from, to] of planted[leg]!) {
       const frames = Array.from({ length: to - from + 1 }, (_, i) => from + i);
       // A point's place on the ground, and how much it stands on it: fully when level with the clip's floor.
-      const spot = (index: number, k: number): V3 => { const p = paths[index]![wrap(k)]!; return [p[0] - ground[0] * k / rate, p[1], p[2] - ground[1] * k / rate]; };
+      const spot = (index: number, k: number): V3 => { const p = paths[index]![wrap(k)]!, at = gone(k); return [p[0] + at[0], p[1], p[2] + at[1]]; };
       const weight = (index: number, k: number) => 1 - smooth((paths[index]![wrap(k)]![1] - Math.min(lows[heel]!, lows[ball]!) - 0.004) / (GROUND_REACH + 0.01));
       const mean = (value: (k: number) => V3, w: (k: number) => number) => {
         const total = frames.reduce((sum, k) => sum + w(k), 0);
@@ -251,4 +257,10 @@ export function holdFeet(rig: Rig, clip: DenseClip, legs: readonly Leg[], { loop
     joints.forEach((chain, leg) => solveLimb(rig, pose, chain, targets[k]![leg]!, { facing: worlds[k]!.r[chain[2]]! }));
   });
   return { ...clip, poses, turns: new Set([...clip.turns, ...joints.flat()]), moves: new Set([...clip.moves, ...(drop.some((d) => d > 1e-6) ? [hip] : [])]) };
+}
+
+/** A travelling loop starting where its first leg comes down, so every gait of a set is in the same phase at its start. */
+export function fromFootfall(rig: Rig, clip: DenseClip, legs: readonly Leg[]): DenseClip {
+  const at = measureFeet(rig, clip, legs, { loop: true, travels: true }).contacts[legs[0]!.id]![0]?.[0] ?? 0, period = clip.poses.length - 1, first = Math.round(at * clip.rate) % period;
+  return first ? { ...clip, poses: Array.from({ length: period + 1 }, (_, k) => copyPose(clip.poses[(first + k) % period]!)) } : clip;
 }

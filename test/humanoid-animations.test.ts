@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ANIMATION_CATALOGUE_SCHEMA, catalogueProblems, type AnimationCatalogue } from "../src/animation-catalogue.js";
 import { steadyArms } from "../src/arm-twist.js";
+import { EVERYDAY_CLIPS } from "../src/everyday-clips.js";
 import { closeLoop, holdFeet, loopGap, measureFeet } from "../src/foot-contacts.js";
 import { KIT_CHAINS, KIT_CLIP_FAMILIES, KIT_GAITS, KIT_LEFT_OUT, KIT_LIBRARY_CLIPS, catalogueClip, familyOf, tagsOf, travelOf } from "../src/humanoid-animation-kit.js";
 import { LIMB_NAMES } from "../src/humanoid-animation-fit.js";
@@ -136,7 +137,7 @@ test("a rigid figure takes the clip in its own names, front and limb lengths, wi
 });
 
 test("every clip of the figure releases has one family, words and, if it travels, a way", () => {
-  const names = [...RANGER_CLIP_FAMILIES, ...KIT_CLIP_FAMILIES].flatMap(({ clips }) => [...clips]).concat(KIT_LIBRARY_CLIPS.map(({ name }) => name)).filter((name) => !KIT_LEFT_OUT[name]);
+  const names = [...RANGER_CLIP_FAMILIES, ...KIT_CLIP_FAMILIES].flatMap(({ clips }) => [...clips]).concat(KIT_LIBRARY_CLIPS.map(({ name }) => name), Object.keys(EVERYDAY_CLIPS)).filter((name) => !KIT_LEFT_OUT[name]);
   assert.equal(new Set(names).size, names.length, "no clip is made twice");
   for (const name of names) { assert.ok(familyOf(name).family); assert.ok(tagsOf(name).length); }
   assert.deepEqual(travelOf("Walk_Bwd_Loop", true), [0, -1]);

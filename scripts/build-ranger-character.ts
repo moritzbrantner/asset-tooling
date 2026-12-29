@@ -883,9 +883,9 @@ export async function figureSockets(figure: RangerFigure, { restChange }: Awaite
  * with them (the same rig). The figure releases pass nothing else; the animation kit (scripts/build-humanoid-animations.ts)
  * adds its own library clips and families after them, so both ship the same recipes' output.
  */
-export async function buildFigureClips(root: string, { composed, embedInto = composed, figure, processor, sources, library = RANGER_CLIPS, families = RANGER_CLIP_FAMILIES, limited = true, log }: {
+export async function buildFigureClips(root: string, { composed, embedInto = composed, figure, processor, sources, library = RANGER_CLIPS, more = [], families = RANGER_CLIP_FAMILIES, limited = true, log }: {
   composed: AssetRef; embedInto?: AssetRef; figure: RangerFigure; processor: Awaited<ReturnType<typeof rangerProcessor>>;
-  sources: Awaited<ReturnType<typeof rangerSourceImporter>>; library?: readonly RangerClip[]; families?: readonly ClipFamily[];
+  sources: Awaited<ReturnType<typeof rangerSourceImporter>>; library?: readonly RangerClip[]; more?: readonly RangerClip[]; families?: readonly ClipFamily[];
   /** Hold every clip to the joint limits (#914). The animation kit steadies the arms itself and takes the recipes as they are. */
   limited?: boolean; log: (line: string) => void;
 }) {
@@ -901,7 +901,7 @@ export async function buildFigureClips(root: string, { composed, embedInto = com
   const sourceRigs: Partial<Record<string, AssetRef>> = {};
   const catalogIds = { clips: memberId(RANGER_MEMBERS.clips), clips2: memberId(RANGER_MEMBERS.clips2) };
   const clips: RangerBuiltClip[] = [];
-  for (const clip of library) {
+  const takeLibraryClip = async (clip: RangerClip) => {
     const lib = libraries[clip.library];
     const libraryAsset = loaded[clip.library] ??= await lib.member();
     const sourceInfo = { catalogId: catalogIds[clip.library] };
@@ -917,7 +917,8 @@ export async function buildFigureClips(root: string, { composed, embedInto = com
     }, processor);
     clips.push({ name: clip.name, library: clip.library, source, retargeted: single(retargeted), observations: retargeted.observations as Json,
       libraryAsset, sourceRig, hips: lib.hips, sourceInfo });
-  }
+  };
+  for (const clip of library) await takeLibraryClip(clip);
 
   log("embed clips (scene.embed.animation.gltf@1)");
   let animated = single(await cachedEmbed(root, {
@@ -957,6 +958,8 @@ export async function buildFigureClips(root: string, { composed, embedInto = com
           ...extra });
       }
     }
+    // The kit's own library clips come last: the recipes above are given the same figure as ever, so they make the same clips.
+    for (const clip of more) await takeLibraryClip(clip);
     // #914: the shipped clips stay inside the rig's joint limits; the authored families above were made from the
     // library clips as retargeted, and every clip is limited once, here.
     if (limited) await limitClipJoints(root, clips, targetRig, log);
