@@ -30,7 +30,7 @@ const RECIPE = {
   script: "levant_dromedary.py", tack: "levant_tack.py", rig: "animal_rig.py", clips: "animal_clips.py", behaviours: "animal_behaviours.py", bodies: "animal_bodies.py", birds: "animal_birds.py", skins: "animal_skins.py",
   species: "animal_species.py", bake: "skinned_bake.py",
 } as const;
-const GAITS = "animal-gaits.json";
+const GAITS = "animal-gaits.json", GAIT_FILE = "adapters/blender/animal-gaits.json";
 /** Seen from beside it and from its saddle: more than the animal kit's 900, and still one low surface. */
 export const DROMEDARY_TRIANGLES = { animal: 2100, tack: 3700 };
 
@@ -67,7 +67,7 @@ export async function buildLevantMounts({ outDir, log = () => {} }: { outDir: st
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
   const modules = Object.fromEntries(await Promise.all(Object.entries(RECIPE).map(async ([input, file]) => [input, { file, ...(await readBlenderRecipeSource(file)) }] as const)));
-  const gaits = await readFile(path.join(ROOT, "adapters/blender", GAITS)), blenderVersion = modules.script!.blenderVersion;
+  const gaits = await readFile(path.join(ROOT, GAIT_FILE)), blenderVersion = modules.script!.blenderVersion;
   log("make the dromedary");
   const { glb, observations } = await runBlenderRecipe(root, {
     workspace: path.join(root, "dromedary"), files: { ...Object.fromEntries(Object.values(modules).map(({ file, bytes }) => [file, bytes])), [GAITS]: gaits },
@@ -112,7 +112,7 @@ export async function buildLevantMounts({ outDir, log = () => {} }: { outDir: st
   } });
   return {
     ...packed, descriptor, catalogue, document, measured, triangles: triangles(document),
-    lineage: { release: LEVANT_MOUNTS_RELEASE, blenderVersion, recipe: { ...Object.fromEntries(Object.values(modules).map(({ file, sha256 }) => [`adapters/blender/${file}`, sha256])), [`adapters/blender/${GAITS}`]: sha256Bytes(gaits) } },
+    lineage: { release: LEVANT_MOUNTS_RELEASE, blenderVersion, recipe: { ...Object.fromEntries(Object.values(modules).map(({ file, sha256 }) => [`adapters/blender/${file}`, sha256])), [GAIT_FILE]: sha256Bytes(gaits) } },
   };
 }
 
