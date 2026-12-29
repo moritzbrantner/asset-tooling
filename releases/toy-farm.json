@@ -1,0 +1,10 @@
+{
+  "note": "My Farm's toy farm (docs/toy-farm.md): buildings, crops, goods, furniture, trees and cars in one Blender run with their icons, and six toy animals on the animal animation kit's skeletons and gaits, untextured, with the meshopt files the game downloads.",
+  "script": "scripts/build-toy-farm.ts",
+  "blender": true,
+  "budget": {
+    "materials": 1,
+    "textureMemoryMB": 0,
+    "downloadMB": 9
+  }
+}
