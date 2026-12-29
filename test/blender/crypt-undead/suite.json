@@ -1,0 +1,6 @@
+{
+  "note": "ARPG's undead: five Blender runs, two at a time, that bake their paint, and the KTX2 textures. Needs the network for the released pieces and movements.",
+  "timeout": 40,
+  "ktx": true,
+  "lfs": []
+}
