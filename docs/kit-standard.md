@@ -145,21 +145,34 @@ Every solid piece carries collision for the game's content build (mmorpg#683). I
 - `collisionProxies` boxes for buildings and props
 - a convex hull for compact rocks
 - `collisionMesh`, a closed outward-wound triangle mesh of at most 240 triangles, for concave natural shapes
-- `collisionPieces` beside a tree's `collisionMesh`, for a consumer whose player walks, jumps and climbs against it
+- `collisionPieces` beside the `collisionMesh` of a tree, a concave rock or a piece of dead wood, for a consumer whose player walks, jumps and climbs against it
 
-A tree's `collisionMesh` is one prism round the lower trunk. It keeps a body from walking through, but it stands 5 to 50 cm off the bark and is open above. `collisionPieces` follows the bark:
+A triangle mesh is hollow: a body that gets past its surface stays inside. `collisionPieces` is the same thing as solids, fitted to the full-detail model:
 
 ```json
 { "vertices": [[0.41, -0.295, 0.02], "..."], "pieces": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], "..."] }
 ```
 
-- Each piece is the convex hull of the vertices it names, a solid. Physics engines take the points as they are (Rapier's `convexHull`). Solids push out a body that has got into one, which a hollow mesh does not.
-- The pieces run along the trunk and the limbs while these are thicker than about 10 cm, limbs up to 8 m above the ground. Thinner wood is walk-through. Neighbours share their ring of vertices, so there is no gap or step between them. A trunk wide enough to hold a body also gets one column inside the others, which lets the body out sideways.
+- Each piece is the convex hull of the vertices it names, a solid. Physics engines take the points as they are (Rapier's `convexHull`). Solids push out a body that has got into one.
+- Where hundreds of trees or rocks stand, give a physics engine only those near the bodies.
+
+**Trees.** A tree's `collisionMesh` is one prism round the lower trunk. It keeps a body from walking through, but it stands 5 to 50 cm off the bark and is open above. Its pieces follow the bark:
+
+- They run along the trunk and the limbs while these are thicker than about 10 cm, limbs up to 8 m above the ground. Thinner wood is walk-through. Neighbours share their ring of vertices, so there is no gap or step between them. A trunk wide enough to hold a body also gets one column inside the others, which lets the body out sideways.
 - [`scripts/tree-collision.ts`](../scripts/tree-collision.ts) fits them. The recipe hands over the axes of its wood (`wood_axes` in `greyhaven_trees.py`), and the radii are measured on the full-detail bark round them. SpeedTree places its [collision capsules](https://docs.unity3d.com/speedtree-modeler/manual/collision-objects.html) the same way, from the thickest branches down.
 - On every tree, 19 in 20 points of the pieces lie within 5 cm of the bark, mostly within 3. The kits' Blender tests check it (`test/tree-collision-checks.ts`).
-- A tree has 1 to 30 pieces, an old one with many thick limbs up to about 160. Where hundreds of trees stand, give a physics engine only those near the bodies.
+- A tree has 1 to 30 pieces, an old one with many thick limbs up to about 160.
 
-Walk-through pieces such as grass and flowers declare that they have none. Leave soft aprons and small rubble out of the collision shape, so characters can walk onto them.
+**Rocks and dead wood** (`limestone-rocks`, the outcrops of `crag-kit`, `greyhaven-deadwood`):
+
+- [`scripts/convex-pieces.ts`](../scripts/convex-pieces.ts) hands the delivered full-detail model to [CoACD](https://github.com/SarahWeiii/CoACD), the usual tool for approximate convex decomposition (Wei et al., SIGGRAPH 2022, MIT), pinned in [`src/coacd.ts`](../src/coacd.ts) and run in Blender's own Python by [`convex_pieces.py`](../adapters/blender/convex_pieces.py). Fetch it once with `bun scripts/install-coacd.ts`; CI does.
+- CoACD's hulls only ever stand out of the model. So every open face then goes half the way back to the surface behind it, at most 6 cm. A third as many pieces fit as well as CoACD's own at a finer cut.
+- On every piece, 19 in 20 points of the drawn surface and of the solids lie within 5 cm of each other, mostly within 4, and no solid stands out by more than 20 cm, in practice 15. The kits' Blender tests check it (`test/convex-pieces-checks.ts`).
+- A block has 3 to 27 pieces, an outcrop 28 to 191, a log 9 to 21. The loose stones round a rock are a piece each when they stand 10 cm above the ground. Joints between pieces stay closed.
+- `threshold` in a kit's `convexPieces` is CoACD's concavity in metres, about four times how far the solids stray: 0.1 for wood, 0.15 for blocks, 0.2 for outcrops. A smaller one gives more pieces. `thin` leaves out twigs thinner than that, so nobody catches on one. `hollow` fills a hollow log.
+- [V-HACD](https://github.com/kmammou/v-hacd) 4 was tried too, because `vhacd-js` runs without Blender. On `outcrop-2`, before the fitting, 19 in 20 points of its 64 pieces lay within 12 cm of the rock, and of CoACD's 40 within 8. It gave up on the oak log.
+
+Walk-through pieces such as grass and flowers declare that they have none. Leave soft aprons and small rubble out of a `collisionMesh`, so characters can walk onto them.
 
 ### Cost limits
 

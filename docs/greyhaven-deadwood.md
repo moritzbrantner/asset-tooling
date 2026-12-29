@@ -42,6 +42,8 @@ Metres, +Y up, right-handed. Each key is `greyhaven-deadwood.kit.<piece>`. The g
 | `branch-pile` | 2.5 × 2.7 × 0.7 | nineteen scanned branches heaped across each other | 1,931 / 675 / 188 | none (walk-through) |
 | `branches-scatter` | 2.6 × 2.3 × 0.3 | eleven branches flat on the ground | 988 / 344 / 93 | none (walk-through) |
 
+The six solid pieces also carry [`collisionPieces`](kit-standard.md#collision): convex solids on the wood as it is drawn, 21, 9, 16, 21, 8 and 48 of them in the table's order. The hollow log's hollow is filled, and twigs and roots thinner than 10 cm are left out.
+
 The descriptor (the `greyhaven-deadwood-descriptor` attachment on the first piece) has the exact values.
 
 **Origins.** Logs lie along X with the origin at the centre of their footprint on the ground, sunk 6 to 14 cm. Stumps stand on the origin with the root flare 0.25 m below it. The root plate stands across X with its foot on the origin, 0.25 m buried, and its trunk stub leaving towards +X: lay a log beyond the stub to finish the fallen tree. Branch piles and scatters centre on the origin.
@@ -61,12 +63,12 @@ The descriptor (the `greyhaven-deadwood-descriptor` attachment on the first piec
 
 `CELLS` at the top of the recipe sets each piece's size, pose, moss, triangles and texels; the colours, `BARKS` and `MARGIN` stand beside it. To lay another scan, catalogue its five files (`bun scripts/promote-catalog-lfs-source.ts <id> --from <file>`), add it to `DEADWOOD_SCANS` and the recipe's `SCANS`, and give a piece `"kind": "scan"`. Another species' stump is a `BARKS` entry and a `tube`.
 
-[`test/blender/greyhaven-deadwood/greyhaven-deadwood.test.ts`](../test/blender/greyhaven-deadwood/greyhaven-deadwood.test.ts) checks the bundle, both materials and their normal spaces, triangle limits, levels and distances, one connected surface per stump, closed outward-wound collision on solid pieces, none on the branches, the sources' licence and the cost limit.
+[`test/blender/greyhaven-deadwood/greyhaven-deadwood.test.ts`](../test/blender/greyhaven-deadwood/greyhaven-deadwood.test.ts) checks the bundle, both materials and their normal spaces, triangle limits, levels and distances, one connected surface per stump, closed outward-wound collision on solid pieces and convex pieces within 5 cm of the wood, none on the branches, the sources' licence and the cost limit.
 
 Review images are in [`review/greyhaven-deadwood/`](../review/greyhaven-deadwood/): `logs.jpg`, `stumps.jpg`, `root-plate.jpg` and `branches.jpg` from about 3 m, `lods.jpg` with the oak log's three levels (full detail in front), rendered with Cycles on a plain ground; and `worldgen.jpg`, the oak log in worldgen before and after.
 
 ## What a consumer needs
 
 - Load `greyhaven-deadwood.kit.tar` through the bundle importer and read each material's normal space as it states it. Add no tiling bark detail and no material moss: both are in the maps.
-- Read the descriptor for each piece's `lods` and pick levels by distance; feed `collisionMesh` to the content build for the six solid pieces, and nothing for the two walk-through ones.
+- Read the descriptor for each piece's `lods` and pick levels by distance; feed `collisionMesh` to the content build for the six solid pieces, or `collisionPieces` where a body runs and jumps against them, and nothing for the two walk-through ones.
 - Place it: logs and stumps under broadleaf and pine canopy and along wetland edges, a root plate with a log beyond its stub, branch piles at trunk feet and clearings, scatter anywhere under trees. Sink pieces a few centimetres on slopes.

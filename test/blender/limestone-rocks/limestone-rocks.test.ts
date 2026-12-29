@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { assertMossSites, assertTrunk } from "../../attach-site-checks.ts";
+import { assertConvexPieces, convexFit } from "../../convex-pieces-checks.ts";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
@@ -177,6 +178,7 @@ test("the recipe builds a verified kit on one atlas within its limits", {
       }
       assert.ok(faces.length <= 240, `${entry.role}: ${faces.length} collision triangles`);
       assert.ok(signed > enclosed * 0.5 && signed < enclosed * 1.3, `${entry.role}: collision encloses ${signed.toFixed(1)} m³ of the rock's ${enclosed.toFixed(1)} m³`);
+      assertConvexPieces(entry.key, entry.collisionPieces, convexFit(built.documents[entry.role as (typeof LIMESTONE_PARTS)[number]], entry.collisionPieces), 120);
     }
 
     // Pack Atlas in a graph gives the kit's own atlas (#1263): the same rectangles, UVs and normal and roughness images.

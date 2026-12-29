@@ -36,6 +36,7 @@ import {
 import type { AssetRef } from "../src/operations.js";
 import { GREYHAVEN_MOSS, kitSurfaceDetail, writeVertexMasks, type KitSurfaceDetailSpec } from "../src/surface-detail.ts";
 import { ROCK_MOSS_MASK, withLightingAttributes } from "./baked-rock-kit.ts";
+import { CONVEX_PIECES_RULE, convexLineage, convexPieces } from "./convex-pieces.ts";
 import { TERRAIN_KTX2, TERRAIN_TEXTURE_POLICY, encodeKtx2 } from "./build-greyhaven-terrain.ts";
 import type { TextureEncoding } from "./pack-downloads.ts";
 
@@ -131,6 +132,8 @@ export const CRAG_OUTCROP_SURFACE_DETAIL: KitSurfaceDetailSpec = {
 export const CRAG_OUTCROP_OBJECT = { material: "outcrop-rock-object", variants: ["default", "lod1"] } as const;
 /** nature_lod.py's rock levels (lod1 to lod3): the collapse keeps the baked UVs, so every level shares LOD0's maps. */
 const CRAG_OUTCROP_LOD_RATIOS = [0.48, 0.235, 0.115] as const;
+/** How the outcrops' `collisionPieces` are cut (convex-pieces.ts), as the limestone outcrops' are. */
+const CRAG_OUTCROP_CUT = { threshold: 0.2 } as const;
 /** cliff_outcrop.py exports no tangents: the normal map uses the generated tangent space, as the nature rocks do. */
 const OUTCROP_VALIDATOR_WARNINGS = ["MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"];
 
@@ -565,11 +568,13 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
     const levels = outcrops.filter((o) => o.part === part);
     const bounds = documentBounds(levels[0]!.document);
     const { fit, bury, collisionMesh } = levels[0]!.observations;
+    log(`fit outcrop ${part}'s convex collision pieces`);
+    const collisionPieces = await convexPieces(root, { workspace: path.join(root, "pieces", `outcrop-${part}.collision`), key: cragOutcropKey(part), document: levels[0]!.document, cut: CRAG_OUTCROP_CUT });
     log(`measure outcrop ${part}'s LOD silhouettes`);
     const lodChain = await measuredChain(cragOutcropKey(part), levels, bounds, CRAG_OUTCROP_LOD_CHAIN_DISTANCES);
     const own = outcropDetail.entries[cragOutcropKey(part)];
     outcropEntries.push({
-      key: cragOutcropKey(part), role: part, kind: "outcrop", triangles: triangles(levels[0]!.document), bounds, fit, bury, collisionMesh, lods: selectionLods(levels.slice(0, 3), bounds), lodChain,
+      key: cragOutcropKey(part), role: part, kind: "outcrop", triangles: triangles(levels[0]!.document), bounds, fit, bury, collisionMesh, collisionPieces, lods: selectionLods(levels.slice(0, 3), bounds), lodChain,
       ...mossSitesEntry(levels[0]!.document, CRAG_RELEASE),
       ...lodBakeEntry(cragOutcropKey(part)), ...(own ? { surfaceDetail: { ...own, [CRAG_OUTCROP_OBJECT.material]: own["outcrop-rock"]! } } : {}),
     });
@@ -643,6 +648,7 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
     outcrops: {
       frame: "Freestanding rock with its origin on the ground at the footprint centre, +Y up. The foot runs `bury` metres below y = 0, so it meets uneven ground. Scale to the rock's own footprint and height; `fit` gives the unscaled radii, height and lean (x, z metres at the top).",
       use: "Each outcrop's maps are baked with its foot and crown blending into the terrain's grass, gravel and moss, in mmorpg's ground palette. `collisionMesh` is a closed triangle mesh (metres, this frame, +Y up, wound outward) that follows the rock: a consumer's content build scales it with the placement to generate the rock's collision, which the consumer owns and reviews.",
+      collisionPieces: CONVEX_PIECES_RULE,
       objectSpace: {
         material: CRAG_OUTCROP_OBJECT.material, levels: ["lod0", "lod1"],
         rule: "LOD0 and lod1 also ship as `default.baked` and `lod1.baked` (each outcrop's lodBake.levels): the same mesh and UVs on outcrop-rock-object, outcrop-rock's colour and roughness with a normal map baked from the rock's sculpt in object space (extras.normalMapSpace \"object\": the mesh's local normal x 0.5 + 0.5, linear, glTF's +Y-up frame; no tangents). The tangent-space outcrop-rock levels stay for consumers that read every normal map in tangent space; a consumer that reads object-space maps draws the baked variants instead.",
@@ -667,7 +673,7 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
       recipe: { script: "adapters/blender/crag.py", sha256: source.sha256, common: { script: "adapters/blender/kit_common.py", sha256: common.sha256 }, blenderVersion: source.blenderVersion },
       outcrops: {
         script: "adapters/blender/cliff_outcrop.py", sha256: outcropSource.sha256, limestone: { script: "adapters/blender/limestone_rocks.py", sha256: limestoneSource.sha256 },
-        lod: { script: "adapters/blender/nature_lod.py", sha256: lodSource.sha256 },
+        lod: { script: "adapters/blender/nature_lod.py", sha256: lodSource.sha256 }, collisionPieces: await convexLineage(),
       },
       lodBake: baked.recipe,
       objectSpace: { script: "adapters/blender/lod_bake.py", sha256: lodBakeSource.sha256, material: CRAG_OUTCROP_OBJECT.material },

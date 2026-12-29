@@ -6,6 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { assertMossSites, assertTrunk } from "../../attach-site-checks.ts";
+import { assertConvexPieces, convexFit } from "../../convex-pieces-checks.ts";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -170,6 +171,7 @@ test("the crag recipe builds a verified KTX2 bundle with shared textures, climbi
       }
       assert.ok(faces.length <= 240, `${entry.role}: ${faces.length} collision triangles`);
       assert.ok(signed > enclosed * 0.55 && signed < enclosed * 1.25, `${entry.role}: collision encloses ${signed.toFixed(1)} m³ of the rock's ${enclosed.toFixed(1)} m³`);
+      assertConvexPieces(entry.key, entry.collisionPieces, convexFit(built.documents[`outcrop-${entry.role}.default`]!, entry.collisionPieces), 240);
     }
     const asset = Object.fromEntries(d.assets.map((a: any) => [a.role, a]));
     for (const part of CRAG_MODULES) {

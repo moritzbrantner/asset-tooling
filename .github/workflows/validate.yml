@@ -294,6 +294,16 @@ jobs:
       - name: Acquire pinned MTree
         if: steps.passed.outputs.hit != 'true'
         run: echo "ASSET_TOOLING_MTREE_ARCHIVE=$(bun scripts/install-mtree.ts "$RUNNER_TEMP/mtree/modular_tree.zip")" >> "$GITHUB_ENV"
+      # #1513: CoACD cuts the rocks' and the dead wood's collision pieces; the same check against src/coacd.ts's pin.
+      - name: Cache the pinned CoACD wheel
+        if: steps.passed.outputs.hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/coacd
+          key: coacd-${{ hashFiles('src/coacd.ts') }}
+      - name: Acquire pinned CoACD
+        if: steps.passed.outputs.hit != 'true'
+        run: echo "ASSET_TOOLING_COACD_WHEEL=$(bun scripts/install-coacd.ts "$RUNNER_TEMP/coacd/coacd.whl")" >> "$GITHUB_ENV"
       - name: Install KTX-Software
         if: steps.passed.outputs.hit != 'true' && matrix.ktx
         env:

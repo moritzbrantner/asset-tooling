@@ -7,7 +7,7 @@ import { barkIslands, type CollisionPieces, type WoodAxis } from "../scripts/tre
 
 type Solid = { planes: { normal: Vector3; constant: number }[]; faces: Triangle[]; low: Vector3; high: Vector3 };
 
-const vector = (p: readonly number[]) => new Vector3(p[0], p[1], p[2]);
+export const vector = (p: readonly number[]) => new Vector3(p[0], p[1], p[2]);
 
 /** Each piece as the solid a physics engine makes of it. */
 export function solids({ vertices, pieces }: CollisionPieces): Solid[] {
@@ -22,14 +22,14 @@ export function solids({ vertices, pieces }: CollisionPieces): Solid[] {
 }
 
 /** How deep a point lies in a solid (metres); negative outside it. */
-function depth(p: Vector3, { planes }: Solid): number {
+export function depth(p: Vector3, { planes }: Solid): number {
   let least = Infinity;
   for (const { normal, constant } of planes) least = Math.min(least, constant - normal.dot(p));
   return least;
 }
 
 /** Points spread over a triangle, about `spacing` apart. */
-function* spread({ a, b, c }: Triangle, spacing: number): Generator<Vector3> {
+export function* spread({ a, b, c }: Triangle, spacing: number): Generator<Vector3> {
   const n = Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / spacing));
   for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) {
     const [s, t] = [(i + 1 / 3) / n, (j + 1 / 3) / n];
@@ -41,7 +41,7 @@ function* spread({ a, b, c }: Triangle, spacing: number): Generator<Vector3> {
 const FAR = 0.5;
 
 /** The distance from a point to the nearest of `triangles`, up to `FAR`. */
-function nearest(triangles: Triangle[]): (p: Vector3) => number {
+export function nearest(triangles: Triangle[]): (p: Vector3) => number {
   const cells = new Map<string, Triangle[]>();
   const cell = (v: number) => Math.floor(v / FAR);
   for (const triangle of triangles) {
@@ -65,7 +65,7 @@ export type Fit = {
   proud: Stray;
 };
 
-function stray(list: { off: number; at: Vector3 }[]): Stray {
+export function stray(list: { off: number; at: Vector3 }[]): Stray {
   const sorted = list.toSorted((a, b) => a.off - b.off);
   const at = sorted.at(-1)?.at ?? new Vector3();
   return { p95: sorted[Math.floor(sorted.length * 0.95)]?.off ?? 0, most: sorted.at(-1)?.off ?? 0, at: at.toArray().map((v) => Math.round(v * 100) / 100) };

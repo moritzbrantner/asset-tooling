@@ -3,6 +3,7 @@
 // halve, distance switch points scaled by size, closed collision meshes on the solid pieces and none on the walk-through
 // branches. The build skips unless ASSET_TOOLING_BLENDER names a Blender; it needs the hydrated scans (suite.json).
 import { NodeIO } from "@gltf-transform/core";
+import { Vector3 } from "three";
 import { barkIslands } from "../../wood-connectivity.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -14,8 +15,10 @@ import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBu
 import { scaledLodDistances } from "../../../src/kit-bundle.js";
 import {
   DEADWOOD_BRANCH_MATERIAL, DEADWOOD_DESCRIPTOR_ATTACHMENT, DEADWOOD_KIT, DEADWOOD_LOD_DISTANCES, DEADWOOD_MATERIAL, DEADWOOD_PIECES, DEADWOOD_RELEASE, DEADWOOD_SCANS,
-  DEADWOOD_TRIANGLES, DEADWOOD_WALK_THROUGH, buildGreyhavenDeadwood, createDeadwoodSpec, deadwoodKey,
+  DEADWOOD_TRIANGLES, DEADWOOD_WALK_THROUGH, buildGreyhavenDeadwood, createDeadwoodSpec, deadwoodKey, type DeadwoodPiece,
 } from "../../../scripts/build-greyhaven-deadwood.ts";
+import { assertConvexPieces, convexFit } from "../../convex-pieces-checks.ts";
+import { depth, solids } from "../../tree-collision-checks.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
 test("the deadwood spec runs the packaged recipe for exactly one piece, with its scans", () => {
@@ -107,7 +110,15 @@ test("the recipe builds a verified kit from scans on one atlas within its limits
       if (DEADWOOD_WALK_THROUGH.includes(asset.role)) {
         assert.equal(asset.collision, "none", `${asset.key} is walk-through`);
         assert.equal(asset.collisionMesh, undefined);
+        assert.equal(asset.collisionPieces, undefined);
         continue;
+      }
+      // Convex solids on the wood as it is drawn; the hollow log's hollow is filled.
+      const cores = asset.role === "log-hollow" ? [asset.collisionMesh] : [];
+      assertConvexPieces(asset.key, asset.collisionPieces, convexFit(built.documents[asset.role as DeadwoodPiece], asset.collisionPieces, { cores }), 60);
+      if (asset.role === "log-hollow") {
+        const middle = solids(asset.collisionPieces).filter((solid) => depth(new Vector3(0, 0.38, 0), solid) > 0);
+        assert.ok(middle.length > 0, "the hollow log is solid in its middle");
       }
       // Solid: a closed, outward-wound collision mesh of at most 240 triangles, every edge shared twice, that a
       // character can step or climb onto (it never stands taller than the piece).

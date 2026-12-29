@@ -18,7 +18,9 @@ import { canonicalJson } from "../src/canonical.js";
 import { createAssetCatalog } from "../src/catalog.js";
 import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { sha256Bytes } from "../src/hash.js";
+import { CONVEX_PIECES_RULE, convexLineage, convexPieces, type ClosedMesh, type ConvexCut } from "./convex-pieces.ts";
 import { MOSS_SITES_RULE, mossSitesEntry } from "./rock-moss-sites.ts";
+import type { CollisionPieces } from "./tree-collision.ts";
 import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, scaledLodDistances, single, triangles, type KitPart } from "../src/kit-bundle.js";
 import { checkLodChain, checkLodChainDocuments, KIT_LOD_POLICY, LOD_IRREDUCIBLE_TRIANGLES, LOD_TIER_NAMES, lodChain, type LodChain } from "../src/kit-lod-policy.js";
 import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
@@ -84,6 +86,11 @@ export type BakedRockKit<Part extends string> = {
    * kit material's masks and fields.
    */
   lodBake?: { material: string; levels: Readonly<Partial<Record<"lod1" | "lod2" | "lod3", number>>>; /** Bake from the recipe's own sculpt (part "bake"), not LOD0. */ source?: "sculpt" };
+  /**
+   * The pieces that also carry `collisionPieces` (convex-pieces.ts), and how each is cut. `hollow` pieces are filled with
+   * their `collisionMesh`, which runs through the hollow, so they are solid.
+   */
+  convexPieces?: { cuts: Readonly<Partial<Record<Part, ConvexCut>>>; hollow?: readonly Part[] };
 };
 
 export type StepsPiece = {
@@ -440,6 +447,13 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
   // The baked pages read the kit material's fields: the detail normal has faded out where they are drawn; the moss shows.
   if (detail && baked) for (const page of baked.pages) if (detail.fields.materials[kit.material]) detail.fields.materials[page.material] = detail.fields.materials[kit.material]!;
   const pageOf = (level: { cell: { page: number } }) => baked!.pages[level.cell.page]!.material;
+  const convex: Partial<Record<Part, CollisionPieces>> = {};
+  for (const [part, cut] of Object.entries(kit.convexPieces?.cuts ?? {}) as [Part, ConvexCut][]) {
+    log(`fit ${part}'s convex collision pieces`);
+    const { document, observations } = pieces.find((piece) => piece.part === part && piece.variant === "default")!;
+    const cores = kit.convexPieces!.hollow?.includes(part) ? [observations.collisionMesh as ClosedMesh] : [];
+    convex[part] = await convexPieces(root, { workspace: path.join(root, "pieces", `${part}.collision`), key: bakedRockKey(kit, part), document, cores, cut });
+  }
   const assets = kit.parts.map((part) => {
     const levels = pieces.filter((piece) => piece.part === part && piece.variant !== "lod3");
     const bounds = documentBounds(levels[0]!.document);
@@ -451,6 +465,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
       key: bakedRockKey(kit, part), role: part, kind: bakedRockKind(part), triangles: triangles(levels[0]!.document), bounds, fit, bury,
       footprint: { width: round(bounds.max[0] - bounds.min[0]), depth: round(bounds.max[2] - bounds.min[2]), height: round(bounds.max[1]) },
       ...(collisionProxies ? { collisionProxies } : collisionMesh ? { collisionMesh } : { collision: "none" }),
+      ...(convex[part] ? { collisionPieces: convex[part] } : {}),
       ...(interior ? { interior } : {}),
       // Where the moss kit's top-cap lies (#1135): on the solid pieces, not on walk-on debris.
       ...(collisionMesh || collisionProxies ? mossSitesEntry(levels[0]!.document, kit.release) : {}),
@@ -469,6 +484,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
   });
   const descriptor = {
     schema: kit.descriptorSchema, units: "metre", up: "+Y", handedness: "right", origin: "footprint-base-center", placement: kit.placement, mossSites: MOSS_SITES_RULE,
+    ...(kit.convexPieces ? { collisionPieces: CONVEX_PIECES_RULE } : {}),
     lodSelection: {
       metric: "projected-bounding-sphere-height-fraction", referenceFovYDegrees: LOD_REFERENCE_FOV_Y,
       rule: "Use the first level whose minScreenSize is at most the asset's projected bounding-sphere diameter divided by the viewport height (radius / (distance * tan(fovY / 2)), scaled by the instance scale). referenceMaxDistance is the distance in metres at which that level ends for an unscaled instance at referenceFovYDegrees.",
@@ -493,6 +509,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
       return [name, { sourceId, license: catalogued.license.spdx, asset: inputAssets[name] }];
     })),
     ...(kit.steps ? { steps: stepLineage } : {}),
+    ...(kit.convexPieces ? { collisionPieces: await convexLineage() } : {}),
     // Which scans and scan members each piece is built from (#1139).
     ...(pieces.some((piece) => piece.observations.scans) ? {
       scans: Object.fromEntries(pieces.filter((piece) => piece.variant === "default").map((piece) => [piece.part, piece.observations.scans ?? []])),
@@ -509,7 +526,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
   return {
     ...packed, descriptor,
     documents: Object.fromEntries(pieces.filter((piece) => piece.variant === "default").map((piece) => [piece.part, piece.document])) as Record<Part, Document>,
-    lineage: { recipe: lineage.recipe, ...(baked ? { lodBake: baked.recipe } : {}), release, descriptor: descriptorAsset, ...(layered ? { surface: layered.lineage } : {}), sources: lineage.sources, ...(lineage.steps ? { steps: lineage.steps } : {}), ...(lineage.scans ? { scans: lineage.scans } : {}) },
+    lineage: { recipe: lineage.recipe, ...(baked ? { lodBake: baked.recipe } : {}), release, descriptor: descriptorAsset, ...(layered ? { surface: layered.lineage } : {}), sources: lineage.sources, ...(lineage.steps ? { steps: lineage.steps } : {}), ...(lineage.collisionPieces ? { collisionPieces: lineage.collisionPieces } : {}),...(lineage.scans ? { scans: lineage.scans } : {}) },
   };
 }
 
