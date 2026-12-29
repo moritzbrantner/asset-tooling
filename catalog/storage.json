@@ -633,6 +633,18 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "opengameart.free-low-poly-vehicles-pack",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.free-low-poly-vehicles-pack/free_low_poly_vehicles_pack_by_rgsdev.zip"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.lowpoly-public-transport",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.lowpoly-public-transport/Public Transport_0.zip"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "opengameart.quail-sound-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/opengameart.quail-sound-ogg/quail_0.ogg"

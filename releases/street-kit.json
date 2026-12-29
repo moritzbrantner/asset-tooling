@@ -1,0 +1,11 @@
+{
+  "script": "scripts/build-street-kit.ts",
+  "blender": true,
+  "ktx": true,
+  "timeoutMinutes": 30,
+  "budget": {
+    "materials": 8,
+    "textureMemoryMB": 60,
+    "downloadMB": 5
+  }
+}
