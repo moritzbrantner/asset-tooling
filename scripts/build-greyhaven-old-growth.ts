@@ -27,6 +27,7 @@ import { MTREE_SOURCE, readMtreeArchive } from "../src/mtree.js";
 import type { AssetRef } from "../src/operations.js";
 import { executeGltfProductionImportOperation } from "../src/gltf-production-operations.js";
 import { NATURE_CHAIN_DISTANCES, NATURE_IMPOSTORS } from "../src/greyhaven-nature-lods.ts";
+import { COLLISION_PIECES_RULE, treeCollisionPieces, type WoodAxis } from "./tree-collision.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 export const OLD_GROWTH_TREES = ["ancient-oak", "ancient-beech", "ancient-yew"] as const;
@@ -225,6 +226,7 @@ export async function buildGreyhavenOldGrowth({ outDir, log = () => {} }: { outD
       key: oldGrowthKey(piece), kind: piece, triangles: triangles(document), bounds,
       footprint: { width: round(bounds.max[0] - bounds.min[0]), depth: round(bounds.max[2] - bounds.min[2]), height: round(bounds.max[1]) },
       ...(OLD_GROWTH_COLLIDERS.includes(piece) ? { collisionMesh: observations.collisionMesh } : { collision: "none" }),
+      ...(isTree(piece) ? { collisionPieces: treeCollisionPieces(document, observations.wood as WoodAxis[]) } : {}),
       ...(chained ? { lodChain: chained.chain } : scatterLods(bounds, levels.map((item) => ({ variant: item.variant, triangles: triangles(item.document) })))),
     };
   });
@@ -235,6 +237,7 @@ export async function buildGreyhavenOldGrowth({ outDir, log = () => {} }: { outD
       + "circle free for a trunk, so place it at a tree's foot; `roots-over-stone` grips `boulder-mossy` from -X: place both with the same transform, -X towards the tree.",
     collision: "Trees carry `collisionMesh`, a closed, outward-wound tube round the trunk to its first fork (at most 3 m); `boulder-mossy` "
       + "its convex hull. Crowns, buttresses, roots, stones, pebbles, branches and ferns are walk-through (`collision: \"none\"`).",
+    collisionPieces: COLLISION_PIECES_RULE,
     lodPolicy: KIT_LOD_POLICY,
     lodSelection: SCATTER_LOD_SELECTION,
     foliage: OLD_GROWTH_FOLIAGE_CONVENTIONS,

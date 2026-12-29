@@ -3,9 +3,11 @@
 // switch distances and trunk collision, three individuals of each tree and the wind's hierarchy on every vertex (_WIND, #987), both atlases'
 // normal maps on exported tangents (#1023), and the litter on the scatter LOD exception. The build skips unless ASSET_TOOLING_BLENDER
 // names a Blender; it needs the hydrated Quaternius bark and its normal map and the Poly Haven fir twig maps (suite.json).
+import { NodeIO } from "@gltf-transform/core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { assertMossSites, assertTrunk } from "../../attach-site-checks.ts";
+import { assertCollisionFit, assertCollisionPieces, collisionFit } from "../../tree-collision-checks.ts";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
@@ -120,6 +122,12 @@ test("the recipe builds a verified kit on two atlases within its limits", {
         assert.ok(asset.crown.center.every((c: number, k: number) => c > asset.bounds.min[k] && c < asset.bounds.max[k]), `${asset.key}: crown centre inside the tree`);
         assert.ok(asset.crown.center[1] - asset.crown.radii[1] > 0, `${asset.key}: crown above the ground`);
       }
+
+      // The pieces a body walks and jumps against: on the bark, along the trunk and the thick limbs.
+      assertCollisionPieces(asset.key, asset.collisionPieces);
+      // The spruces' thinner whorls leave the trunk every few decimetres: their stubs count as bark that stands out.
+      const fit = collisionFit(await new NodeIO().read(path.join(outDir, "pieces", `${asset.kind}${asset.individual === 1 ? "" : `-${asset.individual}`}.default`, "default.glb")), built.lineage.observations[`${asset.key}#default`].wood, asset.collisionPieces);
+      assertCollisionFit(asset.key, fit, 0.1);
 
       // The trunk's collision: a closed tube of at most 240 triangles around the origin, every edge shared twice.
       const mesh = asset.collisionMesh;

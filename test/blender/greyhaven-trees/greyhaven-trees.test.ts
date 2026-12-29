@@ -5,6 +5,7 @@
 // hydrated Quaternius bark and its normal map (suite.json).
 import { barkFacesOut } from "../../../scripts/verify-tree-winding.js";
 import { barkIslands } from "../../wood-connectivity.js";
+import { assertCollisionFit, assertCollisionPieces, collisionFit } from "../../tree-collision-checks.ts";
 import test from "node:test";
 import { NodeIO } from "@gltf-transform/core";
 import assert from "node:assert/strict";
@@ -160,6 +161,11 @@ test("the recipe builds a verified kit on two atlases within its limits", {
         assert.ok(asset.crown.center.every((c: number, k: number) => c > asset.bounds.min[k] && c < asset.bounds.max[k]), `${asset.key}: crown centre inside the tree`);
         assert.ok(asset.crown.center[1] - asset.crown.radii[1] > 0, `${asset.key}: crown above the ground`);
       }
+
+      // The pieces a body walks and jumps against: on the bark, along the trunk and the thick limbs.
+      assertCollisionPieces(asset.key, asset.collisionPieces);
+      const fit = collisionFit(await new NodeIO().read(path.join(outDir, "pieces", `${asset.kind}${asset.individual === 1 ? "" : `-${asset.individual}`}.default`, "default.glb")), built.lineage.observations[`${asset.key}#default`].wood, asset.collisionPieces);
+      assertCollisionFit(asset.key, fit);
 
       // The trunk's collision: a closed convex prism of 20 triangles around the origin, every edge shared twice.
       const mesh = asset.collisionMesh;

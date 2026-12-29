@@ -302,6 +302,7 @@ CROWN_VOLUME = {"depth": 0.6, "rim": {"width": 0.3, "hue": -0.022, "value": 0.12
 CULL_LIGHT = 0.5
 COLLISION_SIDES = 6
 COLLISION_TOP = 3.0  # metres: the trunk's collision tube stops here or at the first fork
+WOOD_RADIUS = 0.04  # metres: thinner branches are left out of the axes the collision pieces follow (``wood_axes``)
 
 
 # The wind's branch weight at the trunk's top (a leader carries leaves, so it moves more), and the least weight a
@@ -326,7 +327,7 @@ SEED_STREAMS = {"bark": ("structure", 1), "cards": ("foliage", 2), "lod1": ("fol
                 "occlusion": ("foliage", 4), "tints": ("palette", 5), "barkShade": ("foliage", 6)}
 # MTree's joined wood as a structure stores it, by array and element type.
 SURFACE_ARRAYS = {"verts": numpy.float32, "faces": numpy.int32, "uv": numpy.float32}
-COMPONENT_SCHEMAS = {"structure": "greyhaven-trees-structure-v3", "bark": "greyhaven-trees-bark-v2", "foliage": "greyhaven-trees-foliage-v3"}
+COMPONENT_SCHEMAS = {"structure": "greyhaven-trees-structure-v3", "bark": "greyhaven-trees-bark-v3", "foliage": "greyhaven-trees-foliage-v3"}
 # Per component: its arguments beyond schemaVersion, piece, individual and component, its seed groups and its inputs.
 COMPONENT_ARGUMENTS = {"structure": {"triangleBudget", "seeds", "set"}, "bark": {"triangleBudget", "level", "set"}, "foliage": {"seeds", "set"}, "assembly": {"level", "seeds", "set"}}
 COMPONENT_SEEDS = {"structure": {"structure"}, "foliage": {"foliage"}, "assembly": {"foliage", "palette"}}
@@ -737,6 +738,13 @@ def collision_mesh(branches):
     for i in range(1, n-1):
         tris.extend([[0, i+1, i], [n, n+i, n+i+1]])
     return {"shape": "triangle-mesh", "convex": True, "vertices": [[round(x, 3), round(z, 3), round(-y, 3)] for x, y, z in verts], "triangles": tris}
+
+
+def wood_axes(branches):
+    """The axes of the trunk (first) and of every branch thick enough to walk into, in glTF coordinates: what
+    ``scripts/tree-collision.ts`` lays its collision pieces along, on the bark it measures round them."""
+    return [{"points": [[round(p.x, 4), round(p.z, 4), round(-p.y, 4)] for p in b["points"]], "radii": [round(r, 4) for r in b["radii"]]}
+            for index, b in enumerate(branches) if len(b["points"]) > 1 and (not index or max(b["radii"]) >= WOOD_RADIUS)]
 
 
 # --------------------------------------------------------------------------------------------------------- textures
@@ -2353,6 +2361,7 @@ def grown_bark(spec, scaled, level, seeds):
     bark["branches"] = [{"level": b["level"], "sides": b["sides"], "rings": len(b["points"])} for b in branches]
     if level == 0:
         bark["collisionMesh"] = collision_mesh(branches)
+        bark["wood"] = wood_axes(branches)
     return bark
 
 
@@ -2456,6 +2465,7 @@ def assemble_grown(piece, spec, scaled, lod_level, bark_data, cards, light, bark
             write_wind(obj, wind_field(shoots), "crown")
     if lod_level == 0:
         observations["collisionMesh"] = bark_data["collisionMesh"]
+        observations["wood"] = bark_data["wood"]
     return objects, observations
 
 
@@ -2668,6 +2678,7 @@ def build(piece, spec, lod_level, collection, inputs, individual=1):
     write_wind(bark_obj, wind_field(branches), "bark")
     if lod_level == 0:
         observations["collisionMesh"] = collision_mesh(branches)
+        observations["wood"] = wood_axes(branches)
     return [bark_obj], observations
 
 
