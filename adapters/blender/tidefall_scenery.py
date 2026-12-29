@@ -56,8 +56,8 @@ def bridge(s, d, g):
         x = -3.15 + (row % 2) * .2
         while x < 2.75:
             w = .55 + rng.rand() * .45
-            k = min(1.0, (3.5 - abs(x + w / 2)) / .9)
-            d.box((x + w / 2, .05 * k + .008, -1.78 + row * .71), (w * .93, .05, .655), ("stone", "stone2", "stone", "stone2", "dark")[rng.randint(0, 5)], "b", turn(X, 0))
+            deck = float(np.interp(x + w / 2, np.linspace(-3.5, 3.5, n), top))
+            d.box((x + w / 2, deck - .012, -1.78 + row * .71), (w * .93, .05, .655), ("stone", "stone2", "stone", "stone2", "dark")[rng.randint(0, 5)], "b", turn(X, 0))
             x += w
     for side in (-1, 1):
         for i in range(6):

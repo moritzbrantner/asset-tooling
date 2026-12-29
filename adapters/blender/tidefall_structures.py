@@ -338,7 +338,7 @@ def falls(blocks, plan, team):
     # A piece is held until its time, then let go with a push outwards and a spin.
     start = {}
     rng = np.random.RandomState(7 if team == "tide" else 19)
-    WOUND, COLLAPSE = 8, 70
+    WOUND, COLLAPSE = 8, 78
     for name, obj in objects.items():
         first = name in plan["first"]
         go = WOUND + rng.randint(0, 6) if first else COLLAPSE + int(max(0, 3.2 - blocks.centre[name][1]) * 5) + rng.randint(0, 4)
@@ -377,7 +377,7 @@ def falls(blocks, plan, team):
     for obj in (floor, base, *objects.values()):
         bpy.data.objects.remove(obj)
     scene.frame_set(1)
-    ranges = {"wound": (WOUND - 3, WOUND + 50), "collapse": (COLLAPSE - 4, last - 1)}
+    ranges = {"wound": (WOUND - 3, COLLAPSE - 5), "collapse": (COLLAPSE - 4, last - 1)}
     return {clip: {name: track[name][a:b] for name in track} for clip, (a, b) in ranges.items()}
 
 
