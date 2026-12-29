@@ -1,0 +1,15 @@
+{
+  "note": "The field round Siege's castles (docs/siege-field.md): trees, bushes, rocks, water plants and ground layers taken from the live Greyhaven releases at the size a camera above them needs, movements fitted from the animation kit, and tents, fascines, planks, rope and hurdles made in one Blender run.",
+  "script": "scripts/build-siege-field.ts",
+  "blender": true,
+  "lfs": true,
+  "ktx": true,
+  "timeoutMinutes": 30,
+  "budget": {
+    "materials": 20,
+    "textureMemoryMB": 9,
+    "downloadMB": 8,
+    "maxTriangles": 3600,
+    "maxDrawCalls": 4
+  }
+}
