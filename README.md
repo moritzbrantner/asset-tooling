@@ -291,6 +291,8 @@ The [household kit](docs/household-kit.md) is a house, its furniture and garden,
 
 The [Tidefall kit](docs/tidefall-kit.md) is two heroes, two lane soldiers, towers and cores that break and fall, an island and spell effects, each in the colours of two teams, for Tidefall.
 
+The [Levant mounts](docs/levant-mounts.md) are a riding dromedary with an archer's tack and sockets for its rider, for Crusader.
+
 [Weapon recipes](docs/weapon-recipes.md) author an original arming sword and heater shield in the [humanlike style](docs/style-humanlike.md), each with a `grip` node at its origin. The [humanoid-sockets-v1](docs/humanoid-sockets.md) descriptor attaches them to the Ranger's hands, back and hip.
 
 For Maps' bounded, licensed real-world MVT/PMTiles candidates, see
