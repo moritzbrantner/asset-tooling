@@ -346,6 +346,10 @@ class Performer:
 
     def middle_joint(self, leg, foot, moved, turned):
         """Where the leg's middle joint (knee, elbow or hock) goes for a foot: what the constraints will find."""
+        return self.joints(leg, foot, moved, turned)[1]
+
+    def joints(self, leg, foot, moved, turned):
+        """Where the joint under the shoulder or hip and the leg's middle joint go for a foot."""
         trunk = self.chest if leg[0] == "F" else "Body"
         stand = self.foot(leg, foot, moved)
         absolute, _ = self.shoulder(leg, foot, stand, moved, turned)
@@ -356,7 +360,7 @@ class Performer:
         along = along.normalized()
         forward = along.cross(absolute @ Y).normalized() * self.spec["bend"][leg[0]]
         reach = (a * a + d * d - b * b) / (2 * d)
-        return top + along * reach + forward * math.sqrt(max(a * a - reach * reach, 0.0))
+        return top, top + along * reach + forward * math.sqrt(max(a * a - reach * reach, 0.0))
 
     def clear(self, pose):
         """Lift the tail's root and the neck until neither tail nor head is in the ground."""

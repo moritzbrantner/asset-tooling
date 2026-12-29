@@ -148,6 +148,10 @@ comes first. A physics engine can use just the points for a convex hull.
 The closed mesh remains available for inspectors and triangle consumers.
 Canopies stay walk-through.
 
+`collisionPieces` beside it follows the bark along the trunk and the limbs thicker than
+about 10 cm ([kit standard](kit-standard.md#collision)): 1 to 30 convex solids a tree, 44 to
+63 for a dead oak.
+
 ## Edit
 
 ### Species as data

@@ -1246,6 +1246,7 @@ def build_mtree(trees, conifer, needles, piece, spec, lod_level, collection, inp
     if lod_level == 0:
         # The trunk's own tube up to its first branch above a metre (at most 3 m): the crown is walk-through.
         observations["collisionMesh"] = trees["collision_mesh"]([trunk] + limbs)
+        observations["wood"] = trees["wood_axes"]([trunk] + limbs + extras)
     bpy.data.meshes.remove(full)
     return objects
 
@@ -1441,6 +1442,7 @@ def build_pine(trees, conifer, needles, piece, spec, lod_level, collection, inpu
     trees["write_wind"](bark_obj, trees["wind_field"](tubes + extras), "bark")
     if lod_level == 0:
         observations["collisionMesh"] = trees["collision_mesh"](full)
+        observations["wood"] = trees["wood_axes"](full + extras)
     return objects
 
 
@@ -1520,6 +1522,7 @@ def build_legacy(trees, conifer, needles, piece, spec, lod_level, collection, in
         trees["write_wind"](obj, field, "bark" if obj is bark_obj else "leaves" if obj is leaves else "crown")
     if collision:
         observations["collisionMesh"] = collision
+        observations["wood"] = trees["wood_axes"](branches)
     return objects
 
 

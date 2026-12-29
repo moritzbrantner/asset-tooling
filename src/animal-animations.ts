@@ -30,7 +30,8 @@ export type AnimalObservations = {
 };
 /** The shared catalogue's clip with what only this kit has: the root's way through a clip that is not steady, the joints of a layer. */
 export type AnimalCatalogueClip = CatalogueClip & { root?: RootRow[]; turnDegreesPerSecond?: number; joints?: string[]; additive?: true };
-export type AnimalCatalogue = AnimationCatalogue & { clips: AnimalCatalogueClip[] };
+/** Zoo's rigid animals face +X in their files, which the shared schema does not know. */
+export type AnimalCatalogue = Omit<AnimationCatalogue, "facing" | "clips"> & { facing: "+Z" | "+X"; clips: AnimalCatalogueClip[] };
 
 /** What a viewer would not notice. Distances grow with the animal: a cow's hoof may be off by more than a cat's paw. */
 export const ANIMAL_LIMITS = {
@@ -210,16 +211,34 @@ export function animalCatalogue({ entry, facts, measured, sources, kit }: {
     };
   });
   const families = [...new Set(clips.map((clip) => clip.family))].sort((a, b) => Object.keys(ANIMAL_FAMILIES).indexOf(a) - Object.keys(ANIMAL_FAMILIES).indexOf(b));
-  const gaits = GAIT_ORDER.flatMap((name) => { const clip = clips.find((item) => item.name === name); return clip?.travel ? [{ name, metresPerSecond: clip.travel.metresPerSecond, phaseSeconds: clip.events?.[0]?.at ?? 0 }] : []; });
+  const paces = GAIT_ORDER.flatMap((name) => clips.filter((clip) => clip.name === name && clip.travel));
+  const phases = gaitPhases(paces.map(({ name }) => Object.fromEntries((facts.clips[name]!.events ?? []).flatMap(({ name: type, foot, seconds }) => (type === "footfall" && foot ? [[foot, seconds / facts.clips[name]!.seconds]] : [])))));
+  const gaits = paces.map((clip, k) => ({ name: clip.name, metresPerSecond: clip.travel!.metresPerSecond, phaseSeconds: round(phases[k]! * clip.seconds) }));
   const catalogue: AnimalCatalogue = {
     schema: ANIMATION_CATALOGUE_SCHEMA, kit, units: "metre", up: "+Y", facing: facts.facing ?? "+Z", framesPerSecond: 60,
     skeleton: { joints: facts.joints, root: facts.joints[0]!, body: facts.joints[0]!, feet: Object.fromEntries(Object.keys(facts.feet).map((leg) => [leg, [facts.legJoints?.[leg]?.foot ?? `Paw${leg}`]])) },
     families: families.map((family) => ({ family, label: ANIMAL_FAMILIES[family]!.label, clips: clips.filter((clip) => clip.family === family).length, entries: { [facts.animal]: entry } })),
     gaits: gaits.length ? [{ id: "forward", direction: [0, 1], clips: gaits }] : [], sources, clips,
   };
-  const problems = catalogueProblems(catalogue);
+  const problems = catalogueProblems(catalogue as AnimationCatalogue);
   if (problems.length) throw new Error(`the catalogue of ${facts.animal} contradicts itself:\n${problems.join("\n")}`);
   return catalogue;
+}
+
+/** Where in its loop each gait stands when the first is at its beginning, as shares of the loop, from the share at which each foot comes
+ * down: every gait is turned until its feet land as close as they can to those of the one before it. A trot blended into a canter
+ * would otherwise swing a hind leg against itself, since each table starts its stride with another foot. */
+export function gaitPhases(footfalls: readonly Record<string, number>[]): number[] {
+  const turn = 2 * Math.PI, out: number[] = [];
+  for (const [k, now] of footfalls.entries()) {
+    const before = footfalls[k - 1];
+    if (!before) { out.push(0); continue; }
+    let x = 0, y = 0;
+    for (const [foot, at] of Object.entries(now)) if (before[foot] !== undefined) { const apart = turn * (at - before[foot] + out[k - 1]!); x += Math.cos(apart); y += Math.sin(apart); }
+    const share = Math.hypot(x, y) < 1e-6 ? 0 : Math.atan2(y, x) / turn;
+    out.push(Math.abs(share) < 1e-3 ? 0 : (share + 1) % 1);
+  }
+  return out;
 }
 
 /** The joint a layer hangs from: its first joint where one holds the rest, the parent they share otherwise. */

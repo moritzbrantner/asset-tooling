@@ -1,0 +1,6 @@
+{
+  "note": "The road vehicles: one atlas run and about sixty small Blender runs over two catalogued CC0 packs, three at a time, then the KTX2 atlas.",
+  "lfs": ["assets/canonical/opengameart.free-low-poly-vehicles-pack/**", "assets/canonical/opengameart.lowpoly-public-transport/**"],
+  "timeout": 30,
+  "ktx": true
+}
