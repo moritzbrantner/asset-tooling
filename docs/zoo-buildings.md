@@ -41,7 +41,7 @@ ASSET_TOOLING_BLENDER=<blender> bun scripts/build-zoo-buildings.ts --out <direct
 | `trough.mesh` / `low` | the same with little, murky water | 112 | 0.54 × 0.23 × 0.14 |
 | `bench.mesh` / `family` | park bench at the size of Zoo's people | 228 | 0.70 × 0.25 × 0.29 |
 
-Every piece keeps to its tile, but for the gate: its towers stand on the edges of the neighbouring tiles, and people pass 0.98 m wide between them (`piece.opening`).
+Every piece keeps to its tile, but for the gate: its towers stand on the edges of the neighbouring tiles, and people pass 0.98 m wide between them (`piece.opening`). The towers fill the edge from 0.49 to 0.99 m beside the opening, so a park wall ends one tile corner earlier.
 
 A piece shows no state of its own. The game picks `trough/low` or `trough/full` and `marker/waiting` or `marker/assigned`, hangs `board/closed`, and may darken a piece's colours while it is out of order. `piece.seller` of a stall is where a seller stands, `piece.lamp` of a plant is a free place for a status lamp (x, height, depth towards the front).
 

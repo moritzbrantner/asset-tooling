@@ -334,10 +334,11 @@ def build_stall_drink(b):
         mid = (a0 + a1) / 2
         at = lambda a, r, z: (r * math.cos(a), r * math.sin(a), z)
         piece = bmesh.new()
-        tip, p, q = piece.verts.new(at(mid, 0.05, top)), piece.verts.new(at(a0, rim, edge)), piece.verts.new(at(a1, rim, edge))
+        t0, t1 = piece.verts.new(at(a0, 0.05, top)), piece.verts.new(at(a1, 0.05, top))
+        p, q = piece.verts.new(at(a0, rim, edge)), piece.verts.new(at(a1, rim, edge))
         h0, h1, hm = piece.verts.new(at(a0, rim, edge - 0.03)), piece.verts.new(at(a1, rim, edge - 0.03)), piece.verts.new(at(mid, rim * 1.0, edge - 0.065))
         under = piece.verts.new(at(mid, 0.05, top - 0.03))
-        piece.faces.new((p, q, tip))
+        piece.faces.new((p, q, t1, t0))
         piece.faces.new((p, h0, hm, h1, q))
         piece.faces.new((h0, under, h1, hm))
         add(b, "stall-blue" if i % 2 == 0 else "stall-white", piece, smooth=False)
