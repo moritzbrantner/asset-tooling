@@ -1,0 +1,6 @@
+{
+  "note": "The battle army: four Blender runs that lay the levels on the dressed soldiers and bake their atlases, and the KTX2 textures.",
+  "timeout": 20,
+  "ktx": true,
+  "lfs": ["assets/authored/battle-army/**"]
+}
