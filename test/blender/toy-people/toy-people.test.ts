@@ -6,6 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { NodeIO } from "@gltf-transform/core";
+import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
+import { MeshoptDecoder } from "meshoptimizer";
 import { catalogueProblems } from "../../../src/animation-catalogue.js";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { readAssetBundleGltf, verifyAssetBundle, type GltfResourcesBundleManifest } from "../../../src/asset-bundle.js";
@@ -17,6 +20,27 @@ import { TOY_LEVELS, TOY_TRIANGLES, buildToyPeople, personKey, toyClipsKey } fro
 const root = path.resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const pointer = (await readFile(path.join(root, TOY_MOTIONS))).subarray(0, 24).toString("latin1").startsWith("version https://git-lfs");
 const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to a Blender" : pointer ? `requires the hydrated ${TOY_MOTIONS} (git lfs pull)` : false;
+
+/** How much of the head's top is bare skin, seen straight from above, as the zoo and the farm see everybody. */
+async function baldness(file: string): Promise<number> {
+  const document = await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder }).read(file);
+  const primitive = document.getRoot().listMeshes()[0]!.listPrimitives()[0]!, position = primitive.getAttribute("POSITION")!, slot = primitive.getAttribute("_SLOT")!, index = primitive.getIndices()!;
+  const points = Array.from({ length: position.getCount() }, (_, i) => position.getElement(i, []) as number[]), top = Math.max(...points.map(([, y]) => y!)), tall = top - Math.min(...points.map(([, y]) => y!));
+  const head = Array.from({ length: index.getCount() / 3 }, (_, t) => [0, 1, 2].map((k) => index.getScalar(t * 3 + k))).filter((corners) => corners.some((i) => points[i]![1]! > top - .2 * tall));
+  let bare = 0, seen = 0;
+  for (let x = -.09; x <= .09; x += .0125) for (let z = -.09; z <= .06; z += .0125) {
+    let best = -Infinity, skin = false;
+    for (const [a, b, c] of head) {
+      const [p, q, r] = [points[a!]!, points[b!]!, points[c!]!], [px, pz, u, v] = [x * tall, z * tall, [q[0]! - p[0]!, q[2]! - p[2]!], [r[0]! - p[0]!, r[2]! - p[2]!]] as const, area = u[0]! * v[1]! - u[1]! * v[0]!;
+      const s = ((px - p[0]!) * v[1]! - (pz - p[2]!) * v[0]!) / area, t = (u[0]! * (pz - p[2]!) - u[1]! * (px - p[0]!)) / area;
+      if (!(s >= 0 && t >= 0 && s + t <= 1)) continue;
+      const y = p[1]! + s * (q[1]! - p[1]!) + t * (r[1]! - p[1]!);
+      if (y > best) { best = y; skin = slot.getScalar(a!) === 1; }
+    }
+    if (best > -Infinity) { seen += 1; bare += Number(skin); }
+  }
+  return bare / seen;
+}
 
 test("the whole kit builds and its people, clips and downloads fit together", { skip, timeout: 1_000_000 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "toy-people-"));
@@ -34,6 +58,8 @@ test("the whole kit builds and its people, clips and downloads fit together", { 
       const { min, max } = json.accessors[primitive.attributes.POSITION];
       assert.ok(Math.abs(min[1]) < .006, `${name} stands on the ground: ${min[1]}`);
       images.add(json.images[0].uri);
+      const bare = await baldness(path.join(outDir, `${personKey(person.id)}.${variant}.glb`));
+      assert.ok(bare < .03, `${name}: ${(bare * 100).toFixed(0)}% of the crown is bare`);
       if (level) continue;
       heights.set(person.id, max[1] * (person.scale ?? 1));
       const joints = new Set(json.skins[0].joints.map((node: number) => json.nodes[node].name)), clips = everyday.get(TOY_SKELETON_OF[person.build]);

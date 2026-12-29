@@ -349,7 +349,7 @@ class Skull:
         n = part.sides(sides, least)
         azimuths = [-180 + 360 * i / n for i in range(n)]
         # Fewer sides cut the corners of the round head: a coarser cap lies a little further out.
-        extra = (0, .005, .014)[part.level]
+        extra = (0, .007, .018)[part.level]
         spot = lambda row, a: row(a) if len(row(a)) == 3 else self.at(a, row(a)[0], row(a)[1] + (extra if row(a)[1] > .005 else 0))
         made = []
         for k, row in enumerate(rows):
