@@ -155,11 +155,13 @@ class Foot:
     """Where a foot is: its toe ``x``, ``y``, ``z`` metres from where it rests, turned ``pitch`` degrees about the toe (heel up
     positive) and ``yaw`` to the left. ``planted``: the toe must not leave its place on the ground. ``swing`` turns the
     shoulder or hip by so many degrees more than it follows by itself (forward negative); ``splay`` turns the knee outward.
-    ``hang`` (0 to 1) hands the foot from the ground to the body: it then keeps its place against the trunk."""
+    ``hang`` (0 to 1) hands the foot from the ground to the body: it then keeps its place against the trunk. ``at`` places the ankle itself
+    instead of the toe, for legs that are folded under."""
 
-    def __init__(self, x=0.0, y=0.0, z=0.0, pitch=0.0, yaw=0.0, planted=None, swing=0.0, splay=0.0, hang=0.0):
+    def __init__(self, x=0.0, y=0.0, z=0.0, pitch=0.0, yaw=0.0, planted=None, swing=0.0, splay=0.0, hang=0.0, at=None):
         self.x, self.y, self.z, self.pitch, self.yaw, self.swing, self.splay, self.hang = x, y, z, pitch, yaw, swing, splay, hang
-        self.planted = z == 0 and hang == 0 if planted is None else planted
+        self.at = at
+        self.planted = z == 0 and hang == 0 and at is None if planted is None else planted
 
 
 class Pose:
@@ -206,9 +208,35 @@ class Performer:
         for v in mesh.data.vertices:
             for group in v.groups:
                 held[v.index, group.group] = group.weight
-        limbs = [i for i, name in enumerate(names) if name[:3] in ("Leg", "Shi", "Paw") or name[:4] in ("Wing", "Tail")]
+        limbs = [i for i, name in enumerate(names) if name[:3] in ("Leg", "Shi", "Paw", "Tai") or (name[:4] == "Wing" and not self.bird)]
         keep = held[:, limbs].sum(1) < 0.3
+        # the body itself, without what hangs from it (an udder, a horn): its largest whole piece
+        links = [set() for _ in co]
+        for polygon in mesh.data.polygons:
+            for v in polygon.vertices:
+                links[v].update(polygon.vertices)
+        island, seen = set(), set()
+        for v in range(len(co)):
+            if v not in seen:
+                found, todo = {v}, [v]
+                while todo:
+                    fresh = links[todo.pop()] - found
+                    found |= fresh
+                    todo.extend(fresh)
+                seen |= found
+                island = found if len(found) > len(island) else island
+        keep &= np.isin(np.arange(len(co)), list(island)) | self.bird
         self.skin, self.held, self.names = np.concatenate([co[keep], np.ones((keep.sum(), 1))], 1), held[keep], names
+        self.girth = float(np.abs(co[keep][:, 1]).max())  # half the body's width
+        on_tail = [names.index(name) for name in ("Tail", "Tail2", "Tail3") if name in names]
+        brush = held[:, on_tail[1:]].sum(1) > 0.5  # without the root, which rests where the body does
+        self.brush = np.concatenate([co[brush], np.ones((brush.sum(), 1))], 1), held[brush][:, on_tail] / np.maximum(held[brush][:, on_tail].sum(1, keepdims=True), 1e-9)
+        # how thick the leg is round its middle joint
+        self.thick = {}
+        for leg in self.legs:
+            middle = np.array(self.head[f"Shin{leg}"])
+            near = co[(held[:, [names.index(f"Leg{leg}"), names.index(f"Shin{leg}")]].sum(1) > 0.6) & (np.linalg.norm(co - middle, axis=1) < 0.16 * self.size)]
+            self.thick[leg] = float(np.median(np.linalg.norm(near - middle, axis=1))) if len(near) else 0.05 * self.size
         on_head = held[:, [names.index("Head"), names.index("Jaw")]].sum(1) > 0.6
         self.face = np.concatenate([co[on_head], np.ones((on_head.sum(), 1))], 1)
 
@@ -253,10 +281,17 @@ class Performer:
         return moved, turned
 
     def foot(self, leg, foot, moved):
-        """The foot control's move from rest."""
+        """The foot control's move from rest. A foot may bring its own ``move``."""
+        if hasattr(foot, "move"):
+            return foot.move()
         toe = self.tail[f"Paw{leg}"]
         toe = Vector((toe.x, toe.y, 0))
-        stand = about(toe, turn(Z, foot.yaw) @ turn(Y, foot.pitch), Vector((foot.x, foot.y * side(leg), foot.z)))
+        aim = turn(Z, foot.yaw) @ turn(Y, foot.pitch)
+        if foot.at is not None:
+            ankle = self.head[f"Paw{leg}"]
+            stand = about(ankle, aim, Vector(foot.at) - ankle)
+        else:
+            stand = about(toe, aim, Vector((foot.x, foot.y * side(leg), foot.z)))
         if foot.hang:
             hung = moved[self.chest if leg[0] == "F" else "Body"] @ stand
             ankle = self.head[f"Paw{leg}"]
@@ -309,6 +344,50 @@ class Performer:
         matrix = np.array(moved["Head"])
         return float((self.face @ matrix[2]).min())
 
+    def middle_joint(self, leg, foot, moved, turned):
+        """Where the leg's middle joint (knee, elbow or hock) goes for a foot: what the constraints will find."""
+        trunk = self.chest if leg[0] == "F" else "Body"
+        stand = self.foot(leg, foot, moved)
+        absolute, _ = self.shoulder(leg, foot, stand, moved, turned)
+        top = moved[trunk] @ self.head[f"Shoulder{leg}"] + absolute @ (self.head[f"Leg{leg}"] - self.head[f"Shoulder{leg}"])
+        ankle = stand @ self.head[f"Paw{leg}"]
+        along, (a, b) = ankle - top, self.span[leg]
+        d = clamp(along.length, abs(a - b) + 1e-5, a + b - 1e-5)
+        along = along.normalized()
+        forward = along.cross(absolute @ Y).normalized() * self.spec["bend"][leg[0]]
+        reach = (a * a + d * d - b * b) / (2 * d)
+        return top + along * reach + forward * math.sqrt(max(a * a - reach * reach, 0.0))
+
+    def clear(self, pose):
+        """Lift the tail's root and the neck until neither tail nor head is in the ground."""
+        if self.bird:
+            return
+        (base, sway), *rest = pose.tail
+
+        def tail(lift):
+            pose.tail = ((base + lift, sway), *rest)
+            moved, _ = self.trunk(pose)
+            joints = np.array([np.array(moved[name])[2] for name in ("Tail", "Tail2", "Tail3")])
+            return float(np.einsum("vj,jk,vk->v", self.brush[1], joints, self.brush[0]).min()) if len(self.brush[0]) else 1.0
+        self.raised(tail, 175.0)
+        roll, pitch, yaw, *shares = pose.neck
+
+        def head(lift):
+            pose.neck = (roll, pitch - lift, yaw, *shares)
+            return self.chin(self.trunk(pose)[0])
+        self.raised(head, 70.0)
+
+    @staticmethod
+    def raised(low, most):
+        """Apply the least lift (degrees) with which ``low(lift)`` is not below the ground."""
+        if low(0.0) >= -1e-4:
+            return
+        a, b = 0.0, most
+        for _ in range(12):
+            mid = (a + b) / 2
+            a, b = (a, mid) if low(mid) >= 0 else (mid, b)
+        low(b)
+
     def lowest(self, moved):
         """The height of the trunk's lowest skin."""
         matrices = np.array([np.array(moved.get(name, moved["Body"] if name[-2:-1] != "F" else moved[self.chest])) for name in self.names])
@@ -322,8 +401,10 @@ class Performer:
             if pose.ground:
                 moved, _ = self.trunk(pose)
                 pose.move = (pose.move[0], pose.move[1], pose.move[2] - self.lowest(moved) * pose.ground)
+
         for pose in poses:
             pose.lower = 0.0
+            self.clear(pose)
             for _ in range(6):
                 moved, turned = self.trunk(pose)
                 short = 0.0

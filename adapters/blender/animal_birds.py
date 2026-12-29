@@ -48,7 +48,7 @@ BIRDS = {
         "neck": ((0.165, 0.42), (0.225, 0.52), (0.24, 0.62), (0.25, 0.725), (0.425, 0.735)), "body": (-0.06, 0.36),
         "bill": (0.335, 0.752, 0.092, 0.02, 0.022), "tail": ((-0.28, 0.44), (-0.43, 0.475), 0.13, 0.03),
         "leg": ((-0.03, 0.075, 0.3), (0.035, 0.085, 0.235), (-0.045, 0.08, 0.15), (-0.015, 0.08, 0.022)), "toe": 0.1, "shank": 0.0145, "thigh": 0.055, "webbed": True,
-        "wing": ((0.12, 0.135, 0.36), (0.17, 0.19, 0.34), (0.19, 0.22, 0.19, 0.04), 0.3),
+        "wing": ((0.13, 0.14, 0.375), (0.16, 0.18, 0.34), (0.17, 0.2, 0.18, 0.04), 0.3), "roof": 44,
     },
     "crow": {
         "rings": ((-0.115, 0.115, 12, 0.012, 0.014, 0.014), (-0.095, 0.113, 10, 0.028, 0.03, 0.03), (-0.055, 0.108, 6, 0.042, 0.043, 0.043), (-0.01, 0.107, -4, 0.049, 0.05, 0.049),
@@ -56,7 +56,7 @@ BIRDS = {
         "neck": ((0.058, 0.135), (0.075, 0.148), (0.09, 0.162), (0.104, 0.174), (0.203, 0.171)), "body": (-0.01, 0.105),
         "bill": (0.133, 0.18, 0.07, 0.0135, 0.0125), "tail": ((-0.09, 0.118), (-0.235, 0.098), 0.05, 0.01),
         "leg": ((0.0, 0.026, 0.092), (0.024, 0.028, 0.07), (-0.016, 0.028, 0.045), (0.004, 0.028, 0.008)), "toe": 0.036, "shank": 0.004, "thigh": 0.016,
-        "wing": ((0.045, 0.036, 0.13), (0.085, 0.115, 0.25), (0.115, 0.13, 0.125, 0.05), 0.28),
+        "wing": ((0.052, 0.05, 0.11), (0.075, 0.09, 0.2), (0.095, 0.105, 0.1, 0.045), 0.3), "roof": 64,
     },
 }
 AROUND = 8
@@ -72,15 +72,16 @@ def body_ring(x, z, tilt, up, down, wide):
     return points
 
 
-def fold(side, raised, sweep, twist, folded, lag=0.0):
+def fold(side, raised, sweep, twist, folded, lag=0.0, roof=30.0):
     """Each wing bone's turn against its parent: from spread flat (``folded`` 0) to laid along the flank (1); raised by the shoulder,
-    swept back, twisted nose-down, the hand ``lag`` degrees behind the arm's beat."""
+    swept back, twisted nose-down, the hand ``lag`` degrees behind the arm's beat. ``roof``: how far the folded wing leans in over the back."""
     s = R.side(side)
     X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
     # the columns say where forward, outward and up go
     basis = lambda x, y, z: Matrix((x, y, z)).transposed().to_quaternion()
-    laid = {"Wing": basis(Vector((-0.12, 0.5, -0.85)), Vector((-1, 0.1, 0.12)), Vector((0.1, 0.85, 0.5))), "WingMid": basis(Vector((0.05, -0.5, 0.85)), Vector((1, 0.08, -0.05)), Vector((-0.05, 0.85, 0.5))),
-            "WingTip": basis(Vector((-0.16, 0.5, -0.85)), Vector((-1, -0.12, 0.16)), Vector((-0.02, 0.85, 0.5)))}
+    c, z = math.cos(math.radians(roof)), math.sin(math.radians(roof))
+    laid = {"Wing": basis(Vector((-0.12, z, -c)), Vector((-1, 0.1, 0.12)), Vector((0.1, c, z))), "WingMid": basis(Vector((0.05, -z, c)), Vector((1, 0.08, -0.05)), Vector((-0.05, c, z))),
+            "WingTip": basis(Vector((-0.16, z, -c)), Vector((-1, -0.12, 0.16)), Vector((-0.02, c, z)))}
     f = min(max(folded, 0.0), 1.0)
     # going in, the wrist leads and the arm follows
     part = {"Wing": f, "WingMid": min(1.0, f * 1.15), "WingTip": min(1.0, f * 1.15)}

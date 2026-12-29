@@ -39,7 +39,7 @@ test("every animal's run declares the kit's files and its source", async () => {
   const recipe = await animalRecipe();
   for (const entry of ANIMALS) {
     const spec = createAnimalSpec(entry, recipe, entry.sourceId ? { file: "source.glb", sha256: "a".repeat(64) } : null);
-    assert.deepEqual(Object.keys(spec.inputs).sort(), ["bake", "birds", "bodies", "clips", "gaits", "rig", "script", "skins", ...(entry.sourceId ? ["source"] : []), "species"].sort());
+    assert.deepEqual(Object.keys(spec.inputs).sort(), ["bake", "behaviours", "birds", "bodies", "clips", "gaits", "rig", "script", "skins", ...(entry.sourceId ? ["source"] : []), "species"].sort());
   }
   assert.equal(new Set(ANIMALS.map(({ animal }) => animal)).size, ANIMALS.length);
 });
