@@ -98,6 +98,9 @@ class Piece:
 
     def finish(self):
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
+        if self.name.split("-")[0] in ("floor", "block", "cap", "post", "slab", "threshold", "niche", "crate", "chest", "hatch", "rubble") and self.name != "chest-lid":
+            # Nobody looks at them from below.
+            bmesh.ops.delete(self.bm, geom=[f for f in self.bm.faces if f.normal.z < -.6], context="FACES")
         bmesh.ops.triangulate(self.bm, faces=[f for f in self.bm.faces if len(f.verts) > 4])
         mesh = bpy.data.meshes.new(self.name)
         self.bm.to_mesh(mesh)
@@ -406,8 +409,35 @@ def rubble():
     return p
 
 
+# ---------------------------------------------------------------- a bow and what it shoots
+
+def bow():
+    """A long bow without its string, held at the origin: the game draws the string from the tips to the fingers."""
+    p = Piece("bow")
+    points = [Vector((0, .165 * t * t, .75 * t)) for t in [i / 5 - 1 for i in range(11)]]
+    for i, (a, b) in enumerate(zip(points, points[1:])):
+        thick = .017 - .010 * abs(i - 4.5) / 4.5
+        p.rod(a, b, thick, "wood", 6, 1.15)
+    p.rod((0, 0, -.07), (0, 0, .07), .021, "leather", 7, 1)
+    for t in (-1, 1):
+        p.rod((0, .150, .72 * t), (0, .172, .765 * t), .009, "bone", 5)
+    p.extras["tips"] = [[0, .74, -.162], [0, -.74, -.162]]
+    p.extras["nock"] = [0, 0, -.165]
+    return p
+
+
+def arrow():
+    """From the nock at the origin along the front."""
+    p = Piece("arrow")
+    p.rod((0, 0, 0), (0, -.72, 0), .0075, "wood", 5, 1.3)
+    p.lathe([(.0, .0), (.024, .03), (0, .12)], "iron", 4, 1.2, at(0, -.70, 0, tilt=90), soft=False)
+    for quarter in (0, 120, 240):
+        p.box((-.0015, -.13, .006), (.0015, -.012, .036), "bone", 0, shade=1.25, matrix=Matrix.Rotation(math.radians(quarter), 4, "Y"))
+    return p
+
+
 PIECES = {
-    "block-a": lambda: block("block-a", .9, 1), "block-b": lambda: block("block-b", .9, 2, 2), "block-c": lambda: block("block-c", .7, 3),
+    "bow": bow, "arrow": arrow,     "block-a": lambda: block("block-a", .9, 1), "block-b": lambda: block("block-b", .9, 2, 2), "block-c": lambda: block("block-c", .7, 3),
     "block-d": lambda: block("block-d", .7, 4, 1), "block-e": lambda: block("block-e", .5, 5), "block-f": lambda: block("block-f", .5, 6, 1),
     "cap-a": lambda: cap("cap-a", .9, 1), "cap-b": lambda: cap("cap-b", .65, 2), "post": post, "niche": niche,
     **{name: (lambda name=name: floor(name)) for name in SLABS}, "slab-a": lambda: slab("slab-a", 1), "slab-b": lambda: slab("slab-b", 2),
@@ -494,6 +524,7 @@ def paints(Nodes, images):
     paint("void", lambda n, shade: (n.mix(0.0, (.006, .006, .007), (0, 0, 0)), 1.0, 0.0, None))
     paint("wood", wood)
     paint("iron", iron)
+    paint("leather", plain((.085, .045, .026), .8, scale=50))
     paint("bone", plain((.46, .40, .29), .75))
     paint("wax", plain((.62, .55, .40), .5, depth=.002))
     paint("gold", plain((.86, .56, .17), .3, 1.0, 40, .002))

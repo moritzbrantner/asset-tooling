@@ -1,0 +1,13 @@
+{
+  "note": "The halls of ARPG's crypt (docs/crypt-halls.md): 34 pieces in one Blender run, all on one atlas painted from two catalogued CC0 scans, with the meshopt and KTX2 download a browser takes.",
+  "script": "scripts/build-crypt-halls.ts",
+  "blender": true,
+  "lfs": true,
+  "ktx": true,
+  "timeoutMinutes": 40,
+  "budget": {
+    "materials": 2,
+    "textureMemoryMB": 30,
+    "downloadMB": 9
+  }
+}

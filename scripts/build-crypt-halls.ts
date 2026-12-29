@@ -66,7 +66,7 @@ export async function buildCryptHalls({ outDir, log = () => {} }: { outDir: stri
   const descriptor = {
     schema: `${HALLS_DESCRIPTOR}-v1`, units: "metre", up: "+Y", facing: "+Z", handedness: "right", origin: "middle of the foot, or the hinge",
     grid: { course: 0.5, wallThickness: 0.5, wallHeight: 2, floorTile: 2, doorway: 1.8 },
-    rule: "Every piece is a node of one file, at the origin. block-* are laid in half-metre courses along a wall, 0.9, 0.7 or 0.5 m long; cap-* lie on top; floor-* are 2 m squares whose top is the ground. `light` is where a flame stands above its piece, `hinge` where chest-lid turns on chest. crypt-halls.glow is plain colour that the game lets shine.",
+    rule: "Every piece is a node of one file, at the origin. block-* are laid in half-metre courses along a wall, 0.9, 0.7 or 0.5 m long; cap-* lie on top; floor-* are 2 m squares whose top is the ground. `light` is where a flame stands above its piece, `hinge` where chest-lid turns on chest. bow has its `tips` and where the string rests at its middle (`nock`); arrow runs from its nock along the front. crypt-halls.glow is plain colour that the game lets shine.",
     pieces,
   };
   const descriptorAsset = (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(descriptor as never)}\n`), kind: HALLS_DESCRIPTOR, mediaType: "application/json" })).asset;

@@ -6,7 +6,8 @@
 import path from "node:path";
 import { mkdir, readFile } from "node:fs/promises";
 import pLimit from "p-limit";
-import { Logger, NodeIO, type Document } from "@gltf-transform/core";
+import { Logger, NodeIO, type Document, type Node } from "@gltf-transform/core";
+import { prune } from "@gltf-transform/functions";
 import { GLTF_RESOURCES_BUNDLE_PROFILE } from "../src/asset-bundle.js";
 import { storeAssetObject } from "../src/asset-store.js";
 import { kitGltfIO, makeBlenderReadable } from "../src/blender-readable-gltf.js";
@@ -76,6 +77,35 @@ function pieces(kits: Record<Source, { directory: string }>) {
   };
 }
 
+/** Leaves the joints no vertex follows out of the skin and the clips: a figure in gauntlets has no use for thirty fingers. */
+export function trimSkin(document: Document) {
+  const root = document.getRoot(), skins = root.listSkins(), used = new Set<string>();
+  const each = (visit: (joints: number[], weights: number[], index: number, set: (joints: number[]) => void) => void) => {
+    for (const primitive of root.listMeshes().flatMap((mesh) => mesh.listPrimitives())) {
+      const joints = primitive.getAttribute("JOINTS_0")!, weights = primitive.getAttribute("WEIGHTS_0")!;
+      for (let i = 0; i < joints.getCount(); i += 1) visit(joints.getElement(i, []), weights.getElement(i, []), i, (next) => joints.setElement(i, next));
+    }
+  };
+  const names = skins[0]!.listJoints().map((joint) => joint.getName());
+  for (const skin of skins) if (skin.listJoints().some((joint, index) => joint.getName() !== names[index])) throw new Error("the figure's skins name different joints");
+  each((joints, weights) => joints.forEach((joint, slot) => { if (weights[slot]! > 0) used.add(names[joint]!); }));
+  const place = new Map([...names.entries()].filter(([, name]) => used.has(name)).map(([index], next) => [index, next]));
+  each((joints, weights, _, set) => set(joints.map((joint, slot) => weights[slot]! > 0 ? place.get(joint)! : 0)));
+  for (const skin of skins) {
+    const inverse = skin.getInverseBindMatrices()!, kept = [...place.keys()], matrices = new Float32Array(kept.length * 16);
+    kept.forEach((index, next) => matrices.set(inverse.getElement(index, []), next * 16));
+    skin.listJoints().forEach((joint, index) => { if (!place.has(index)) skin.removeJoint(joint); });
+    skin.setInverseBindMatrices(document.createAccessor().setType("MAT4").setArray(matrices).setBuffer(root.listBuffers()[0]!));
+  }
+  // What moves nothing need not move.
+  const moves = (node: Node): boolean => used.has(node.getName()) || node.listChildren().some(moves);
+  for (const animation of root.listAnimations()) for (const channel of animation.listChannels()) {
+    if (moves(channel.getTargetNode()!)) continue;
+    channel.getSampler()?.dispose();
+    channel.dispose();
+  }
+}
+
 export async function buildCryptUndead({ outDir, log = () => {} }: { outDir: string; log?: (line: string) => void }) {
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
@@ -105,6 +135,8 @@ export async function buildCryptUndead({ outDir, log = () => {} }: { outDir: str
     if (triangles(document) > UNDEAD_TRIANGLES) throw new Error(`${figure} has ${triangles(document)} triangles, more than ${UNDEAD_TRIANGLES}`);
     await withLightingAttributes(document);
     const clips: TidefallClip[] = await undeadClips(animations, document, figure);
+    trimSkin(document);
+    await document.transform(prune({ keepLeaves: true, keepAttributes: true }));
     const { asset } = await storeAssetObject(root, { bytes: await io.writeBinary(document), kind: "scene", mediaType: "model/gltf-binary" });
     return { figure, asset, document, clips, observations: part.observations };
   })));
