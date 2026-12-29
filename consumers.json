@@ -472,6 +472,12 @@
     },
     {
       "repo": "moritzbrantner/crusader",
+      "release": "levant-mounts",
+      "pinned": false,
+      "note": "scripts/fetch-kits.sh unpacks the live tar, checked against its .sha256 sidecar, once into crates/crusader-client/assets/kits; crusader-client reads the dromedary, its gait speeds and seat from it"
+    },
+    {
+      "repo": "moritzbrantner/crusader",
       "release": "mounts",
       "pinned": false,
       "note": "scripts/fetch-kits.sh with WITH_MOUNTS=1 unpacks the live tar for art/figures, which rebuilds the horse from it; the game loads the committed result"
