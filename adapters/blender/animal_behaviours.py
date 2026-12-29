@@ -58,15 +58,19 @@ def blended(a, b, t):
 
 # ---------------------------------------------------------------- the lying and the sitting body
 
-def laid(performer, leg, foot, moved, turned):
-    """The foot nearest to ``foot`` with which the leg's middle joint lies on the ground and not in it."""
+def laid(performer, leg, foot, moved, turned, under=False):
+    """The foot nearest to ``foot`` with which the leg's middle joint lies on the ground and not in it; ``under`` keeps the
+    stifle no higher than the hip."""
     unit, best = performer.size, None
     thick = performer.thick[leg]
+    hip = moved["Body"] @ performer.head[f"Shoulder{leg}"] if under and leg[0] == "H" else None
     for step in range(-12, 13):
         for swing in range(-70, 71, 7):
             tried = R.Foot(at=foot.at + Vector((step * 0.04 * unit, 0, 0)), pitch=foot.pitch, planted=False, swing=foot.swing + swing, splay=foot.splay)
-            joint = performer.middle_joint(leg, tried, moved, turned)
+            stifle, joint = performer.joints(leg, tried, moved, turned)
             cost = 6 * abs(joint.z - thick) / unit + (40 * max(0.0, thick - joint.z) / unit) + 0.35 * abs(step * 0.04) + 0.0012 * abs(swing)
+            if hip:
+                cost += 4 * max(0.0, stifle.z - hip.z + 0.03 * unit) / unit
             if best is None or cost < best[0] - 1e-9:
                 best = (cost, tried)
     return best[1]
@@ -105,7 +109,7 @@ class Down:
                 self.feet[leg] = R.Foot(at=Vector((hip.x + 0.4 * unit, paw.y + s * out * unit, 0.06 * unit)), pitch=-58, planted=False, swing=-30, splay=12)
         turned = performer.trunk(R.Pose(move=(0, 0, -self.depth), body=(self.roll, 0, 0)))[1]
         for leg in performer.legs:  # the knee, elbow or hock has to come to lie on the ground, not in it
-            self.feet[leg] = laid(performer, leg, self.feet[leg], moved, turned)
+            self.feet[leg] = laid(performer, leg, self.feet[leg], moved, turned, True)
 
     def args(self, fore, hind, base):
         """``base`` with the forehand sunk by ``fore`` and the hindquarters by ``hind`` (0 stands, 1 lies)."""

@@ -9,7 +9,7 @@ import {
 import { renderAnimationViewerHtml, renderRangerComparisonHtml } from "../src/animation-viewer-page.js";
 import { writeRangerComparisonData } from "../src/ranger-comparison.js";
 import { renderYoungResidentsHtml, writeYoungResidentsData } from "../src/young-residents-page.js";
-import { renderAnimationKitHtml, writeAnimationKitData } from "../src/animation-kit-page.js";
+import { copyBasisTranscoder, renderAnimationKitHtml, writeAnimationKitData } from "../src/animation-kit-page.js";
 import { writeSurfaceTrialPage } from "../src/surface-trial-page.js";
 import { writeTerrainWorkbenchPage } from "../src/terrain-workbench-page.js";
 import { writeMaterialPlaygroundPage } from "../src/material-playground-page.js";
@@ -121,6 +121,7 @@ if (!youngBuild.success) {
 // Animation kit: every clip of the animation kits on a mannequin, from the releases' downloads under ASSET_TOOLING_ANIMATION_KITS.
 const animationsRoot = path.join(outputRoot, "animations");
 const animationKits = await writeAnimationKitData({ outDir: animationsRoot, ...(process.env.ASSET_TOOLING_ANIMATION_KITS ? { source: process.env.ASSET_TOOLING_ANIMATION_KITS } : {}) });
+await copyBasisTranscoder(animationsRoot);
 await writeFile(path.join(animationsRoot, "index.html"), renderAnimationKitHtml(), "utf8");
 const animationsBuild = await Bun.build({
   entrypoints: [path.join(root, "src", "browser", "animation-kit.ts")],

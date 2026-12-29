@@ -130,22 +130,20 @@ async function pooled<T, R>(items: readonly T[], jobs: number, work: (item: T) =
   return out;
 }
 
-/** One GLB per animal (meshopt, KTX2 inside) with its catalogue beside it, and the index a browser game picks from. The release publishes them beside the tar. */
+/** One GLB per animal (meshopt, KTX2 inside) with its catalogue beside it, and the index a browser game picks from. The publisher uploads every file at the top of the build beside the tar, and no directory. */
 async function writeDownloads(root: string, animals: readonly { key: string; variant: string; name: string; label: string; catalogue: AnimalCatalogue; asset: AssetRef }[], log: (line: string) => void) {
-  const out = path.join(root, "downloads"), io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder }), entries = [];
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder }), entries = [];
   await MeshoptEncoder.ready;
-  await rm(out, { recursive: true, force: true });
-  await mkdir(out, { recursive: true });
   for (const { key, variant, name, label, catalogue, asset } of animals) {
     const document = (await io.readBinary(new Uint8Array(await resolveAssetObject(root, asset)))).setLogger(new Logger(Logger.Verbosity.WARN));
     await document.transform(meshopt({ encoder: MeshoptEncoder, level: "high" }));
     const bytes = await io.writeBinary(document), files = [`${key}.${variant}.glb`, `${key}.${variant}.${ANIMATION_CATALOGUE_ATTACHMENT}.json`];
-    await writeFile(path.join(out, files[0]!), bytes);
-    await writeFile(path.join(out, files[1]!), `${canonicalJson(catalogue as never)}\n`);
+    await writeFile(path.join(root, files[0]!), bytes);
+    await writeFile(path.join(root, files[1]!), `${canonicalJson(catalogue as never)}\n`);
     entries.push({ key, variant, name, label, files, textures: [], bytes: bytes.byteLength, animations: catalogue.clips.map((clip) => ({ name: clip.name, durationSeconds: clip.seconds })) });
   }
   log(`${entries.length} downloads, ${(entries.reduce((sum, { bytes }) => sum + bytes, 0) / 1e6).toFixed(1)} MB`);
-  await writeFile(path.join(out, `${ANIMAL_RELEASE}.index.json`), `${canonicalJson({
+  await writeFile(path.join(root, `${ANIMAL_RELEASE}.index.json`), `${canonicalJson({
     schema: DOWNLOAD_INDEX_SCHEMA, release: ANIMAL_RELEASE,
     decoders: { mesh: "EXT_meshopt_compression and KHR_mesh_quantization (three.js: GLTFLoader.setMeshoptDecoder(MeshoptDecoder))", textures: "KHR_texture_basisu (three.js: GLTFLoader.setKTX2Loader(...)); the tar holds the same entries with plain meshes" }, entries,
   } as never)}\n`);

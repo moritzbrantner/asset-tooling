@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { overSeam, rootAt } from "../src/animal-animations.js";
+import { gaitPhases, overSeam, rootAt } from "../src/animal-animations.js";
 import { ANIMALS, animalRecipe, createAnimalSpec } from "../scripts/build-animal-animations.ts";
 
 const gaits = JSON.parse(await readFile(new URL("../adapters/blender/animal-gaits.json", import.meta.url), "utf8"));
@@ -20,6 +20,15 @@ test("the gait tables describe the footfalls their names promise", () => {
   assert.notEqual(rightFirst("GallopRotary", "F"), rightFirst("GallopRotary", "H"));
   // Walking feet stand for more than half the stride, running feet for less.
   for (const [name, gait] of Object.entries<any>({ ...gaits.gaits, ...gaits.birds })) for (const duty of Object.values<number>(gait.duty)) assert.equal(duty > 0.5, gait.froude < 0.5, name);
+});
+
+test("neighbouring gaits are turned until their feet land together", () => {
+  const names = ["Walk", "Trot", "Canter", "Gallop"], falls = names.map((name) => gaits.gaits[name].footfall as Record<string, number>), phases = gaitPhases(falls);
+  assert.equal(phases[0], 0);
+  for (let k = 1; k < names.length; k += 1) for (const foot of Object.keys(falls[k]!)) {
+    const apart = Math.abs(((falls[k]![foot]! - phases[k]! - falls[k - 1]![foot]! + phases[k - 1]! + 1.5) % 1 + 1) % 1 - 0.5);
+    assert.ok(apart < 0.3, `${names[k - 1]} to ${names[k]}: ${foot} lands ${apart.toFixed(2)} of a stride apart`);
+  }
 });
 
 test("the root's way is read from a speed, a circle or rows", () => {
