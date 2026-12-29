@@ -154,7 +154,7 @@ The clips come from [`assets/authored/toy-people/motions.glb`](../assets/authore
 - **A new garment or hairstyle** is a function in [`toy_people_wardrobe.py`](../adapters/blender/toy_people_wardrobe.py), a tool one in [`toy_people_props.py`](../adapters/blender/toy_people_props.py).
 - **A new clip** is a line of `TOY_CLIPS`. If the pick lacks its source, run the script above.
 
-The people have 1,600 to 2,350 triangles close up, the chief 2,600: 1,000 to 1,300 for the body with the head, and the rest is what they wear.
+The people have 1,600 to 2,350 triangles close up, the chief 2,600: 1,500 for the head, the hands and plain clothes, 150 for short hair, and the rest is hats, beards, bags and what they wear over it.
 
 ## The page
 
