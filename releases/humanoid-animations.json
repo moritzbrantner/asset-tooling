@@ -1,0 +1,13 @@
+{
+  "note": "The humanoid animation kit (docs/humanoid-animations.md): every clip of the figure releases and the everyday ones, without a body, on a man's, a woman's and a rigid figure's skeleton, with a mannequin of each and one catalogue. It runs the figure releases' own clip recipes for the man (the other two are retargeted), so it needs their tools and time, but bakes and encodes no texture.",
+  "script": "scripts/build-humanoid-animations.ts",
+  "blender": true,
+  "lfs": true,
+  "processor": "three-d-animation-retarget",
+  "timeoutMinutes": 240,
+  "budget": {
+    "materials": 1,
+    "textureMemoryMB": 0,
+    "downloadMB": 30
+  }
+}

@@ -23,8 +23,6 @@ export type CatalogueClip = {
   travel?: { metresPerSecond: number; direction: [number, number]; metresPerLoop: number };
   /** A clip made in place that stands for a way gone (a start, a dodge, a climb): the whole way in metres. */
   removedTravel?: [number, number, number];
-  /** The same way frame by frame, metres gone since the start, for a game that moves the figure along with a start or a stop. */
-  removedPath?: number[];
   /** Per foot, the spans it stands planted. */
   contacts?: Record<string, Span[]>;
   /** The furthest a planted foot moves over the ground, in metres. */
@@ -33,8 +31,6 @@ export type CatalogueClip = {
   events?: CatalogueEvent[];
   /** Clips this one follows on from and leads to without a visible blend. */
   after?: string[]; before?: string[];
-  /** The gait it runs into at its end, or out of at its start, and where in that gait, in seconds. */
-  joins?: { from?: { clip: string; at: number }; to?: { clip: string; at: number } };
   /** Measures the surroundings must have (a seat's height, a rung's spacing), in metres unless the name says otherwise. */
   anchors?: Record<string, unknown>;
   /** What is held or worked with, and the socket it sits on. */
@@ -79,7 +75,7 @@ export function catalogueProblems(catalogue: AnimationCatalogue): string[] {
       if (Math.abs(clip.travel.metresPerSecond * clip.seconds - clip.travel.metresPerLoop) > 0.01) say("covers another way than its speed says");
     }
   }
-  for (const clip of catalogue.clips) for (const other of [...clip.after ?? [], ...clip.before ?? [], ...Object.values(clip.joins ?? {}).map((join) => join.clip)]) if (!names.has(other)) problems.push(`${clip.name}: names ${other}, which is no clip`);
+  for (const clip of catalogue.clips) for (const other of [...clip.after ?? [], ...clip.before ?? []]) if (!names.has(other)) problems.push(`${clip.name}: names ${other}, which is no clip`);
   for (const family of catalogue.families) {
     const count = catalogue.clips.filter((clip) => clip.family === family.family).length;
     if (count !== family.clips || !count) problems.push(`family ${family.family} says ${family.clips} clips and has ${count}`);

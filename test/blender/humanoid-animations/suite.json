@@ -1,0 +1,8 @@
+{
+  "note": "The humanoid animation kit's mannequins, from the generic bodies' catalogued sources. The clips are built and checked by the kit's own build.",
+  "timeout": 20,
+  "lfs": [
+    "assets/canonical/quaternius.universal-base-characters-standard.*/**",
+    "assets/canonical/quaternius.modular-character-outfits-fantasy-standard.*/**"
+  ]
+}
