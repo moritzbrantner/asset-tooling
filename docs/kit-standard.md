@@ -255,12 +255,53 @@ Use `trimesh` for static relief and concave fields. It preserves the selected
 nondegenerate triangles, welds coincident positions and corrects winding for reflections.
 Use `convex` for a single loose stone. One hull across a whole field would
 fill the gaps. Both strategies require realized static triangle meshes.
+
+**Solids.** Beside every closed mesh the catalog carries `solids`, in the
+format of a kit's [`collisionPieces`](#collision): convex solids for a
+consumer whose player walks, jumps and climbs against the shapes. A mesh is
+hollow, so a body that gets into it stays there; a solid pushes it out. The
+meshes are the same with and without the rules below.
+
+- A box or a convex hull is one solid. A `trimesh` relief has none.
+- Neighbours that make one convex shape within 5 cm are joined, and what lies
+  in another solid is left out. A wall of four modules is one box, without
+  joints for a body to catch on. An opening stays open.
+- `parts` give a model or a module its own solids: each part is a box in the
+  model's own frame and metres, `null` for an open end, and becomes the hull
+  of what the model draws in it. A chair is a seat and a back. A face that
+  lies on a part's border counts as in it, so start the back a centimetre
+  above the seat.
+- `fillTo` lets a model's solids reach straight down to a height above its
+  foot: 0 fills the room under a seat, which no body can use, and -0.4 makes a
+  thin floor thick enough to stop a falling body.
+- `proxies` under `modules` names the proxies that still stand for a module
+  beside its parts. The compiler reads a module's scene from the kit's
+  `manifest.json` beside the descriptor.
+
+```json
+{
+  "modules": {
+    "outpost.kit.roof": { "proxies": ["roof"], "parts": [{ "z": [null, 0] }, { "z": [0, null] }] }
+  },
+  "models": {
+    "infinigen-chair": {
+      "strategy": "box", "yawDegrees": -90, "fillTo": 0,
+      "parts": [{ "y": [null, 0.477] }, { "y": [0.48, null] }]
+    }
+  }
+}
+```
+
+The roof's slabs follow the drawn eaves and slope, and its proxy keeps the
+attic solid. Where a shape is no box and no few parts fit it, cut it with
+[CoACD](#collision) in its kit instead.
+
 The compiler verifies referenced resource hashes, loads static scenes with
 glTF Transform, and uses three.js convex geometry for each closed solid.
 An opening stays open because jamb and lintel proxies remain separate.
 
 The `kit-collision-v1` JSON output carries input SHA-256s, indexed local
-meshes, model bounds and poses, assembled shells, selectable foundations,
+meshes, their solids, model bounds and poses, assembled shells, selectable foundations,
 entrances and unit-drop approach ramps. Use the same placement transform
 for an asset and its collision. Scale an approach vertically to the local
 ground drop. Reject stale catalogs when any input changes. Check the compiler

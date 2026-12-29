@@ -8,6 +8,9 @@ import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve, dirname, sep } from "node:path";
 import { sha256Bytes } from "../src/hash.js";
 import assert from "node:assert/strict";
+import { collisionPieces, convexSolid, downTo, joinedSolids, partSolids } from "./kit-solids.ts";
+import type { Part } from "./kit-solids.ts";
+import type { CollisionPieces } from "./tree-collision.ts";
 
 type Point = [number, number, number];
 type Mesh = { vertices: Point[]; triangles: Point[] };
@@ -34,11 +37,23 @@ type Entry = Resource & { key: string; variant: string; resources?: Resource[] }
 type Recipe = {
   version: 1;
   poses: Record<string, number>;
+  /** What a module's solids are instead of all its proxies: those named, and hulls of what it draws. */
+  modules?: Record<string, { proxies?: string[]; parts: Part[] }>;
   models: Record<
     string,
-    { strategy: "box" | "none" | "trimesh" | "convex"; yawDegrees: number; variant?: string }
+    {
+      strategy: "box" | "none" | "trimesh" | "convex";
+      yawDegrees: number;
+      variant?: string;
+      /** Its solids where one box or hull is too rough. */
+      parts?: Part[];
+      /** Its solids reach straight down to this height above the model's foot (metres). */
+      fillTo?: number;
+    }
   >;
 };
+/** A module's solids in its own frame, by key. */
+type ModuleSolids = Record<string, Vector3[][]>;
 
 function mesh(): Mesh {
   return { vertices: [], triangles: [] };
@@ -88,36 +103,50 @@ function hull(out: Mesh, points: Vector3[], matrix: Matrix4) {
   geometry.dispose();
 }
 
+/** The corners of the solid a proxy stands for, in its module's frame. */
+function proxyCorners(asset: Module, proxy: Proxy) {
+  const c = vector(proxy.center),
+    h = vector(proxy.size).multiplyScalar(0.5);
+  assert(Math.min(h.x, h.y, h.z) > 0, "empty collision box");
+  const points: Vector3[] = [];
+  for (const sign of [-1, 1]) {
+    const x = c.x + sign * h.x,
+      z = c.z + sign * h.z;
+    if (proxy.tag === "roof" && asset.roof) {
+      points.push(
+        new Vector3(x, asset.roof.wallTop, c.z - h.z),
+        new Vector3(x, asset.roof.wallTop, c.z + h.z),
+        new Vector3(x, asset.roof.ridgeTop, c.z),
+      );
+    } else if (proxy.name === "gable") {
+      points.push(
+        new Vector3(c.x - h.x, c.y - h.y, z),
+        new Vector3(c.x + h.x, c.y - h.y, z),
+        new Vector3(c.x, c.y + h.y, z),
+      );
+    } else {
+      for (const dy of [-h.y, h.y])
+        for (const dz of [-h.z, h.z]) points.push(new Vector3(x, c.y + dy, c.z + dz));
+    }
+  }
+  return points;
+}
+
 export function appendModule(out: Mesh, asset: Module, pose: Pose, yaw = 0) {
   const matrix = transform(pose, yaw);
   assert(asset.collisionProxies?.length, asset.key + " lacks collision proxies");
-  for (const proxy of asset.collisionProxies) {
-    const c = vector(proxy.center),
-      h = vector(proxy.size).multiplyScalar(0.5);
-    assert(Math.min(h.x, h.y, h.z) > 0, "empty collision box");
-    const points: Vector3[] = [];
-    for (const sign of [-1, 1]) {
-      const x = c.x + sign * h.x,
-        z = c.z + sign * h.z;
-      if (proxy.tag === "roof" && asset.roof) {
-        points.push(
-          new Vector3(x, asset.roof.wallTop, c.z - h.z),
-          new Vector3(x, asset.roof.wallTop, c.z + h.z),
-          new Vector3(x, asset.roof.ridgeTop, c.z),
-        );
-      } else if (proxy.name === "gable") {
-        points.push(
-          new Vector3(c.x - h.x, c.y - h.y, z),
-          new Vector3(c.x + h.x, c.y - h.y, z),
-          new Vector3(c.x, c.y + h.y, z),
-        );
-      } else {
-        for (const dy of [-h.y, h.y])
-          for (const dz of [-h.z, h.z]) points.push(new Vector3(x, c.y + dy, c.z + dz));
-      }
-    }
-    hull(out, points, matrix);
-  }
+  for (const proxy of asset.collisionProxies) hull(out, proxyCorners(asset, proxy), matrix);
+}
+
+/** Modules placed as solids: `own` where the recipe gives a module its own, else its proxies. */
+function placedSolids(items: { asset: Module; pose: Pose; yaw: number }[], own: ModuleSolids) {
+  return joinedSolids(
+    items.flatMap(({ asset, pose, yaw }) => {
+      const matrix = transform(pose, yaw);
+      const solids = own[asset.key] ?? asset.collisionProxies.map((p) => proxyCorners(asset, p));
+      return solids.map((solid) => solid.map((p) => p.clone().applyMatrix4(matrix)));
+    }),
+  );
 }
 
 // A flight's width and run come from the kit. Unit drop lets the placement
@@ -133,33 +162,43 @@ function stairRamp(steps: NonNullable<Module["steps"]>) {
   return out;
 }
 
-export function compilePlans(descriptor: Descriptor, poses: Record<string, number>) {
+export function compilePlans(
+  descriptor: Descriptor,
+  poses: Record<string, number>,
+  own: ModuleSolids = {},
+) {
   const byKey = new Map(descriptor.assets.map((a) => [a.key, a]));
   assert.equal(byKey.size, descriptor.assets.length, "duplicate module key");
   for (const [key, degrees] of Object.entries(poses))
     assert(byKey.has(key) && Number.isFinite(degrees), "bad module pose " + key);
   const plans = Object.fromEntries(
     Object.entries(descriptor.compositions).map(([name, plan]) => {
-      const shell = mesh();
-      for (const item of plan.items) {
-        const asset = byKey.get(item.key);
-        assert(asset, "unknown module " + item.key);
-        appendModule(shell, asset, item, poses[item.key] ?? 0);
-      }
-      const foundations = descriptor.footings.foundationHeights.map((height) => {
+      const compiled = (items: { asset: Module; pose: Pose; yaw: number }[]) => {
         const body = mesh();
-        for (const f of plan.foundations) {
-          const suffix = String(Math.round(height * 100)).padStart(3, "0");
-          const key = f.module + "-" + suffix;
+        for (const { asset, pose, yaw } of items) appendModule(body, asset, pose, yaw);
+        return { body, solids: collisionPieces(placedSolids(items, own)) };
+      };
+      const shell = compiled(
+        plan.items.map((pose) => {
+          const asset = byKey.get(pose.key);
+          assert(asset, "unknown module " + pose.key);
+          return { asset, pose, yaw: poses[pose.key] ?? 0 };
+        }),
+      );
+      const foundations = descriptor.footings.foundationHeights.map((height) => {
+        const suffix = String(Math.round(height * 100)).padStart(3, "0");
+        const socles = plan.foundations.map((pose) => {
+          const key = pose.module + "-" + suffix;
           const asset = byKey.get(key) ?? descriptor.assets.find((a) => a.key.endsWith("." + key));
           assert(asset, "missing footing " + key);
-          appendModule(body, asset, f);
-        }
-        return { height, body };
+          return { asset, pose, yaw: 0 };
+        });
+        return { height, ...compiled(socles) };
       });
-      assert(shell.triangles.length > 0, "empty assembly " + name);
+      assert(shell.body.triangles.length > 0, "empty assembly " + name);
       for (const entrance of plan.steps) transform(entrance);
-      return [name, { shell, foundations, entrances: plan.steps }];
+      const { body, solids } = shell;
+      return [name, { shell: body, solids, foundations, entrances: plan.steps }];
     }),
   );
   const ramps = Object.fromEntries(
@@ -229,36 +268,80 @@ function staticSurface(scene: Scene) {
   return out;
 }
 
-export async function compileModels(root: string, entries: Entry[], rules: Recipe["models"]) {
+/** The one static scene of a kit's entry; without `variant` the key must have a single one. */
+async function readScene(root: string, entries: Entry[], key: string, variant?: string) {
+  const matches = entries.filter(
+    (a) => a.key === key && (variant === undefined || a.variant === variant),
+  );
+  assert(matches.length === 1, "select exactly one variant for " + key);
+  const a = matches[0]!;
+  const bytes = await verified(root, a);
+  const resources: Record<string, Uint8Array<ArrayBuffer>> = {};
+  for (const r of a.resources ?? []) {
+    const uri = r.uri;
+    assert(uri, "missing resource URI");
+    resources[uri] = new Uint8Array(await verified(root, r));
+  }
   const io = new NodeIO().registerExtensions([KHRTextureBasisu, EXTMeshGPUInstancing]);
+  const doc = a.path.endsWith(".glb")
+    ? await io.readBinary(bytes)
+    : await io.readJSON({ json: JSON.parse(bytes.toString()), resources });
+  const scenes = doc.getRoot().listScenes();
+  assert(
+    scenes.length === 1 &&
+      doc.getRoot().listSkins().length === 0 &&
+      doc.getRoot().listAnimations().length === 0,
+    "expected one static scene",
+  );
+  return { doc, scene: scenes[0]!, variant: a.variant };
+}
+
+/** The solids the drawn triangles of a scene make in each of `parts`. */
+function drawnSolids(key: string, scene: Scene, parts: Part[]) {
+  const { vertices, triangles } = staticSurface(scene);
+  const corners = vertices.map(vector);
+  return partSolids(
+    key,
+    triangles.map((t) => t.map((i) => corners[i]!)),
+    parts,
+  );
+}
+
+/** The solids the recipe gives modules of the kit at `root`, whose manifest names their scenes. */
+async function moduleSolids(root: string, assets: Module[], rules: Recipe["modules"] = {}) {
+  const result: ModuleSolids = {};
+  const keys = Object.keys(rules);
+  if (!keys.length) return result;
+  const { assets: entries } = JSON.parse(await readFile(resolve(root, "manifest.json"), "utf8"));
+  for (const key of keys) {
+    const { proxies = [], parts } = rules[key]!;
+    const asset = assets.find((a) => a.key === key);
+    assert(asset, "unknown module " + key);
+    const { scene } = await readScene(root, entries, key, "default");
+    const kept = proxies.map((name) => {
+      const proxy = asset.collisionProxies.find((p) => p.name === name);
+      assert(proxy, key + " has no proxy " + name);
+      return proxyCorners(asset, proxy);
+    });
+    result[key] = [...kept, ...drawnSolids(key, scene, parts)];
+  }
+  return result;
+}
+
+export async function compileModels(root: string, entries: Entry[], rules: Recipe["models"]) {
   const result: Record<
     string,
-    { variant: string; bounds: { min: Point; max: Point }; yawDegrees: number; body: Mesh }
+    {
+      variant: string;
+      bounds: { min: Point; max: Point };
+      yawDegrees: number;
+      body: Mesh;
+      solids?: CollisionPieces;
+    }
   > = {};
   for (const [key, rule] of Object.entries(rules)) {
-    const matches = entries.filter(
-      (a) => a.key === key && (rule.variant === undefined || a.variant === rule.variant),
-    );
-    assert(matches.length === 1, "select exactly one variant for " + key);
-    const a = matches[0]!;
-    const bytes = await verified(root, a);
-    const resources: Record<string, Uint8Array<ArrayBuffer>> = {};
-    for (const r of a.resources ?? []) {
-      const uri = r.uri;
-      assert(uri, "missing resource URI");
-      resources[uri] = new Uint8Array(await verified(root, r));
-    }
-    const doc = a.path.endsWith(".glb")
-      ? await io.readBinary(bytes)
-      : await io.readJSON({ json: JSON.parse(bytes.toString()), resources });
-    const scenes = doc.getRoot().listScenes();
-    assert(
-      scenes.length === 1 &&
-        doc.getRoot().listSkins().length === 0 &&
-        doc.getRoot().listAnimations().length === 0,
-      "expected one static scene",
-    );
-    const bounds = getBounds(scenes[0]!);
+    const { doc, scene, variant } = await readScene(root, entries, key, rule.variant);
+    const bounds = getBounds(scene);
     const min = vector(bounds.min),
       max = vector(bounds.max),
       size = max.clone().sub(min);
@@ -287,11 +370,23 @@ export async function compileModels(root: string, entries: Entry[], rules: Recip
           .some((ext) => ext.extensionName === "EXT_mesh_gpu_instancing"),
         "realize instances before collision",
       );
-      const surface = staticSurface(scenes[0]!);
+      const surface = staticSurface(scene);
       if (rule.strategy === "convex") hull(body, surface.vertices.map(vector), new Matrix4());
       else Object.assign(body, surface);
     } else assert.equal(rule.strategy, "none");
-    result[key] = { variant: a.variant, bounds, yawDegrees: rule.yawDegrees, body };
+    result[key] = { variant, bounds, yawDegrees: rule.yawDegrees, body };
+    // A box or a hull is a solid as it is. A relief has only its surface.
+    const whole = rule.strategy === "box" || rule.strategy === "convex";
+    const own = rule.parts
+      ? drawnSolids(key, scene, rule.parts)
+      : whole
+        ? [convexSolid(body.vertices.map(vector))!]
+        : [];
+    if (!own.length) continue;
+    const { fillTo } = rule;
+    assert(fillTo === undefined || Number.isFinite(fillTo), "bad fill of " + key);
+    const filled = own.map((s) => (fillTo === undefined ? s : downTo(s, bounds.min[1] + fillTo)));
+    result[key].solids = collisionPieces(joinedSolids(filled));
   }
   return result;
 }
@@ -313,8 +408,14 @@ export async function bakeCollision(
   const models = manifest
     ? await compileModels(modelsRoot, JSON.parse(manifest.toString()).assets, recipe.models)
     : {};
-  const compiled = descriptor
-    ? compilePlans(JSON.parse(descriptor.toString()), recipe.poses)
+  const kit: Descriptor | null = descriptor && JSON.parse(descriptor.toString());
+  assert(kit || !recipe.modules, "module rules need a descriptor");
+  const compiled = kit
+    ? compilePlans(
+        kit,
+        recipe.poses,
+        await moduleSolids(dirname(descriptorPath), kit.assets, recipe.modules),
+      )
     : { plans: {}, ramps: {} };
   assert(
     Object.keys(models).length + Object.keys(compiled.plans).length > 0,
