@@ -1,0 +1,13 @@
+{
+  "note": "A riding dromedary with an archer's tack (docs/levant-mounts.md), its movements made by the animal animation kit's recipes on its own legs.",
+  "script": "scripts/build-levant-mounts.ts",
+  "blender": true,
+  "ktx": true,
+  "budget": {
+    "materials": 2,
+    "textureMemoryMB": 7,
+    "downloadMB": 3,
+    "maxTriangles": 5800,
+    "maxDrawCalls": 2
+  }
+}
