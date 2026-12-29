@@ -13,14 +13,14 @@ import math
 
 from mathutils import Vector
 
-R = None
+R = B = None
 GAITS = {}
 G = 9.81
 
 
-def bind(rig, gaits):
-    global R
-    R = rig
+def bind(rig, gaits, behaviours=None):
+    global R, B
+    R, B = rig, behaviours
     GAITS.update(gaits)
 
 
@@ -622,17 +622,20 @@ def peck(animal, performer):
     return bird_still(animal, performer, seconds, change, "eat", events=[{"name": "peck", "seconds": round(a + 0.12, 4)} for a in (0.45, 0.95, 2.1, 2.45, 2.8)])
 
 
-def bird_plan(animal):
-    return {
+def bird_plan(animal, performer):
+    plan = {
         "Idle": bird_idle, "LookAround": bird_look,
         "Walk": lambda a, p: bird_steady(a, p, "Walk"), "Run": lambda a, p: bird_steady(a, p, "Run"), "WalkBack": lambda a, p: bird_steady(a, p, "WalkBack"),
         "TurnLeft": lambda a, p: bird_turn(a, p, 1), "TurnRight": lambda a, p: bird_turn(a, p, -1), "Eat": peck,
     }
+    if B:
+        plan.update(B.bird(animal, performer))
+    return plan
 
 
 # ---------------------------------------------------------------- the plans
 
-def quadruped_plan(animal):
+def quadruped_plan(animal, performer):
     gallop = "GallopRotary" if animal.get("rotary") else "Gallop"
     plan = {
         "Idle": idle, "LookAround": look_around,
@@ -650,11 +653,13 @@ def quadruped_plan(animal):
         "Eat": graze,
         "EarFlick": ear_layer, "TailSwish": tail_layer,
     }
+    if B:
+        plan.update(B.quadruped(animal, performer))
     return plan
 
 
 def perform(animal, performer, only=None):
-    plan = bird_plan(animal) if performer.bird else quadruped_plan(animal)
+    plan = bird_plan(animal, performer) if performer.bird else quadruped_plan(animal, performer)
     for name, make in plan.items():
         if not only or name in only:
             yield (name, *make(animal, performer))

@@ -431,6 +431,47 @@ def chick_coat(c, spec):
     c.eye(*spec["eye"], 0.034, iris="#120d0a", rim="#c9a040")
 
 
+def camel_coat(c, spec):
+    """A dromedary: sand-coloured, the hump, throat and crown shaggy and darker."""
+    c.flat("#bf9560")
+    c.lay("#a67b4a", step(0.0, 0.8, c.up) * step(0.5, 0.65, c.z), 0.5)
+    c.lay("#8a6238", np.maximum(step(0.7, 0.78, c.z) * c.on("Body", "Spine", "Chest"), c.on("Neck", "Neck2") * step(0.1, 0.8, -c.up)), 0.75)
+    c.lay("#8a6238", c.on("Head") * step(0.2, 0.7, c.up) * step(0.35, 0.1, c.muzzle), 0.7)
+    c.lay("#d9bd8d", step(-0.2, -0.8, c.up) * step(0.4, 0.5, c.z), 0.6)
+    c.lay("#a98553", c.on("Shin", "Paw"), 0.4)
+    c.fur(0.4, 0.3)
+    c.lay("#6b4a2a", c.on("Tail3"), 0.8)
+    c.skin("#7a5b40", c.ahead(0.86, 0.97), 0.6)
+    c.skin("#5a4532", c.on("Paw") * step(0.03, 0.015, c.z), 0.6)
+    c.eyes("#20140c")
+
+
+def crow_coat(c, spec):
+    c.flat("#1c1d22")
+    c.lay("#2c3140", step(0.1, 0.9, c.up), 0.5)
+    c.lay("#14151a", c.tag("wing", "tail"), 0.7)
+    rows = np.sin((c.x * 34 + 0.3 * np.sin(c.y * 70)) * math.pi)
+    c.colour = c.colour * (1 + 0.3 * np.clip(rows, -0.6, 0.6) * c.tag("feather", "wing", "tail"))[:, None]
+    c.fur(0.4, 0.35)
+    c.rough = c.rough * 0.62
+    bird_bare(c, spec, "#17171a", "#1a1a1d", None)
+    c.eye(*spec["eye"], 0.03, iris="#0a0807", rim="#26262c")
+
+
+def goose_coat(c, spec):
+    """A white farm goose with an orange bill and feet."""
+    c.flat("#ece8dd")
+    c.lay("#cfc9ba", c.tag("wing") * step(-0.1, -0.35, c.x), 0.45)
+    c.lay("#d8d2c4", step(0.1, -0.8, c.up), 0.35)
+    rows = np.sin((c.x * 22 + 0.4 * np.sin(c.z * 40)) * math.pi)
+    c.colour = c.colour * (1 + 0.1 * np.clip(rows, -0.6, 0.6) * c.tag("feather", "wing"))[:, None]
+    furrow = np.sin(c.z * 70 * math.pi) * c.on("Neck2", "Neck3")
+    c.colour = c.colour * (1 + 0.06 * furrow)[:, None]
+    c.fur(0.22, 0.18)
+    bird_bare(c, spec, "#d9822e", "#d17a2a", None)
+    c.eye(*spec["eye"], 0.013, iris="#3a5a78", rim="#d9822e")
+
+
 # ---------------------------------------------------------------- the animals
 
 UAA = "quaternius.ultimate-animated-animals-"
@@ -482,28 +523,28 @@ FARM = "quaternius.farm-animals-"
 PACK_LIMBS = {leg + s: (f"{p}UpLeg.{s}", f"{p}LowLeg.{s}", f"{p}Foot.{s}") for leg, p in (("F", "Front"), ("H", "Back")) for s in "LR"}
 SPECIES = {
     "cow": {"source": UAA + "cow-glb/Cow.glb", "from": "uaa", "source_height": 1.55, "height": 1.5, "profile": HOOFED, "mass": 600, "ear": ((0.61, 0.08, 0.908), (0.602, 0.25, 0.92)), "ear_reach": 0.042,
-            "heft": 1.0, "walk": "Walk", "swish": 18, "stride": 0.95, "tempo": {"Walk": (0.85, 0.97), "Canter": (0.85, 0.95), "Gallop": (0.72, 0.9)},
+            "attacks": ("Butt", "Kick"), "call": (20, 15, 1.5), "heft": 1.0, "walk": "Walk", "swish": 18, "stride": 0.95, "tempo": {"Walk": (0.85, 0.97), "Canter": (0.85, 0.95), "Gallop": (0.72, 0.9)},
             "coat": cow_coat, "lean": 0.7, "asymmetric": True, "pied": 21, "fur": (0.04, 0.12, 21), "relief": 0.0015, "parts": udder},
     "horse": {"source": UAA + "horse-glb/Horse.glb", "from": "uaa", "source_height": 1.8, "height": 1.95, "profile": HOOFED, "mass": 500,
-              "heft": 0.45, "walk": "Walk", "swish": 16, "stride": 0.94, "graze": {"head": 30, "stagger": 0.2, "lean": 4}, "carriage": {"neck": 6, "head": 4},
+              "lies": "equid", "attacks": ("Kick",), "call": (22, 20, 1.3), "tremble": 5, "heft": 0.45, "walk": "Walk", "swish": 16, "stride": 0.94, "graze": {"head": 30, "stagger": 0.2, "lean": 4}, "carriage": {"neck": 6, "head": 4},
               "coat": horse_coat, "cloven": False, "lean": 0.55, "coat_colours": ("#7d4524", "#5a2f18", "#8f5a34", "#1b1412", "#15100e", "#2a1d18"), "star": True, "fur": (0.035, 0.12, 31), "relief": 0.0012},
     "donkey": {"source": UAA + "donkey-glb/Donkey.glb", "from": "uaa", "source_height": 1.4, "height": 1.35, "profile": HOOFED, "mass": 180,
-               "heft": 0.45, "walk": "Walk", "swish": 14, "stride": 0.92, "graze": {"head": 30, "stagger": 0.18}, "ears_back": 0,
+               "lies": "equid", "attacks": ("Kick",), "call": (26, 24, 1.6), "tremble": 2, "heft": 0.45, "walk": "Walk", "swish": 14, "stride": 0.92, "graze": {"head": 30, "stagger": 0.18}, "ears_back": 0,
                "coat": horse_coat, "cloven": False, "lean": 0.55, "coat_colours": ("#8b8078", "#6d635d", "#d3cabb", "#3a322e", "#2a2421", "#d8cfc0"), "cross": 0.17, "fur": (0.04, 0.12, 41), "relief": 0.002},
     "sheep": {"source": FARM + "sheep-blend/Sheep.blend", "from": "farm", "source_height": 1.0, "height": 0.95, "profile": HOOFED, "mass": 70, "smooth": 0.85, "limbs": PACK_LIMBS,
               "joints": {"trunk": ((-0.42, 0.64), (-0.15, 0.64), (0.08, 0.64), (0.26, 0.69), (0.33, 0.77), (0.38, 0.83), (0.43, 0.89), (0.67, 0.745)),
                          "F": ((0.16, 0.15, 0.72), (0.125, 0.2, 0.43), (0.18, 0.2, 0.27), (0.15, 0.2, 0.085)), "H": ((-0.42, 0.15, 0.63), (-0.35, 0.17, 0.43), (-0.55, 0.169, 0.33), (-0.515, 0.17, 0.085)),
                          "tail": ((-0.655, 0.75), (-0.695, 0.65), (-0.705, 0.55), (-0.705, 0.45)), "ear": ((0.44, 0.07, 0.95), (0.316, 0.115, 0.99))}, "ear_reach": 0.04,
-              "heft": 0.45, "walk": "Walk", "swish": 8, "stride": 0.92, "graze": {"head": 38, "stagger": 0.18, "chew": 9}, "gaze": 40,
+              "call": (12, 15, 0.8), "tremble": 7, "heft": 0.45, "walk": "Walk", "swish": 8, "stride": 0.92, "graze": {"head": 38, "stagger": 0.18, "chew": 9}, "gaze": 40,
               "coat": sheep_coat, "anatomy": 0.5, "lean": 0.0, "streaks": 0.25, "eye": (0.29, 0.031), "fur": (0.03, 0.05, 51), "relief": 0.0, "parts": wool_tail},
     "pig": {"source": FARM + "pig-blend/Pig.blend", "from": "farm", "source_height": 0.8, "height": 0.78, "profile": HOOFED, "mass": 120, "smooth": 0.85, "limbs": PACK_LIMBS,
             "joints": {"trunk": ((-0.5, 0.5), (-0.2, 0.51), (0.05, 0.52), (0.25, 0.52), (0.34, 0.54), (0.42, 0.55), (0.5, 0.55), (0.85, 0.41)),
                        "F": ((0.27, 0.13, 0.56), (0.245, 0.2, 0.33), (0.31, 0.206, 0.18), (0.292, 0.206, 0.065)), "H": ((-0.5, 0.14, 0.5), (-0.43, 0.17, 0.32), (-0.615, 0.175, 0.19), (-0.59, 0.175, 0.065)),
                        "tail": ((-0.7, 0.58), (-0.78, 0.6), (-0.835, 0.66), (-0.77, 0.7)), "ear": ((0.51, 0.1, 0.645), (0.765, 0.155, 0.545))}, "ear_reach": 0.055, "tail_box": (-0.72, 0.5),
-            "heft": 0.75, "walk": "Walk", "swish": 10, "stride": 0.95, "graze": {"head": 36, "stagger": 0.1, "chew": 10, "sink": 0.02, "lean": 5}, "gaze": 26, "shape": {"trunk": (0.94, 1.0)},
+            "attacks": ("Bite",), "lies": "pig", "call": (8, 12, 0.7), "tremble": 6, "heft": 0.75, "walk": "Walk", "swish": 10, "stride": 0.95, "graze": {"head": 36, "stagger": 0.1, "chew": 10, "sink": 0.02, "lean": 5}, "gaze": 26, "shape": {"trunk": (0.94, 1.0)},
             "coat": pig_coat, "lean": 0.35, "eye": (0.42, 0.06), "fur": (0.02, 0.08, 61), "relief": 0.001},
     "dog": {"source": UAA + "shibainu-glb/ShibaInu.glb", "from": "uaa", "source_height": 0.56, "height": 0.56, "profile": PAWED, "mass": 14,
-            "net": {"small": True, "tail": (0.05, 0.24, 0.43, 0.62, 0.81)}, "heft": 0.1, "walk": "Walk", "rotary": True, "swish": 26, "graze": {"head": 30, "stagger": 0.12}, "tail_lift": 0.4,
+            "net": {"small": True, "tail": (0.05, 0.24, 0.43, 0.62, 0.81)}, "heft": 0.1, "barks": 2, "call": (12, 24, 0.2), "wag": 34, "walk": "Walk", "rotary": True, "swish": 26, "graze": {"head": 30, "stagger": 0.12}, "tail_lift": 0.4,
             "coat": dog_coat, "coat_colours": ("#a86c39", "#7d4a24", "#ece0ca", "#6b4022"), "fur": (0.018, 0.05, 71), "relief": 0.0022},
     "cat": {"source": "quaternius.animal-pack-vol2.cat-blend/Cat.blend", "from": "farm", "turned": 0.0, "source_height": 0.42, "height": 0.42, "profile": PAWED, "mass": 4.5,
             "limbs": {"FL": ("Bone.017", "Bone.018", "Bone.019"), "FR": ("Bone.014", "Bone.015", "Bone.016"), "HL": ("Bone.008", "Bone.009", "Bone.010"), "HR": ("Bone.011", "Bone.012", "Bone.013")},
@@ -511,12 +552,12 @@ SPECIES = {
             "joints": {"trunk": ((-0.16, 0.205), (-0.06, 0.2), (0.02, 0.197), (0.08, 0.205), (0.105, 0.22), (0.13, 0.232), (0.155, 0.242), (0.267, 0.232)),
                        "F": ((0.078, 0.03, 0.222), (0.092, 0.037, 0.155), (0.062, 0.038, 0.115), (0.072, 0.038, 0.03)), "H": ((-0.162, 0.04, 0.19), (-0.13, 0.052, 0.13), (-0.203, 0.055, 0.073), (-0.222, 0.05, 0.022)),
                        "tail": ((-0.205, 0.225), (-0.235, 0.295), (-0.25, 0.355), (-0.254, 0.418)), "ear": ((0.18, 0.034, 0.28), (0.194, 0.043, 0.327))}, "ear_reach": 0.02,
-            "heft": 0.0, "walk": "Walk", "rotary": True, "supple": 1.3, "swish": 24, "stride": 0.95, "graze": {"head": 24, "stagger": 0.08}, "tail_lift": 0.2,
-            "shape": {"leg": (1.14, 0.95)}, "coat": cat_coat, "anatomy": 0.8, "coat_colours": ("#8a7a66", "#3a3028", "#e6ddce"), "eye": (0.68, 0.044), "fur": (0.012, 0.03, 81), "relief": 0.0015},
+            "heft": 0.0, "walk": "Walk", "rotary": True, "supple": 1.3, "call": (10, 15, 0.7), "swish": 24, "stride": 0.95, "graze": {"head": 24, "stagger": 0.08}, "tail_lift": 0.2,
+            "tail_hang": (-22, -8, 6), "tail_down": 75, "shape": {"leg": (1.14, 0.95)}, "coat": cat_coat, "anatomy": 0.8, "coat_colours": ("#8a7a66", "#3a3028", "#e6ddce"), "eye": (0.68, 0.044), "fur": (0.012, 0.03, 81), "relief": 0.0015},
     "deer": {"source": UAA + "deer-glb/Deer.glb", "from": "uaa", "source_height": 1.45, "height": 1.4, "profile": HOOFED, "mass": 90,
              "heft": 0.15, "walk": "Walk", "rotary": True, "supple": 0.7, "swish": 12, "graze": {"head": 34, "stagger": 0.16}, "gaze": 60,
              "coat": deer_coat, "fur": (0.04, 0.13, 91), "relief": 0.004},
-    "wolf": {"source": UAA + "wolf-glb/Wolf.glb", "from": "uaa", "source_height": 0.95, "height": 0.92, "profile": PAWED, "mass": 40, "ear": ((0.79, 0.085, 0.85), (0.856, 0.126, 0.997)), "ear_reach": 0.045,
+    "wolf": {"source": UAA + "wolf-glb/Wolf.glb", "from": "uaa", "source_height": 0.95, "height": 0.92, "profile": PAWED, "mass": 40, "call": (38, 17, 2.4), "ear": ((0.79, 0.085, 0.85), (0.856, 0.126, 0.997)), "ear_reach": 0.045,
              "heft": 0.2, "walk": "Walk", "rotary": True, "swish": 10, "graze": {"head": 28, "stagger": 0.12}, "carriage": {"neck": 6, "head": 2},
              "tail_hang": (-52, -8, 14), "coat": wolf_coat, "fur": (0.03, 0.09, 101), "relief": 0.006},
     "fox": {"source": UAA + "fox-glb/Fox.glb", "from": "uaa", "source_height": 0.5, "height": 0.48, "profile": PAWED, "mass": 6,
@@ -539,7 +580,7 @@ SPECIES.update({
     "goat": kin("deer", asymmetric=True, height=0.92, mass=55, heft=0.25, rotary=False, supple=1.0, swish=18, parts=goat_parts, coat=goat_coat, stride=0.92, gaze=50,
                 shape={"trunk": (0.96, 1.08), "neck": (0.8, 1.05), "Head": (1.0, 1.05), "leg": (0.84, 1.12), "Ear": (1.0, 0.9)}, fur=(0.03, 0.09, 121), relief=0.004),
     # A shepherd's dog from the wolf: stockier, a shorter ruff, the black saddle.
-    "dog-shepherd": kin("wolf", height=0.68, mass=32, swish=24, tail_hang=(-58, -6, 22), coat=dog_coat, coat_colours=("#a9743f", "#1f1a18", "#c99a63", "#2a211c"), saddle=True, tail_lift=0.6,
+    "dog-shepherd": kin("wolf", wag=26, barks=2, call=(12, 24, 0.2), height=0.68, mass=32, swish=24, tail_hang=(-58, -6, 22), coat=dog_coat, coat_colours=("#a9743f", "#1f1a18", "#c99a63", "#2a211c"), saddle=True, tail_lift=0.6,
                         shape={"trunk": (0.97, 0.95), "leg": (1.02, 1.0), "neck": (1.0, 0.92)}, relief=0.004),
     # A small terrier from the village dog: short legs, a big head, a pale rough coat.
     "dog-small": kin("dog", height=0.34, mass=7, heft=0.0, coat_colours=("#d9cbb0", "#b49a72", "#efe6d4", "#7a5a3a"), stride=0.95,
@@ -550,9 +591,27 @@ SPECIES.update({
 
 SPECIES.update({
     "chicken": {"from": "bird", "bird": "chicken", "height": 0.42, "profile": "bird", "mass": 2.4, "heft": 0.2, "breaths": 0.6, "walk": "Walk",
+                "scratches": True, "call": (14, 18, 0.16, 4),
                 "coat": hen_coat, "coat_colours": ("#9a5526", "#b9763a", "#7a3f1c", "#2f2019"), "eye": (0.3, 0.043), "fur": (0.02, 0.04, 141), "relief": 0.002},
 })
 SPECIES["chick"] = kin("chicken", bird="chick", height=0.12, mass=0.06, heft=0.0, coat=chick_coat, eye=(0.5, 0.1), fur=(0.006, 0.012, 151), relief=0.0010, peck={"lean": 22, "head": 40, "rise": 0.12})
+
+
+def hump(obj, places, tags, height):
+    x = places["Spine"][0].x + 0.35 * (places["Body"][0].x - places["Spine"][0].x)
+    top = max(v.co.z for v in obj.data.vertices if abs(v.co.x - x) < 0.05 * height)
+    BODIES.bulge(obj, (x, 0, top, 0.24 * height, 0.13 * height, 0.12 * height, 0.15 * height, (0, 0, 1)))
+
+
+SPECIES.update({
+    "camel": kin("horse", height=2.25, mass=480, heft=0.7, walk="Amble", trot="Pace", coat=camel_coat, parts=hump, cloven=True, star=False, lies="ruminant", attacks=("Bite", "Kick"), call=(14, 18, 1.8), tremble=4, swish=8,
+                 stride=0.98, carriage={"neck": 9, "head": -4}, graze={"head": 34, "stagger": 0.18}, fur=(0.05, 0.12, 161), relief=0.006, lean=0.5,
+                 shape={"trunk": (0.84, 0.95), "neck": (1.3, 0.72), "Head": (0.86, 0.82), "leg": (1.1, 0.95), "Paw": (0.9, 1.25), "tail": (0.62, 0.5), "Ear": (0.55, 0.8)}),
+    "goose": {"from": "bird", "bird": "goose", "height": 0.8, "profile": "bird", "mass": 5, "heft": 0.5, "breaths": 0.5, "walk": "Walk", "flies": True, "beat": 4.2, "cruise": 15.0, "level": 4.0, "stretch": 74, "ahead": 4, "tail_level": 0,
+              "call": (16, 20, 0.35, 2), "peck": {"lean": 16, "head": 40, "rise": 0.12}, "coat": goose_coat, "eye": (0.22, 0.032), "fur": (0.03, 0.06, 171), "relief": 0.003},
+    "crow": {"from": "bird", "bird": "crow", "height": 0.21, "profile": "bird", "mass": 0.5, "heft": 0.0, "breaths": 0.8, "walk": "Walk", "flies": True, "beat": 4.6, "cruise": 10.0, "level": 6.0, "stretch": 24, "ahead": 2, "tail_level": 0,
+             "call": (4, 24, 0.24, 3), "peck": {"lean": 30, "head": 44, "rise": 0.2}, "coat": crow_coat, "eye": (0.3, 0.05), "fur": (0.01, 0.022, 181), "relief": 0.0009},
+})
 
 
 # ---------------------------------------------------------------- building
@@ -631,7 +690,8 @@ def make(name, source_path, bake_size=0, bake_samples=8, only=None):
     obj.modifiers.new("Armature", "ARMATURE").object = armature
     obj.parent = armature
     controls = R.add_controls(armature, spec["profile"])
-    performer = R.Performer(armature, spec["profile"], controls, obj, BIRDS.fold)
+    roof = BIRDS.BIRDS[spec["bird"]].get("roof", 30.0) if spec["from"] == "bird" else 0.0
+    performer = R.Performer(armature, spec["profile"], controls, obj, lambda side, *wing: BIRDS.fold(side, *wing, roof=roof))
     performer.hang = spec.get("tail_hang", performer.hang)
     facts = {}
     for clip, poses, found in CLIPS.perform(spec, performer, only):

@@ -4,6 +4,7 @@ The rolling release `animal-animations` holds rigged animals with their whole se
 
 - **Entries:** `animal.<name>/default`, for example `animal.cow/default`.
 - **Frame:** metres, +Y up, the head faces **+Z**, the origin is on the ground at the middle of the standing animal. The size is the animal's real size; scale the root for variety.
+- **Two ways to get it:** the tar holds every entry; beside it lie one meshopt GLB per animal with KTX2 textures (`animal.cow.default.glb`, 0.3 to 0.8 MB), its catalogue and `animal-animations.index.json`, so a browser game fetches only its animals.
 - **Clips are made in place.** The game moves the root, at the speed or along the way the catalogue gives.
 - **Attachments:** every entry carries its `animation-catalogue` (`animation-catalogue-v1`, the schema the humanoid kit uses, [`src/animation-catalogue.ts`](../src/animation-catalogue.ts)); the first entry also carries `animal-animations-descriptor` with every animal's size, mass, triangles and sockets.
 
@@ -12,13 +13,14 @@ The rolling release `animal-animations` holds rigged animals with their whole se
 | Entry | Profile | Mesh from |
 | --- | --- | --- |
 | `cow`, `cow-brown`, `calf` | hoofed quadruped | Quaternius *Ultimate Animated Animals*, `Cow` (CC0) |
-| `horse`, `donkey` | hoofed quadruped | the same pack, `Horse`, `Donkey` |
+| `horse`, `donkey`, `camel` | hoofed quadruped | the same pack, `Horse`, `Donkey`; the camel is the horse with its own proportions and a hump |
 | `goat`, `deer`, `stag` | hoofed quadruped | the same pack, `Deer`; horns, beard and antlers are the kit's |
 | `sheep`, `lamb`, `pig` | hoofed quadruped | Quaternius *Farm Animals*, `Sheep`, `Pig` (CC0) |
 | `dog`, `dog-small` | pawed quadruped | *Ultimate Animated Animals*, `ShibaInu` |
 | `wolf`, `dog-shepherd`, `fox` | pawed quadruped | the same pack, `Wolf`, `Fox` |
 | `cat` | pawed quadruped | Quaternius *Animal Pack Vol. 2*, `Cat` (CC0) |
-| `chicken`, `chick` | bird | original |
+| `chicken`, `chick`, `goose`, `crow` | bird | original |
+| `zoo.animal.zebra`, `.giraffe`, `.tiger`, `.elephant`, `.capybara` (variant `gaits`) | rigid joints | the [expressive zoo animals](zoo-animals.md) |
 
 **Few triangles, the rest in the maps** ([the rule](kit-standard.md#creatures-and-characters)). The CC0 models and the kit's own birds are 400 to 900 triangles in the file. The CC0 mesh is only the bake source: the game mesh is rings laid along the bones, with loops at the joints, fitted to it by rays ([`animal_skins.py`](../adapters/blender/animal_skins.py)). On the dense copy the recipe then sculpts shoulder blades, haunches, ribs, tendons, eyelids, nostrils, the mouth, cloven hooves or toes and the clumps of the coat, paints the coat, and bakes all of it into one colour map, one tangent-space normal map and one packed map per animal (512 px, 256 px for the small ones).
 
@@ -41,15 +43,30 @@ play(gaits[i].name, { weight: 1 - share, rate: speed / gaits[i].metresPerSecond,
 play(next.name, { weight: share, rate: speed / next.metresPerSecond, phase });
 ```
 
-**Clips that go somewhere else** carry `root`: rows of `[seconds, metres ahead, metres to the left, degrees to the left]`. Move the root along them while the clip plays, and the feet stand still. `WalkStart` ends where `Walk` begins and `WalkStop` begins there; `TurnLeft` and `TurnRight` are a quarter turn on the spot and chain. `WalkLeft` and `WalkRight` loop on a circle at `turnDegreesPerSecond`.
+**Clips that go somewhere else** carry `root`: rows of `[seconds, metres ahead, metres to the left, degrees to the left]`. Move the root along them while the clip plays, and the feet stand still. In a clip that leaves the ground (`TakeOff`, `Land`) a fifth number is the metres up. `WalkStart` ends where `Walk` begins and `WalkStop` begins there; `TurnLeft` and `TurnRight` are a quarter turn on the spot and chain. `WalkLeft` and `WalkRight` loop on a circle at `turnDegreesPerSecond`.
 
-**Layers.** `EarFlick` and `TailSwish` key only the ears or the tail and start at rest. Add them over any other clip (three.js: `AnimationUtils.makeClipAdditive(clip)`).
+**Layers.** `EarFlick`, `TailSwish` and a dog's `TailWag` key only the ears or the tail and start at rest. Add them over any other clip (three.js: `AnimationUtils.makeClipAdditive(clip)`).
+
+**What follows what.** `after` and `before` name the clips a one-shot clip continues without a blend: `Idle` > `LieDown` > `Rest` > `FallAsleep` > `Sleep` > `WakeUp` > `Rest` > `GetUp` > `Idle`; `Idle` > `SitDown` > `Sit` > `SitUp`; `Idle` > `Startle` > `Flee` > `Gallop`; `Canter` > `Jump` > `Canter`; `Idle` > `TakeOff` > `Fly` and `Glide` > `Land` > `Idle`. `Groom` and `Scratch` of dogs and cats begin and end sitting. Everything else begins and ends in `Idle`'s first pose.
+
+**Events** mark when something happens: `strike` in an attack, `call`, `peck`, `takeoff`, `land`.
 
 **A herd out of step:** start each animal's `Idle` at a random time and give each its own look and ear flicks.
 
 ## Clips
 
-Every quadruped has: `Idle`, `LookAround`, `Walk`, `Trot`, `Canter`, `Gallop`, `WalkBack`, `WalkLeft`, `WalkRight`, `WalkStart`, `WalkStop`, `TurnLeft`, `TurnRight`, `Eat`, `EarFlick`, `TailSwish`. Birds have `Idle`, `LookAround`, `Walk`, `Run`, `WalkBack`, `TurnLeft`, `TurnRight`, `Eat`.
+| | Clips |
+| --- | --- |
+| Every quadruped, moving | `Walk`, `Trot`, `Canter`, `Gallop`, `WalkBack`, `WalkLeft`, `WalkRight`, `WalkStart`, `WalkStop`, `TurnLeft`, `TurnRight`, `Jump`, `Flee` |
+| Standing | `Idle`, `LookAround`, `Eat`, `Drink`, `Sniff`, `Shake`, `Groom`, `Petted`, `Call`, `Startle` |
+| Lying | `LieDown`, `Rest`, `FallAsleep`, `Sleep`, `WakeUp`, `GetUp`; a horse or donkey sleeps standing |
+| Fighting | `Butt` (cattle, sheep, goat, deer), `Kick` (horse, donkey, cow, camel), `Bite` and `Pounce` (dogs, cat, wolf, fox), `HitLeft`, `HitRight`, `Death` |
+| Dogs, cat, wolf, fox | also `SitDown`, `Sit`, `SitUp`, `Scratch`; dogs `PlayBow` and `TailWag` |
+| Birds | `Idle`, `LookAround`, `Walk`, `Run`, `WalkBack`, `TurnLeft`, `TurnRight`, `Eat`, `Drink`, `Preen`, `Flap`, `Shake`, `Call`, `LieDown`, `Rest`, `Brood`, `Sleep`, `GetUp`, `Startle`, `HitLeft`, `HitRight`, `Death`; the hens `ScratchGround` |
+| Goose, crow | also `TakeOff`, `Fly`, `Glide`, `Land`, `Perch` |
+| Layers | `EarFlick`, `TailSwish`, `TailWag` |
+
+Animals do these in their own way. Cattle, sheep, goats, deer and camels kneel down in front and rise behind first; horses rise in front first; dogs and cats sit on the way. In `Fly` and `Glide` the origin stays where the ground was under the standing bird, so a game lifts the root to the height it flies at; in `Perch` it is the branch.
 
 ### Gaits are data
 
@@ -76,7 +93,7 @@ The clips are measured on the finished file, between the keys too ([`src/animal-
 - the planted feet's speed differs from the stated one by more than 2 %;
 - a loop does not close (0.75°, 2 mm);
 - a leg's middle joint bends the wrong way;
-- the body sinks into the ground.
+- the body sinks into the ground (a lying one may press into the grass a little).
 
 ## Skeleton profiles
 
@@ -107,11 +124,17 @@ Existing animals map onto it like this:
 
 The authoring rig puts stock Blender constraints on it: inverse kinematics with a pole target on the two middle bones of each leg, and Copy Rotation for the foot. A clip places the body and the feet; the constraints are baked to plain keys, 60 samples a second, kept only where the motion needs them.
 
+## Cartoon animals on rigid joints
+
+Zoo's animals are rigid parts on joints, without a skin ([`quadruped-rigid`](quadruped-rigid.md)). [`animal_zoo.py`](../adapters/blender/animal_zoo.py) lets them take the same gait tables: it builds the animal as the zoo recipe does, replaces its `walk`, and adds `trot`, `gallop`, `walk_back`, `turn_left` and `turn_right`. `idle`, `feed` and `rest` stay, and every clip keys the same joints, so they cross-fade. A leg here is a hip and a knee, so it is solved directly; a wide paw rolls over its edge.
+
+They are the entries `zoo.animal.<name>/gaits` of this release, face **+X** as the zoo members do and pass the same profile checks. The `zoo-animals` release is unchanged; adopting them is Zoo's choice ([zoo#112](https://github.com/moenarch-games/zoo/issues/112)). The flamingo and the penguin are not covered: their two-legged profile would need the birds' tables on rigid joints.
+
 ## Add an animal, a breed or a clip
 
 1. **An animal** is an entry in `SPECIES` ([`animal_species.py`](../adapters/blender/animal_species.py)): its source, `height`, `mass`, `heft`, temperament and coat. An *Ultimate Animated Animals* source needs nothing more; a source with a coarser rig also lists its joints in side view (`joints`). List it in `ANIMALS` ([`scripts/build-animal-animations.ts`](../scripts/build-animal-animations.ts)).
 2. **A breed or an age** is `kin("dog", …)` with other `shape` factors (length and thickness of the trunk, neck, head, legs, tail) and colours.
-3. **A gait** is a table in `animal-gaits.json`. **A behaviour** is a function in `animal_clips.py` that returns poses: where the body goes, how the spine, neck, head, ears and tail turn, and where each foot stands. Add it to the plan at the end of the file and its family to `ANIMAL_FAMILIES`.
+3. **A gait** is a table in `animal-gaits.json`. **A behaviour** is a function in [`animal_behaviours.py`](../adapters/blender/animal_behaviours.py) that returns a pose for a time: where the body goes, how the spine, neck, head, ears and tail turn, and where each foot stands. Add it to the plan at the end of the file and its family to `ANIMAL_FAMILIES`.
 
 Look at every new clip as motion: `scripts/review-creature.py --strips 10 <glb>` renders each clip as a strip.
 
@@ -122,4 +145,4 @@ git lfs pull --include="assets/canonical/quaternius.ultimate-animated-animals-*/
 ASSET_TOOLING_BLENDER=<blender> bun scripts/build-animal-animations.ts --out .artifacts/animal-animations [--only cow,horse]
 ```
 
-It takes about two minutes for all animals. CI publishes the release when a change to it merges ([README](../README.md#publishing-a-rolling-release)). `test/blender/animal-animations/` builds three animals and checks that a wrong speed, a sliding foot and a leg bent the wrong way are caught.
+It takes a few minutes for all animals. CI publishes the release when a change to it merges ([README](../README.md#publishing-a-rolling-release)). `test/blender/animal-animations/` builds four animals and checks that a wrong speed, a sliding foot and a leg bent the wrong way are caught.
