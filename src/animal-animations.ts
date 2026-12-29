@@ -1,0 +1,208 @@
+// What the animal animation kit promises about its clips (docs/animal-animations.md), measured on the finished GLB and not
+// taken from the recipe that made it: a planted foot stays on its place on the ground, the stated speed is the one the
+// planted feet have, a loop closes, no leg bends the wrong way and nothing sinks into the ground. A clip that breaks a promise
+// fails the build. The same measurements fill the catalogue the kit ships (`animation-catalogue-v1`, src/animation-catalogue.ts).
+import type { Animation, Document, Node } from "@gltf-transform/core";
+import { sampleClip, skinnedPositions, worldMatrices, type Mat4 } from "../scripts/skinned-lod.js";
+import { ANIMATION_CATALOGUE_SCHEMA, catalogueProblems, type AnimationCatalogue, type CatalogueClip, type Span } from "./animation-catalogue.js";
+
+/** One row of the root's way through a clip: seconds, metres ahead, metres to the left, degrees to the left. */
+export type RootRow = [number, number, number, number];
+/** What the recipe says about a clip (adapters/blender/animal_clips.py). */
+export type AnimalClipFacts = {
+  family: string; loop: boolean; seconds: number; speed?: number; stride?: number; turnRate?: number; turnDegrees?: number; root?: RootRow[];
+  contacts: Record<string, Span[]>; events?: { name: string; seconds: number; foot?: string }[]; entry?: string[]; exit?: string[];
+  layer?: "additive"; joints?: string[]; gait?: string; carried?: boolean; sunk: number; short: number;
+};
+export type AnimalObservations = {
+  animal: string; profile: string; height: number; massKg: number; hipHeight: number; joints: string[]; parents: Record<string, string | null>;
+  /** Each foot's toe on the ground at rest, in the file's axes. */
+  feet: Record<string, [number, number, number]>;
+  /** Which way each leg's middle joint points: 1 ahead, -1 back. */
+  bends: Record<string, 1 | -1>;
+  sockets: Record<string, [number, number, number]>; clips: Record<string, AnimalClipFacts>; triangles: number;
+};
+/** The shared catalogue's clip with what only this kit has: the root's way through a clip that is not steady, the joints of a layer. */
+export type AnimalCatalogueClip = CatalogueClip & { root?: RootRow[]; turnDegreesPerSecond?: number; joints?: string[]; additive?: true };
+export type AnimalCatalogue = AnimationCatalogue & { clips: AnimalCatalogueClip[] };
+
+/** What a viewer would not notice. Distances grow with the animal: a cow's hoof may be off by more than a cat's paw. */
+export const ANIMAL_LIMITS = {
+  slideMetres: (hip: number) => 0.003 + 0.004 * hip, liftMetres: (hip: number) => 0.003 + 0.004 * hip,
+  sinkMetres: (hip: number) => 0.006 + 0.022 * hip, speedShare: 0.02, seamDegrees: 0.75, seamMetres: 0.002, wrongBendDegrees: 2,
+} as const;
+const SAMPLES_PER_SECOND = 120;
+
+type V3 = [number, number, number];
+const point = (m: Mat4, p: readonly number[]): V3 => [0, 1, 2].map((k) => m[k]! * p[0]! + m[4 + k]! * p[1]! + m[8 + k]! * p[2]! + m[12 + k]!) as V3;
+const origin = (m: Mat4): V3 => [m[12]!, m[13]!, m[14]!];
+const inverseRigid = (m: Mat4, p: readonly number[]): V3 => {
+  const d = [p[0]! - m[12]!, p[1]! - m[13]!, p[2]! - m[14]!];
+  return [0, 1, 2].map((k) => m[k * 4]! * d[0]! + m[k * 4 + 1]! * d[1]! + m[k * 4 + 2]! * d[2]!) as V3;
+};
+
+/** Where the root stands on the ground at `t`: metres to the left and ahead, and the turn to the left in radians. */
+export function rootAt(clip: Pick<AnimalClipFacts, "speed" | "turnRate" | "root">, t: number): { x: number; z: number; yaw: number } {
+  if (clip.root) {
+    const rows = clip.root;
+    let i = 0;
+    while (i < rows.length - 2 && rows[i + 1]![0] <= t) i += 1;
+    const [a, b] = [rows[i]!, rows[i + 1]!], u = Math.max(0, Math.min(1, (t - a[0]) / (b[0] - a[0])));
+    const at = (k: 1 | 2 | 3) => a[k] + (b[k] - a[k]) * u;
+    return { z: at(1), x: at(2), yaw: at(3) * Math.PI / 180 };
+  }
+  const speed = clip.speed ?? 0, rate = (clip.turnRate ?? 0) * Math.PI / 180;
+  return rate ? { z: speed / rate * Math.sin(rate * t), x: speed / rate * (1 - Math.cos(rate * t)), yaw: rate * t } : { z: speed * t, x: 0, yaw: 0 };
+}
+
+const onGround = (root: { x: number; z: number; yaw: number }, p: V3): V3 => {
+  const c = Math.cos(root.yaw), s = Math.sin(root.yaw);
+  return [root.x + p[0] * c + p[2] * s, p[1], root.z - p[0] * s + p[2] * c];
+};
+
+export type ClipMeasure = { slideMetres: number; liftMetres: number; sinkMetres: number; speed: number | null; seamDegrees: number; seamMetres: number; leastBendDegrees: number; problems: string[] };
+
+/** Measure one animal's clips on its document. */
+export function measureAnimal(document: Document, facts: AnimalObservations): Record<string, ClipMeasure> {
+  const nodes = new Map(document.getRoot().listNodes().map((node) => [node.getName(), node]));
+  const joint = (name: string): Node => { const node = nodes.get(name); if (!node) throw new Error(`${facts.animal} has no joint ${name}`); return node; };
+  const rest = worldMatrices(document);
+  const legs = Object.keys(facts.feet);
+  const toe = Object.fromEntries(legs.map((leg) => [leg, inverseRigid(rest.get(joint(`Paw${leg}`))!, facts.feet[leg]!)]));
+  // The leg's own sideways axis, to tell ahead from back however the leg is turned.
+  const aside = Object.fromEntries(legs.map((leg) => { const m = rest.get(joint(`Shoulder${leg}`))!; const o = origin(m); return [leg, inverseRigid(m, [o[0] + 1, o[1], o[2]])]; }));
+  const hip = facts.hipHeight, skins = document.getRoot().listNodes().filter((node) => node.getMesh() && node.getSkin());
+  const animations = new Map(document.getRoot().listAnimations().map((animation) => [animation.getName(), animation]));
+  const out: Record<string, ClipMeasure> = {};
+  for (const [name, clip] of Object.entries(facts.clips)) {
+    const animation = animations.get(name);
+    if (!animation) throw new Error(`${facts.animal} has no clip ${name}`);
+    const problems: string[] = [], say = (what: string) => problems.push(`${facts.animal} ${name}: ${what}`);
+    const length = clipLength(animation);
+    if (Math.abs(length - clip.seconds) > 1.5 / 60) say(`lasts ${length.toFixed(3)} s and says ${clip.seconds.toFixed(3)} s`);
+    if (clip.layer) {
+      out[name] = { slideMetres: 0, liftMetres: 0, sinkMetres: 0, speed: null, seamDegrees: 0, seamMetres: 0, leastBendDegrees: 0, problems };
+      continue;
+    }
+    const count = Math.round(clip.seconds * SAMPLES_PER_SECOND);
+    const frames = Array.from({ length: count + 1 }, (_, i) => {
+      const t = i * clip.seconds / count, world = worldMatrices(document, sampleClip(animation, t));
+      return { t, world, toes: Object.fromEntries(legs.map((leg) => [leg, point(world.get(joint(`Paw${leg}`))!, toe[leg]!)])) };
+    });
+    let slide = 0, lift = 0, slid = "", travelled = 0, stood = 0;
+    const quick = (from: number, to: number) => to - from < 0.2 ? 0.5 : 1; // a gallop's contact is over in a few frames: half as strict
+    for (const leg of legs) for (const [from, to] of clip.contacts[leg] ?? []) {
+      const inside = frames.filter(({ t }) => t >= from - 1e-6 && t <= to + 1e-6);
+      if (inside.length < 2) continue;
+      const places = inside.map(({ t, toes }) => onGround(rootAt(clip, t), toes[leg]!));
+      const middle = places.reduce((sum, p) => [sum[0] + p[0] / places.length, 0, sum[2] + p[2] / places.length] as V3, [0, 0, 0] as V3);
+      places.forEach((p, i) => {
+        const off = Math.hypot(p[0] - middle[0], p[2] - middle[2]);
+        if (off * quick(from, to) > slide) { slide = off * quick(from, to); slid = `${leg} at ${inside[i]!.t.toFixed(2)} s`; }
+        lift = Math.max(lift, Math.abs(p[1]) * quick(from, to));
+      });
+      if (clip.speed !== undefined && !clip.turnRate) { travelled += inside[0]!.toes[leg]![2] - inside.at(-1)!.toes[leg]![2]; stood += inside.at(-1)!.t - inside[0]!.t; }
+    }
+    const speed = clip.speed !== undefined && !clip.turnRate ? travelled / stood : null;
+    if (slide > ANIMAL_LIMITS.slideMetres(hip)) say(`a planted foot slides ${(slide * 1000).toFixed(1)} mm (${slid})`);
+    if (lift > ANIMAL_LIMITS.liftMetres(hip)) say(`a planted foot is ${(lift * 1000).toFixed(1)} mm off the ground`);
+    if (speed !== null && Math.abs(speed - clip.speed!) > Math.max(0.005, ANIMAL_LIMITS.speedShare * Math.abs(clip.speed!))) say(`says ${clip.speed} m/s, its feet say ${speed.toFixed(3)}`);
+    let seam = 0, step = 0;
+    if (clip.loop) {
+      const [first, last] = [sampleClip(animation, 0), sampleClip(animation, clip.seconds)];
+      for (const [key, pose] of first) {
+        const other = last.get(key)!;
+        if (pose.r) seam = Math.max(seam, 2 * Math.acos(Math.min(1, Math.abs([0, 1, 2, 3].reduce((sum, k) => sum + (pose.r as number[])[k]! * (other.r as number[])[k]!, 0)))) * 180 / Math.PI);
+        if (pose.t) step = Math.max(step, Math.hypot(...[0, 1, 2].map((k) => (pose.t as number[])[k]! - (other.t as number[])[k]!)));
+      }
+      if (seam > ANIMAL_LIMITS.seamDegrees || step > ANIMAL_LIMITS.seamMetres) say(`does not close: ${seam.toFixed(2)} degrees, ${(step * 1000).toFixed(1)} mm`);
+    }
+    // Which way the middle joint of each leg bends, about the leg's own sideways axis.
+    let least = 180, bent = "";
+    for (const { t, world } of frames) for (const leg of legs) {
+      const [upper, middle, lower] = [`Leg${leg}`, `Shin${leg}`, `Paw${leg}`].map((key) => origin(world.get(joint(key))!));
+      const a = sub(middle!, upper!), b = sub(lower!, middle!), across = cross(a, b), m = world.get(joint(`Shoulder${leg}`))!;
+      const axis = sub(point(m, aside[leg]!), origin(m));
+      // The knee ahead of the leg turns the lower half back: a positive turn about the axis to the left.
+      const angle = Math.atan2(dot(across, axis), dot(a, b)) * 180 / Math.PI * facts.bends[leg]!;
+      if (angle < least) { least = angle; bent = `${leg} at ${t.toFixed(2)} s`; }
+    }
+    if (least < -ANIMAL_LIMITS.wrongBendDegrees) say(`a leg bends the wrong way by ${(-least).toFixed(1)} degrees (${bent})`);
+    let sink = 0;
+    for (let i = 0; i < 24; i += 1) {
+      const { world } = frames[Math.round(i * count / 24)]!;
+      for (const node of skins) for (const primitive of node.getMesh()!.listPrimitives()) {
+        const positions = skinnedPositions(node, primitive, world);
+        for (let v = 1; v < positions.length; v += 3) sink = Math.max(sink, -positions[v]!);
+      }
+    }
+    if (sink > ANIMAL_LIMITS.sinkMetres(hip)) say(`sinks ${(sink * 1000).toFixed(0)} mm into the ground`);
+    out[name] = { slideMetres: slide, liftMetres: lift, sinkMetres: sink, speed, seamDegrees: seam, seamMetres: step, leastBendDegrees: least, problems };
+  }
+  return out;
+}
+
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const round = (v: number, digits = 4) => { const r = Number(v.toFixed(digits)); return r === 0 ? 0 : r; };
+export const clipLength = (animation: Animation) => Math.max(...animation.listSamplers().map((sampler) => sampler.getInput()!.getMax([])[0]!));
+
+/** What each family is for, in the order the catalogue lists them. */
+export const ANIMAL_FAMILIES: Record<string, { label: string; tags: string[] }> = {
+  idle: { label: "Standing", tags: ["stand", "idle", "breathe"] }, look: { label: "Looking around", tags: ["stand", "look", "alert"] },
+  walk: { label: "Walking", tags: ["move", "walk"] }, pace: { label: "Pacing", tags: ["move", "pace"] }, trot: { label: "Trotting", tags: ["move", "trot"] }, canter: { label: "Cantering", tags: ["move", "canter", "run"] },
+  gallop: { label: "Galloping", tags: ["move", "gallop", "run"] }, run: { label: "Running", tags: ["move", "run"] }, "walk-back": { label: "Stepping back", tags: ["move", "back"] },
+  start: { label: "Setting off", tags: ["move", "start"] }, stop: { label: "Coming to a stand", tags: ["move", "stop"] }, turn: { label: "Turning on the spot", tags: ["turn"] },
+  eat: { label: "Eating", tags: ["eat", "graze", "peck"] }, layer: { label: "Layers", tags: ["layer", "add"] },
+};
+/** The gaits a speed slider runs through, slowest first. */
+const GAIT_ORDER = ["Walk", "Trot", "Canter", "Gallop", "Run"];
+
+/** The catalogue one animal ships, from its facts and what was measured. */
+export function animalCatalogue({ key, facts, measured, sources, kit }: {
+  key: string; facts: AnimalObservations; measured: Record<string, ClipMeasure>; kit: string; sources: AnimationCatalogue["sources"];
+}): AnimalCatalogue {
+  const source = Object.keys(sources)[0]!;
+  const clips = Object.entries(facts.clips).map(([name, clip]): AnimalCatalogueClip => {
+    const seconds = round(clip.seconds), measure = measured[name]!, family = ANIMAL_FAMILIES[clip.family];
+    if (!family) throw new Error(`${facts.animal} ${name}: the family ${clip.family} has no label`);
+    return {
+      name, family: clip.family, tags: family.tags, seconds, loop: clip.loop, layer: clip.layer ? "part" : "full",
+      ...(clip.layer ? { from: commonParent(facts, clip.joints!), joints: clip.joints, additive: true as const } : {}),
+      ...(clip.speed === undefined ? {} : { travel: { metresPerSecond: round(Math.abs(clip.speed)), direction: [0, Math.sign(clip.speed)] as [number, number], metresPerLoop: round(Math.abs(clip.speed) * clip.seconds) } }),
+      ...(clip.turnRate ? { turnDegreesPerSecond: round(clip.turnRate, 3) } : {}),
+      ...(clip.root ? { root: clip.root, removedTravel: [clip.root.at(-1)![2], 0, clip.root.at(-1)![1]] as [number, number, number] } : {}),
+      ...(clip.layer ? {} : { contacts: Object.fromEntries(Object.entries(clip.contacts).map(([leg, spans]) => [leg, clip.loop ? overSeam(spans, seconds) : spans.map(([a, b]): Span => [a, Math.min(b, seconds)])])),
+        footSlideMetres: round(measure.slideMetres) }),
+      ...(clip.events?.length ? { events: clip.events.map((event) => ({ at: round(event.seconds), type: event.name, ...(event.foot ? { joint: `Paw${event.foot}` } : {}) })).sort((a, b) => a.at - b.at) } : {}),
+      ...(clip.entry ? { after: clip.entry } : {}), ...(clip.exit ? { before: clip.exit } : {}), source,
+    };
+  });
+  const families = [...new Set(clips.map((clip) => clip.family))].sort((a, b) => Object.keys(ANIMAL_FAMILIES).indexOf(a) - Object.keys(ANIMAL_FAMILIES).indexOf(b));
+  const gaits = GAIT_ORDER.flatMap((name) => { const clip = clips.find((item) => item.name === name); return clip?.travel ? [{ name, metresPerSecond: clip.travel.metresPerSecond, phaseSeconds: clip.events?.[0]?.at ?? 0 }] : []; });
+  const catalogue: AnimalCatalogue = {
+    schema: ANIMATION_CATALOGUE_SCHEMA, kit, units: "metre", up: "+Y", facing: "+Z", framesPerSecond: 60,
+    skeleton: { joints: facts.joints, root: facts.joints[0]!, body: facts.joints[0]!, feet: Object.fromEntries(Object.keys(facts.feet).map((leg) => [leg, [`Paw${leg}`]])) },
+    families: families.map((family) => ({ family, label: ANIMAL_FAMILIES[family]!.label, clips: clips.filter((clip) => clip.family === family).length, entries: { [facts.animal]: `${key}/default` } })),
+    gaits: gaits.length ? [{ id: "forward", direction: [0, 1], clips: gaits }] : [], sources, clips,
+  };
+  const problems = catalogueProblems(catalogue);
+  if (problems.length) throw new Error(`the catalogue of ${facts.animal} contradicts itself:\n${problems.join("\n")}`);
+  return catalogue;
+}
+
+/** The joint a layer hangs from: its first joint where one holds the rest, the parent they share otherwise. */
+function commonParent(facts: AnimalObservations, joints: readonly string[]) {
+  const parent = facts.parents[joints[0]!];
+  return joints.length > 1 && facts.parents[joints[1]!] === parent && parent ? parent : joints[0]!;
+}
+
+/** A loop's contacts with the two halves of one that runs over the seam joined into a span past the end. */
+export function overSeam(spans: readonly Span[], seconds: number): Span[] {
+  const out = spans.map(([a, b]): Span => [a, Math.min(b, seconds)]);
+  const first = out[0], last = out.at(-1);
+  if (first && last && first !== last && first[0] <= 1e-3 && last[1] >= seconds - 1e-3) return [...out.slice(1, -1), [last[0], round(seconds + first[1])]];
+  return out;
+}
+

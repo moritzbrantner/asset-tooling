@@ -1,0 +1,12 @@
+{
+  "note": "The animal animation kit: rigged animals with their whole clip sets, one baked KTX2 material each.",
+  "script": "scripts/build-animal-animations.ts",
+  "blender": true,
+  "lfs": true,
+  "ktx": true,
+  "budget": {
+    "materials": 20,
+    "textureMemoryMB": 12,
+    "downloadMB": 20
+  }
+}
