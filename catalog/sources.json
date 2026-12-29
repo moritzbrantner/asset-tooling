@@ -11150,6 +11150,72 @@
         "wood"
       ],
       "title": "Pine Bark — occlusion, roughness and metal (2K JPG)"
+    },
+    {
+      "id": "opengameart.free-low-poly-vehicles-pack",
+      "kind": "asset-pack",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/free-low-poly-vehicles-pack",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/zip",
+      "metadata": {
+        "author": "Rgsdev (Raphael Gonçalves)",
+        "purpose": "The cars, van, taxi, lorry and bus of the road-vehicles kit are adapted from it (docs/road-vehicles.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1443472,
+        "path": "free_low_poly_vehicles_pack_by_rgsdev.zip",
+        "revision": "2022-07-12",
+        "sha256": "9091e478bd211a7cf8b562f04e8f061a2188d323e2fa0878f3f1641e5e67c800",
+        "upstreamId": "free-low-poly-vehicles-pack",
+        "url": "https://opengameart.org/sites/default/files/free_low_poly_vehicles_pack_by_rgsdev.zip"
+      },
+      "tags": [
+        "car",
+        "fbx",
+        "game",
+        "low-poly",
+        "road-vehicles",
+        "three-d",
+        "vehicle"
+      ],
+      "title": "Free Low Poly Vehicles Pack"
+    },
+    {
+      "id": "opengameart.lowpoly-public-transport",
+      "kind": "asset-pack",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/lowpoly-public-transport",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/zip",
+      "metadata": {
+        "author": "Quaternius",
+        "purpose": "The bicycle of the road-vehicles kit is adapted from it (docs/road-vehicles.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1411819,
+        "path": "Public Transport_0.zip",
+        "revision": "2018-04-05",
+        "sha256": "09155a7491c54e1a3db13bcc4b65d4cfb97839472858604c4a4910c65b294339",
+        "upstreamId": "lowpoly-public-transport",
+        "url": "https://opengameart.org/sites/default/files/Public%20Transport_0.zip"
+      },
+      "tags": [
+        "bicycle",
+        "fbx",
+        "game",
+        "low-poly",
+        "road-vehicles",
+        "three-d",
+        "vehicle"
+      ],
+      "title": "LowPoly Public Transport"
     }
   ]
 }
