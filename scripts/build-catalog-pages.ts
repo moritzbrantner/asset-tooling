@@ -10,6 +10,7 @@ import { renderAnimationViewerHtml, renderRangerComparisonHtml } from "../src/an
 import { writeRangerComparisonData } from "../src/ranger-comparison.js";
 import { renderYoungResidentsHtml, writeYoungResidentsData } from "../src/young-residents-page.js";
 import { copyBasisTranscoder, renderAnimationKitHtml, writeAnimationKitData } from "../src/animation-kit-page.js";
+import { renderToyPeopleHtml, writeToyPeopleData } from "../src/toy-people-page.js";
 import { writeSurfaceTrialPage } from "../src/surface-trial-page.js";
 import { writeTerrainWorkbenchPage } from "../src/terrain-workbench-page.js";
 import { writeMaterialPlaygroundPage } from "../src/material-playground-page.js";
@@ -131,6 +132,19 @@ if (!animationsBuild.success) {
   throw new Error("animation kit bundle failed:\n" + animationsBuild.logs.map((entry) => entry.message).join("\n"));
 }
 
+// Toy people: everybody of the toy-people release, one by one and as a crowd, from the same directory of downloads.
+const toyRoot = path.join(outputRoot, "toy-people");
+const toyPeople = await writeToyPeopleData({ outDir: toyRoot, ...(process.env.ASSET_TOOLING_ANIMATION_KITS ? { source: process.env.ASSET_TOOLING_ANIMATION_KITS } : {}) });
+await copyBasisTranscoder(toyRoot);
+await writeFile(path.join(toyRoot, "index.html"), renderToyPeopleHtml(), "utf8");
+const toyBuild = await Bun.build({
+  entrypoints: [path.join(root, "src", "browser", "toy-people.ts")],
+  outdir: toyRoot, target: "browser", format: "esm", splitting: false, minify: true, sourcemap: "none", naming: "app.js",
+});
+if (!toyBuild.success) {
+  throw new Error("toy people bundle failed:\n" + toyBuild.logs.map((entry) => entry.message).join("\n"));
+}
+
 // Terrain workbench (#127): one terrain patch recipe, rebuilt component by component like the CLI (#139).
 await writeTerrainWorkbenchPage({ repositoryRoot: root, outDir: path.join(outputRoot, "workbench", "terrain") });
 // Feedback kits preview (#144): every kit of the feedback-kits release at an exact time, freshly built from its recipe.
@@ -149,6 +163,7 @@ console.log(JSON.stringify({
   limestoneSurfaceTrial: surfaceTrial.status === "built" ? "built" : `results only: ${surfaceTrial.reason}`,
   rangerComparison: comparison.status === "built" ? "built" : `unavailable: ${comparison.reason}`,
   youngResidents: young.status === "built" ? "built" : `unavailable: ${young.reason}`,
+  toyPeople: toyPeople ? "built" : "no release given (ASSET_TOOLING_ANIMATION_KITS)",
   animationKits: animationKits.length ? animationKits : "no kit given (ASSET_TOOLING_ANIMATION_KITS)",
   assets: galleryModel.assets.length,
   detailPages: galleryModel.assets.length,

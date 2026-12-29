@@ -23,7 +23,7 @@ import { HUMANOID_HIPS, HUMANOID_LEGS } from "../src/humanoid-retarget.js";
 import { HUMANOID_SOCKETS_SCHEMA, validateHumanoidSocketDescriptor, type HumanoidSocket } from "../src/humanoid-sockets.js";
 import { exportKitBundle, ktx2Assets, runKitCli, triangles } from "../src/kit-bundle.js";
 import type { AssetRef } from "../src/operations.js";
-import { denseClip, jointIndex, lerp, qinv, qmul, qunit, restPoseOf, rigOf, rotate, scale, sub, turnBetween, worldOf, writeClip, type DenseClip, type Q4, type Rig, type V3 } from "../src/skeletal-clip.js";
+import { denseClip, jointIndex, lerp, qinv, qmul, qunit, restPoseOf, rigOf, rotate, sub, turnBetween, worldOf, writeClip, type DenseClip, type Q4, type Rig, type V3 } from "../src/skeletal-clip.js";
 import { TOY_BUILDS, TOY_PALETTE, TOY_PEOPLE, TOY_SKELETON_OF, TOY_SLOTS, toyParts, type ToyBuild } from "../src/toy-people-cast.js";
 import { CHILD_PACE, TOY_CHAINS, TOY_FAMILIES, TOY_GAITS, TOY_SKELETONS, toyClips, type ToySkeleton } from "../src/toy-people-clips.js";
 import { TOY_MOTIONS, fitToyClip, readMotions, toyFigure, type FittedToyClip, type ToyFigure } from "../src/toy-people-fit.js";
@@ -273,7 +273,7 @@ async function writeDownloads(root: string, entries: readonly { key: string; var
     const document = (await io.readBinary(new Uint8Array(await resolveAssetObject(root, asset)))).setLogger(new Logger(Logger.Verbosity.WARN)), animations = document.getRoot().listAnimations(), base = `${key}.${variant}`;
     const clips = animations.map((animation) => ({ name: animation.getName(), durationSeconds: round(clipDuration(animation)) })), textures: string[] = [];
     // One grid for the whole file: a grid per mesh would give each of the wardrobe's parts a skin of its own.
-    await document.transform(meshopt({ encoder: MeshoptEncoder, level: animations.length ? "high" : "medium", quantizationVolume: "scene" }));
+    await document.transform(meshopt({ encoder: MeshoptEncoder, level: animations.length ? "high" : "medium", ...(document.getRoot().listMeshes().length ? { quantizationVolume: "scene" as const } : {}) }));
     for (const texture of document.getRoot().listTextures()) {
       const image = texture.getImage()!, file = `tex-${sha256Bytes(image).slice(0, 16)}.ktx2`;
       if (!sizes.has(file)) await put(file, image);

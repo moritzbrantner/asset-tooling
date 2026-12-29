@@ -644,7 +644,8 @@ def _(p):
     rows = trunk_rows(p, .0, .40, .017, "over")
     low = [S.Ring((0, S.mix(knee, hip, f), 0), w * k, d * k, p.rig.skirt, "over", c, square=2.4, crease=f < .2) for f, w, d, c in ((.06, .216, .218, "shade"), (.55, .190, .176, "plain"))]
     p.tube(low + rows, 16 if p.level == 0 else 12, only=lambda a: abs(a) < 1.25)
-    p.tube([S.Ring((0, height(p, f), rows[-1].at[2]), rows[-1].wide + .003 * k, rows[-1].deep + .003 * k, p.rig.trunk, "overtrim") for f in (.36, .44)], 12)
+    band = trunk_rows(p, .35, .43, .023, "overtrim")
+    p.tube([band[0], band[-1]], 12, least=6)  # the ties, round the waist
 
 
 @part("over.coat")

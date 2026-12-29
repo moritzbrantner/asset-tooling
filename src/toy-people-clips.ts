@@ -107,7 +107,7 @@ export const TOY_CLIPS: Readonly<Record<ToyFamily, Readonly<Record<string, ToyCl
   },
   raid: {
     Guard: { from: "Mace_Guard_Loop", what: "stands ready with a weapon", hands: right, holds: { [TOOL]: "club" } },
-    March: { from: "Raid_Torch_Carry_Loop", over: "Walk_Brisk_Loop", what: "marches with a torch or a weapon held up", hands: right, holds: { [TOOL]: "torch" } },
+    March: { from: "Raid_Torch_Carry_Loop", over: "Walk_Brisk_Loop", what: "marches with a torch or a weapon held up", hands: right, shift: { r: [-.15, .05, .10] }, holds: { [TOOL]: "torch" } },
     Attack: { from: "Mace_Swing_A", what: "strikes down with a weapon", hands: right, holds: { [TOOL]: "club" } },
     Attack_Side: { from: "Mace_Swing_B", what: "strikes from the side", hands: right, holds: { [TOOL]: "club" } },
     Attack_Heavy: { from: "Mace_Swing_C", what: "winds up and strikes hard", hands: right, holds: { [TOOL]: "club" } },
