@@ -152,7 +152,7 @@ describe("publish-release", () => {
     for (const file of ["adapters/blender/infinigen-requirements.txt", "adapters/blender/infinigen_mesh.py", "src/infinigen-mesh.ts"]) expect(names(file)).toEqual([]);
     // What the kits do use still rebuilds them: the world source recipe and the Modular Tree pin.
     for (const file of ["adapters/blender/world_sources.py", "adapters/blender/world-sources.json", "src/pinned-world-source.ts"]) {
-      expect(names(file)).toEqual(["greyhaven-nature", "greyhaven-trees", "limestone-rocks", "village-garden"]);
+      expect(names(file)).toEqual(["greyhaven-nature", "greyhaven-trees", "limestone-rocks", "village-garden", "woodland-bushes"]);
     }
     // Whoever runs any group by name still counts them.
     expect(sourceClosure(["scripts/geometry-nodes.ts"], path.resolve(import.meta.dir, ".."))).toContain("adapters/blender/infinigen-requirements.txt");

@@ -1,22 +1,23 @@
-// Build the woodland-edge bush kit for mmorpg (docs/woodland-bushes.md, #532):
+// Build the woodland-edge bush kit (docs/woodland-bushes.md, #532, #1494):
 //   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-woodland-bushes.ts [--textures full|half] --out <directory>
-// Each piece is one external.blender.script@1 run of adapters/blender/woodland_bushes.py, imported through
-// scene.import.gltf@2 and placed on its footprint; adapters/blender/nature_lod.py then makes lod1 and lod2 from it in
-// the same frame. Every texture ships as KTX2. <directory> becomes the object-store root; the bundle is exported to
+// Each level of each piece is one external.blender.script@1 run of adapters/blender/woodland_bushes.py, which grows it with
+// MTree through greyhaven_trees.py and frames every level on the same footprint, imported through scene.import.gltf@2;
+// the last level is an octahedral impostor. Every texture ships as KTX2. <directory> becomes the object-store root; the bundle is exported to
 // <directory>/bundle and packed to <directory>/woodland-bushes.kit.tar.
 import path from "node:path";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { NodeIO } from "@gltf-transform/core";
 import { GLTF_RESOURCES_BUNDLE_PROFILE } from "../src/asset-bundle.js";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
 import { blenderScriptSpec } from "../src/blender-script-spec.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { canonicalJson } from "../src/canonical.js";
-import { executeGltfPlaceOperation } from "../src/gltf-place-operations.js";
 import { sha256Bytes } from "../src/hash.js";
 import { IMPOSTOR_LEVEL_RULE, buildKitImpostor } from "../src/impostor.js";
-import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, single, takeKitRecipePath, triangles } from "../src/kit-bundle.js";
-import { NATURE_LOD_METRIC, NATURE_LOD_RECIPES, NATURE_LOD_REFERENCE_FOV_Y, NATURE_LOD_VARIANTS } from "../src/greyhaven-nature-lods.ts";
+import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, takeKitRecipePath, triangles } from "../src/kit-bundle.js";
+import { MTREE_SOURCE, readMtreeArchive } from "../src/mtree.js";
+import { NATURE_LOD_METRIC, NATURE_LOD_REFERENCE_FOV_Y } from "../src/greyhaven-nature-lods.ts";
+import { packVegetationStreams } from "../src/vegetation-streams.js";
+import { TREES_BARK_NORMAL_SOURCE, TREES_BARK_SOURCE, importTreeBarkSources } from "./build-greyhaven-trees.ts";
 
 export const WOODLAND_BUSH_KINDS = ["hazel", "holly", "bramble", "hawthorn", "juniper", "elder"] as const;
 export const WOODLAND_BUSH_VARIANTS = [1, 2] as const;
@@ -27,10 +28,12 @@ export const WOODLAND_BUSHES_DESCRIPTOR_ATTACHMENT = "woodland-bushes-descriptor
 /** One rolling release (Atlas Decision 7.1.5), never numbered. */
 export const WOODLAND_BUSHES_RELEASE = "woodland-bushes";
 export const WOODLAND_BUSHES_TAR_NAME = "woodland-bushes.kit.tar";
-/** Triangles a piece may have at full detail: bushes are numerous, so they stay near the greyhaven-nature bushes. */
-export const WOODLAND_BUSH_TRIANGLES = 780;
-/** nature_lod.py arguments. lod1 keeps a third of the cards (grown by 0.8 / sqrt(keep)), so it is at most half of LOD0 despite the kept core. */
-export const WOODLAND_BUSH_LODS = [{ ...NATURE_LOD_RECIPES.bush[0], keep: 0.33, grow: 0.8 }, { ...NATURE_LOD_RECIPES.bush[1], gain: 0.72 }] as const;
+/** The recipe's levels, by its `level` argument. */
+export const WOODLAND_BUSH_LEVELS = ["default", "lod1", "lod2"] as const;
+/** The cut-out twigs (its name since the first release), and the wood with lod2's leaf core. */
+export const WOODLAND_BUSH_MATERIALS = ["Leaves_Bush_Woodland", "Leaves_Core_Woodland"] as const;
+/** Triangles a piece may have at full detail: a bush is planted by the hundred, so about a third of a grown tree's. */
+export const WOODLAND_BUSH_TRIANGLES = 3000;
 /**
  * Where LOD0 and lod1 end, in metres at the reference field of view. Fixed distances rather than screen sizes, so a small
  * bush doesn't drop to the plain hull sooner than a large one; at 180 m the hull is about 15 pixels tall at 1080p.
@@ -109,15 +112,35 @@ export function validateWoodlandBushRecipe(value: unknown) {
 
 type BushGrowth = Pick<ReturnType<typeof resolveWoodlandBushRecipe>["pieces"][number], "seed" | "spreadMultiplier">;
 
-export function createWoodlandBushSpec({ kind, variant, scriptSha256, bushSha256, blenderVersion, growth }: {
-  kind: WoodlandBushKind; variant: number; scriptSha256: string; bushSha256: string; blenderVersion: string; growth?: BushGrowth;
+/** The recipes and sources every run declares, by input name: the file it reads. */
+const BUSH_INPUTS = {
+  script: "woodland_bushes.py", trees: "greyhaven_trees.py", orchard: "village_orchard.py", lod: "nature_lod.py", mtreeTree: "mtree_tree.py",
+  mtreeArchive: "modular_tree.zip", bark: "bark.png", barkNormal: "bark-normal.png",
+} as const;
+type BushInputs = Record<keyof typeof BUSH_INPUTS, { path: string; sha256: string }>;
+
+/** Every file a run declares, with its hash (the hydrated bark payloads and the pinned MTree archive required). */
+export async function readWoodlandBushInputs(root: string) {
+  const barks = await importTreeBarkSources(root);
+  const recipes = ["script", "trees", "orchard", "lod", "mtreeTree"] as const;
+  const sources = await Promise.all(recipes.map((name) => readBlenderRecipeSource(BUSH_INPUTS[name])));
+  const files: Record<string, Uint8Array> = {
+    ...Object.fromEntries(recipes.map((name, index) => [BUSH_INPUTS[name], sources[index]!.bytes])),
+    [BUSH_INPUTS.mtreeArchive]: await readMtreeArchive(),
+    [BUSH_INPUTS.bark]: new Uint8Array(await resolveAssetObject(root, barks.bark)),
+    [BUSH_INPUTS.barkNormal]: new Uint8Array(await resolveAssetObject(root, barks.barkNormal)),
+  };
+  const inputs = Object.fromEntries(Object.entries(BUSH_INPUTS).map(([name, file]) => [name, { path: file, sha256: sha256Bytes(files[file]!) }])) as BushInputs;
+  return { files, inputs, barks, blenderVersion: sources[0]!.blenderVersion };
+}
+
+export function createWoodlandBushSpec({ kind, variant, level = 0, inputs, blenderVersion, growth = resolveWoodlandBushRecipe().pieces.find((piece) => piece.key === woodlandBushKey(kind, variant))! }: {
+  kind: WoodlandBushKind; variant: number; level?: number; inputs: BushInputs; blenderVersion: string; growth?: BushGrowth;
 }) {
   return blenderScriptSpec({
-    assetId: woodlandBushKey(kind, variant),
-    inputs: { script: { path: "woodland_bushes.py", sha256: scriptSha256 }, bush: { path: "nature_bush.py", sha256: bushSha256 } },
-    blenderVersion,
-    arguments: growth ? { schemaVersion: 2, kind, variant, seed: growth.seed, spreadMultiplier: growth.spreadMultiplier } : { schemaVersion: 1, kind, variant },
-    output: "bush.glb",
+    assetId: woodlandBushKey(kind, variant), inputs, blenderVersion,
+    arguments: { schemaVersion: 3, kind, variant, level, seed: growth.seed, spreadMultiplier: growth.spreadMultiplier },
+    output: `${WOODLAND_BUSH_LEVELS[level]}.glb`,
   });
 }
 
@@ -127,57 +150,43 @@ export async function buildWoodlandBushes({ outDir, recipe: input = resolveWoodl
   const recipe = validateWoodlandBushRecipe(input);
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
-  const source = await readBlenderRecipeSource("woodland_bushes.py");
-  const bush = await readBlenderRecipeSource("nature_bush.py");
-  const lodRecipe = await readBlenderRecipeSource("nature_lod.py");
-  const io = new NodeIO();
+  const { files, inputs, barks, blenderVersion } = await readWoodlandBushInputs(root);
   const built = [];
   for (const [index, { kind, variant, key }] of WOODLAND_BUSH_PIECES.entries()) {
-    log(`generate ${key}`);
-    const part = await buildKitPart(root, {
-      workspace: path.join(root, "bushes", `${kind}-${variant}`),
-      files: { "woodland_bushes.py": source.bytes, "nature_bush.py": bush.bytes },
-      spec: createWoodlandBushSpec({ kind, variant, scriptSha256: source.sha256, bushSha256: bush.sha256, blenderVersion: source.blenderVersion, growth: recipe.pieces[index]! }),
-    });
-    const placed = single(await executeGltfPlaceOperation(root, { inputs: { source: part.asset }, parameters: { parentName: key, anchor: "footprint-base-center", policy: { allowedValidatorWarnings: [] } } }));
-    const placedBytes = new Uint8Array(await resolveAssetObject(root, placed));
-    const document = await io.readBinary(placedBytes);
-    const lods = [];
-    for (const [index, variantName] of NATURE_LOD_VARIANTS.entries()) {
-      const level = await buildKitPart(root, {
-        workspace: path.join(root, "lods", `${kind}-${variant}-${variantName}`),
-        files: { "nature_lod.py": lodRecipe.bytes, "source.glb": placedBytes },
-        spec: blenderScriptSpec({
-          assetId: key, blenderVersion: lodRecipe.blenderVersion, output: `${variantName}.glb`, arguments: { schemaVersion: 1, ...WOODLAND_BUSH_LODS[index]! },
-          inputs: { script: { path: "nature_lod.py", sha256: lodRecipe.sha256 }, source: { path: "source.glb", sha256: sha256Bytes(placedBytes) } },
-        }),
+    const levels = [];
+    for (const [level, name] of WOODLAND_BUSH_LEVELS.entries()) {
+      log(`generate ${key} ${name}`);
+      const part = await buildKitPart(root, {
+        workspace: path.join(root, "pieces", `${kind}-${variant}.${name}`), files,
+        spec: createWoodlandBushSpec({ kind, variant, level, inputs, blenderVersion, growth: recipe.pieces[index]! }),
       });
-      lods.push({ variant: variantName, asset: level.asset, triangles: triangles(level.document), observations: level.observations });
+      levels.push({ variant: name as string, asset: part.asset, document: part.document, triangles: triangles(part.document), observations: part.observations });
     }
-    // #1060: the last level, an octahedral impostor baked from the placed full detail.
+    // #1060: the last level, an octahedral impostor baked from full detail.
     const impostor = await buildKitImpostor(root, {
-      key, lod0: placed, baseline: lods.at(-1)!.asset, distance: WOODLAND_BUSH_IMPOSTOR_DISTANCE, parameters: WOODLAND_BUSH_IMPOSTOR, log,
+      key, lod0: levels[0]!.asset, baseline: levels.at(-1)!.asset, distance: WOODLAND_BUSH_IMPOSTOR_DISTANCE, parameters: WOODLAND_BUSH_IMPOSTOR, wind: true, log,
     });
-    lods.push({ variant: "impostor", asset: impostor.asset, triangles: triangles(impostor.document), observations: impostor.observations });
-    built.push({ kind, variant, key, asset: placed, document, triangles: triangles(document), observations: part.observations, lods, impostor: impostor.descriptor });
+    levels.push({ variant: "impostor", asset: impostor.asset, document: impostor.document, triangles: triangles(impostor.document), observations: impostor.observations });
+    built.push({ kind, variant, key, levels, impostor: impostor.descriptor });
   }
 
   log("measure the descriptor");
   const tan = Math.tan((NATURE_LOD_REFERENCE_FOV_Y / 2) * Math.PI / 180);
   const assets = built.map((item) => {
-    const bounds = documentBounds(item.document);
+    const bounds = documentBounds(item.levels[0]!.document);
     const radius = Math.hypot(...[0, 1, 2].map((axis) => bounds.max[axis]! - bounds.min[axis]!)) / 2;
-    const levels = [{ variant: "default", triangles: item.triangles }, ...item.lods.map(({ variant, triangles: count }) => ({ variant, triangles: count }))];
     const distances = [...WOODLAND_BUSH_LOD_DISTANCES, WOODLAND_BUSH_IMPOSTOR_DISTANCE];
     return {
       key: item.key, kind: item.kind, shape: item.variant, bounds, collision: "none",
       footprint: { width: round(bounds.max[0] - bounds.min[0]), depth: round(bounds.max[2] - bounds.min[2]), height: round(bounds.max[1] - bounds.min[1]) },
+      growth: { generator: "MTree", archive: MTREE_SOURCE.sha256, seed: item.levels[0]!.observations.seed },
+      crown: item.levels[0]!.observations.crown,
       impostor: item.impostor,
       lods: {
         boundingSphere: { center: [0, 1, 2].map((axis) => round((bounds.min[axis]! + bounds.max[axis]!) / 2)), radius: round(radius) },
-        levels: levels.map((level, index) => {
+        levels: item.levels.map(({ variant, triangles: count }, index) => {
           const distance = distances[index];
-          return { ...level, minScreenSize: distance ? Number((radius / (distance * tan)).toFixed(4)) : 0, referenceMaxDistance: distance ?? null };
+          return { variant, triangles: count, minScreenSize: distance ? Number((radius / (distance * tan)).toFixed(4)) : 0, referenceMaxDistance: distance ?? null };
         }),
       },
     };
@@ -185,6 +194,8 @@ export async function buildWoodlandBushes({ outDir, recipe: input = resolveWoodl
   const descriptor = {
     schema: WOODLAND_BUSHES_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", handedness: "right", origin: "footprint-base-center",
     collision: "Walk-through foliage: every piece declares `collision: \"none\"`. The consumer owns placement and any blocking volume.",
+    crown: "Every piece carries `crown`, the axis-aligned ellipsoid round its full-detail twig cards (2nd to 98th percentile on each axis): `center` and `radii` in metres in the piece's frame (+Y up), for runtime crown-volume shading (render-engine#342).",
+    wind: "Every vertex carries the custom attribute _WIND (VEC4, normalized UNSIGNED_BYTE): x the branch weight (0 at the foot, 1 at the outermost tips), y the leaf flutter (1 on leaf, berry and blossom cards, 0 else), z a phase in 0..1 (one per stem, its twigs close to it), w 0; all zero on the impostor. COLOR_0 keeps the tint (render-engine WindWeights::Attribute), as greyhaven-trees' trees.",
     lodSelection: {
       metric: NATURE_LOD_METRIC, referenceFovYDegrees: NATURE_LOD_REFERENCE_FOV_Y,
       rule: "Use the first level whose minScreenSize is at most the asset's projected bounding-sphere diameter divided by the viewport height "
@@ -197,11 +208,9 @@ export async function buildWoodlandBushes({ outDir, recipe: input = resolveWoodl
   const descriptorAsset = (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(descriptor)}\n`), kind: "woodland-bushes-descriptor", mediaType: "application/json" })).asset;
 
   log("encode every texture as KTX2 (ktx create)");
-  const delivered = await ktx2Assets(root, WOODLAND_BUSHES_RELEASE, built.flatMap((item) => [item.asset, ...item.lods.map((lod) => lod.asset)]));
-  const selections = built.flatMap((item, index) => [
-    { key: item.key, variant: "default", ...(index === 0 ? { attachments: [{ name: WOODLAND_BUSHES_DESCRIPTOR_ATTACHMENT }] } : {}) },
-    ...item.lods.map(({ variant }) => ({ key: item.key, variant })),
-  ]);
+  const delivered = await ktx2Assets(root, WOODLAND_BUSHES_RELEASE, built.flatMap((item) => item.levels.map((level) => level.asset)), packVegetationStreams);
+  const selections = built.flatMap((item) => item.levels.map(({ variant }) => ({ key: item.key, variant })))
+    .map((selection, index) => ({ ...selection, ...(index === 0 ? { attachments: [{ name: WOODLAND_BUSHES_DESCRIPTOR_ATTACHMENT }] } : {}) }));
   const packed = await exportKitBundle(root, {
     tarName: WOODLAND_BUSHES_TAR_NAME, log,
     invocation: { parameters: { profile: GLTF_RESOURCES_BUNDLE_PROFILE, assets: selections }, inputs: { assets: delivered, attachments: [descriptorAsset] } },
@@ -210,12 +219,16 @@ export async function buildWoodlandBushes({ outDir, recipe: input = resolveWoodl
     ...packed, descriptor, recipe,
     lineage: {
       recipe: {
-        script: "adapters/blender/woodland_bushes.py", sha256: source.sha256, bush: { script: "adapters/blender/nature_bush.py", sha256: bush.sha256 },
-        lod: { script: "adapters/blender/nature_lod.py", sha256: lodRecipe.sha256 }, blenderVersion: source.blenderVersion,
+        ...Object.fromEntries((["trees", "orchard", "lod", "mtreeTree"] as const).map((name) => [name, { script: `adapters/blender/${inputs[name].path}`, sha256: inputs[name].sha256 }])),
+        script: "adapters/blender/woodland_bushes.py", sha256: inputs.script.sha256, blenderVersion, mtree: { id: MTREE_SOURCE.id, version: MTREE_SOURCE.version, sha256: MTREE_SOURCE.sha256 },
         impostor: { operation: "mesh.impostor.octahedral@1", script: "adapters/blender/lod_impostor.py", sha256: (await readBlenderRecipeSource("lod_impostor.py")).sha256 },
       },
+      sources: {
+        bark: { id: TREES_BARK_SOURCE, license: "CC0-1.0", asset: barks.bark },
+        barkNormal: { id: TREES_BARK_NORMAL_SOURCE, license: "CC0-1.0", asset: barks.barkNormal },
+      },
       release: WOODLAND_BUSHES_RELEASE, descriptor: descriptorAsset, resolvedRecipeSha256: sha256Bytes(Buffer.from(canonicalJson(recipe))),
-      observations: Object.fromEntries(built.flatMap((item) => [[item.key, item.observations], [`${item.key}#impostor`, item.lods.at(-1)!.observations]])),
+      observations: Object.fromEntries(built.flatMap((item) => item.levels.map((level) => [`${item.key}#${level.variant}`, level.observations]))),
     },
   };
 }

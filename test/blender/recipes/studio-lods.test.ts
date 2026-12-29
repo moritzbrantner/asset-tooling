@@ -281,7 +281,7 @@ test("real Studio hamlet keeps its source, material slots and repeatable reduced
 
 const bush = process.env.STUDIO_BUSH;
 test("a standalone textured bush retains its core and masked cards before changing to hulls", {
-  skip: !bush && "set STUDIO_BUSH to a Woodland hawthorn GLB", timeout: 600000,
+  skip: !bush && "set STUDIO_BUSH to the GLB of a bush of leaf cards over a closed core", timeout: 600000,
 }, async () => {
   const root = await mkdtemp(join(tmpdir(), "studio-bush-"));
   try {

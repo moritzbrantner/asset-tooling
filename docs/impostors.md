@@ -55,7 +55,7 @@ Each kit bakes its impostor from the placed, finished LOD0, and adds it as varia
 | --- | --- | --- | --- | --- | --- |
 | `greyhaven-trees` | 8 trees × 3 individuals | `lod2` hull | 450 m | 16 × 32 px (512 px); the young oak and beech and the sapling 16 × 16 px (256 px) | the species manifest's `impostor.*` |
 | `greyhaven-pines` | 10 trees × 3 individuals (not the litter) | `lod2` hull or envelope | 450 m | 16 × 32 px (512 px); the three giants and the pole spruce 8 × 64 px (512 px); the young spruce and the sapling 16 × 16 px (256 px) | the species manifest's `impostor.*` |
-| `woodland-bushes` | 12 bushes | `lod2` hull | 240 m | 16 × 16 px (256 px) | `WOODLAND_BUSH_IMPOSTOR` |
+| `woodland-bushes` | 12 bushes | `lod2` cards over a core | 240 m | 16 × 16 px (256 px) | `WOODLAND_BUSH_IMPOSTOR` |
 
 The distances are `greyhaven-nature`'s chain distances for its trees' `lod2` and its bushes' `lod2`. A frame is about the size of the piece's sphere on screen there: a 20 m tree's sphere is about 30–40 px high at 450 m on 1080p, a giant's 60–90 px, a sapling's 8 px, a hazel's about 13 px at 240 m. The atlas stays at 512 px, so a larger tree takes fewer, larger views:
 
@@ -73,7 +73,7 @@ Measured on local builds on 2026-12-09 (`scripts/report-kit-costs.ts`; GPU memor
 | --- | ---: | ---: | ---: | --- |
 | `greyhaven-trees` | 24 | 8.38 / 22.09 MiB (13.71 before) | 12.77 / 18.44 MiB (5.67 before) | 11 (one more) |
 | `greyhaven-pines` | 30 | 8.67 / 24.79 MiB (16.12 before) | 18.96 / 24.29 MiB (5.33 before) | 3 (one more) |
-| `woodland-bushes` | 12 | 1.67 / 3.12 MiB (1.45 before) | 2.25 / 3.58 MiB (1.33 before) | 3 (one more) |
+| `woodland-bushes` (regrown, #1494, 2026-12-29) | 12 | 1.77 / 6.47 MiB | 2.25 / 5.58 MiB | 3 |
 
 A 512 px impostor is 0.75 MiB of GPU memory (two 512 px maps and the 256 px translucency). The oak's downloads 0.56 MiB: the albedo 254 KiB, the normal and depth 303 KiB, the translucency 14 KiB. A 256 px impostor is about a quarter of that. Each impostor adds one draw call and 8 triangles where it replaces a hull of a few hundred. Two levers remain if the download matters more than the edge:
 
@@ -98,11 +98,11 @@ Every piece of the three kits, from local builds on 2026-12-09 (`ASSET_TOOLING_I
 | --- | ---: | --- | --- | ---: |
 | `greyhaven-trees` | 24 | 0.037 (0.015–0.064), 0.079 | 0.164 (0.025–0.252) | 24 of 24 |
 | `greyhaven-pines` | 30 | 0.026 (0.011–0.043), 0.052 | 0.094 (0.025–0.187) | 30 of 30 |
-| `woodland-bushes` | 12 | 0.032 (0.027–0.039), 0.050 | 0.208 (0.125–0.280) | 12 of 12 |
+| `woodland-bushes` (regrown, #1494, 2026-12-29) | 12 | 0.042 (0.036–0.050), 0.064 | 0.194 (0.156–0.233) | 12 of 12 |
 
 The hulls lose most on broadleaf crowns and bushes, whose gaps and lit and shaded sides they fill in; they are closest on the bare snags (0.025–0.053, where the impostor scores 0.012–0.017). On the oak, the crossed planes the kits used to end in score 0.183 at 450 m, the octahedral impostor 0.049. The impostor's error is in the fine gaps of a crown, a little blur between views, and pale thin trunks where a frame is smaller than the tree on screen.
 
-Sheets (rows: mesh, impostor, its FLIP map, `lod2`; eight views each): [`review/impostors/greyhaven-trees.gate.jpg`](../review/impostors/greyhaven-trees.gate.jpg) (oak, beech, birch, alder, young oak, sapling), [`greyhaven-pines.gate.jpg`](../review/impostors/greyhaven-pines.gate.jpg) (Scots pine, spruce, spruce giant, silver fir giant, young spruce, sapling) and [`woodland-bushes.gate.jpg`](../review/impostors/woodland-bushes.gate.jpg) (hazel, holly, bramble, juniper). [`greyhaven-trees.oak.atlas.jpg`](../review/impostors/greyhaven-trees.oak.atlas.jpg) shows the oak's four maps, and [`greyhaven-nature.rock-stratified.octahedral.gate.jpg`](../review/impostors/greyhaven-nature.rock-stratified.octahedral.gate.jpg) the rock in the full layout.
+Sheets (rows: mesh, impostor, its FLIP map, `lod2`; eight views each): [`review/impostors/greyhaven-trees.gate.jpg`](../review/impostors/greyhaven-trees.gate.jpg) (oak, beech, birch, alder, young oak, sapling), [`greyhaven-pines.gate.jpg`](../review/impostors/greyhaven-pines.gate.jpg) (Scots pine, spruce, spruce giant, silver fir giant, young spruce, sapling) and [`woodland-bushes.gate.jpg`](../review/impostors/woodland-bushes.gate.jpg) (hazel, holly, bramble, juniper, as they were before #1494). [`greyhaven-trees.oak.atlas.jpg`](../review/impostors/greyhaven-trees.oak.atlas.jpg) shows the oak's four maps, and [`greyhaven-nature.rock-stratified.octahedral.gate.jpg`](../review/impostors/greyhaven-nature.rock-stratified.octahedral.gate.jpg) the rock in the full layout.
 
 render-engine's [`examples/kit_review`](https://github.com/moritzbrantner/render-engine/blob/main/docs/kit-review.md) can't draw an impostor until render-engine#319 slice 1 does. Until then the gate scores against the reference render above, and the in-engine FLIP is that slice's gate.
 

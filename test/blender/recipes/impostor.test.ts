@@ -1,5 +1,4 @@
-// The octahedral impostor (#1060, docs/impostors.md) on the managed Blender: a woodland hazel (woodland_bushes.py, no
-// LFS input) baked by mesh.impostor.octahedral@1 into its atlas, rebuilt byte for byte, and scored by the gate
+// The octahedral impostor (#1060, docs/impostors.md) on the managed Blender: a woodland hazel (woodland_bushes.py) baked by mesh.impostor.octahedral@1 into its atlas, rebuilt byte for byte, and scored by the gate
 // (scripts/review-impostor.py) against the mesh at the switch distance from 8 views, beside the old crossed planes.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -14,17 +13,17 @@ import { sha256Bytes } from "../../../src/hash.js";
 import { OCTAHEDRAL_IMPOSTOR_SCHEMA, impostorGate, readOctahedralImpostor, runOctahedralImpostor } from "../../../src/impostor.js";
 import { buildKitPart } from "../../../src/kit-bundle.js";
 import { decodePng } from "../../../src/lod-bake.js";
-import { createWoodlandBushSpec } from "../../../scripts/build-woodland-bushes.ts";
+import { createWoodlandBushSpec, readWoodlandBushInputs } from "../../../scripts/build-woodland-bushes.ts";
 
 test("a bush bakes into an octahedral atlas that beats the crossed planes at the switch distance", {
   skip: !process.env.ASSET_TOOLING_BLENDER && "ASSET_TOOLING_BLENDER is not set", timeout: 900_000,
 }, async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "asset-impostor-"));
   try {
-    const [bushes, bush] = await Promise.all([readBlenderRecipeSource("woodland_bushes.py"), readBlenderRecipeSource("nature_bush.py")]);
+    const { files, inputs, blenderVersion } = await readWoodlandBushInputs(root);
     const hazel = await buildKitPart(root, {
-      workspace: path.join(root, "hazel"), files: { "woodland_bushes.py": bushes.bytes, "nature_bush.py": bush.bytes },
-      spec: createWoodlandBushSpec({ kind: "hazel", variant: 1, scriptSha256: bushes.sha256, bushSha256: bush.sha256, blenderVersion: bushes.blenderVersion }),
+      workspace: path.join(root, "hazel"), files,
+      spec: createWoodlandBushSpec({ kind: "hazel", variant: 1, inputs, blenderVersion }),
     });
     const parameters = { frames: 8, cell: 32, samples: 8 } as const;
     const baked = await runOctahedralImpostor(root, { parameters, mesh: hazel.asset });

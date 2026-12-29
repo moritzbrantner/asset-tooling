@@ -9,7 +9,6 @@ The recipe reuses its siblings rather than copying them. The declared inputs are
 * ``deadwood``: ``greyhaven_deadwood.py``. Its moss painting (a ragged, wandering moss cover over coloured wood),
   scan helpers and colour conversions, so the moss matches the deadwood and ``moss`` kits;
 * ``moss``: ``moss.py``, which ``deadwood``'s moss grading reads;
-* ``bushes``: ``woodland_bushes.py``. Its leaf-cluster painter (the oak and beech leaves);
 * ``lod``: ``nature_lod.py``, for the trees' far levels (card thinning, the inflated core hull and its colour);
 * ``mtree``: ``mtree_tree.py``, the kits' adapter to MTree, and ``mtreeArchive``, the pinned MTree release: the trees
   grow with it (docs/trees.md);
@@ -53,7 +52,7 @@ from mathutils.bvhtree import BVHTree
 RECIPE = "greyhaven-old-growth-v1"
 BARK_MATERIAL = "Greyhaven_Old_Growth_Bark"
 FOLIAGE_MATERIAL = "Greyhaven_Old_Growth_Foliage"
-INPUTS = {"trees", "pines", "deadwood", "moss", "bushes", "lod", "mtree", "mtreeArchive", "bark", "mossColour", "stone"}
+INPUTS = {"trees", "pines", "deadwood", "moss", "lod", "mtree", "mtreeArchive", "bark", "mossColour", "stone"}
 COLOUR = "Col"  # COLOR_0
 # The wind weights travel as two extra UV maps, TEXCOORD_1 (branch, 1 - flutter after glTF's v flip) and TEXCOORD_2
 # (phase, unused): Blender's exporter cannot write a second colour attribute next to an active one (its "all vertex
@@ -415,6 +414,33 @@ def paint_tongue(w, h, spec, rng):
     return tone, alpha
 
 
+def leaf_outline(u, shape):
+    """The leaf's half width at ``u`` along it, as a share of its widest."""
+    body = numpy.sin(math.pi * numpy.clip(u, 0, 1)) ** 0.8
+    if shape == "lobed":
+        return body * (0.68 + 0.32 * numpy.abs(numpy.sin(u * 9)))
+    return body
+
+
+def paint_leaves(tone, alpha, spec, rng):
+    """A cluster of leaves radiating from the cell's middle into ``tone`` and ``alpha`` (one cell, coordinates 0..1)."""
+    n = tone.shape[0]
+    y, x = numpy.mgrid[0:n, 0:n] / n
+    for _ in range(spec["count"]):
+        a = rng.uniform(0, math.tau)
+        reach = rng.uniform(0.05, 0.36)
+        cx, cy = 0.5 + math.cos(a) * reach, 0.5 + math.sin(a) * reach
+        turn = a + rng.uniform(-0.6, 0.6)
+        length = spec["length"] * rng.uniform(0.8, 1.15)
+        dx, dy = x - cx, y - cy
+        u = (dx * math.cos(turn) + dy * math.sin(turn)) / length + 0.5
+        v = -dx * math.sin(turn) + dy * math.cos(turn)
+        mask = (u >= 0) & (u <= 1) & (numpy.abs(v) < spec["width"] * length * leaf_outline(u, spec["outline"]))
+        shade = rng.uniform(0.62, 1.0)
+        tone[mask] = (shade * numpy.where(v > 0, 1.0, 0.9) * numpy.where(numpy.abs(v) < 0.007, 0.72, 1.0))[mask]
+        alpha[mask] = 1.0
+
+
 def foliage_atlas(mods):
     """The cut-out atlas in colour, with an anti-aliased alpha; returns the image and each cell's mean opaque colour
     (linear), which colours the far hulls."""
@@ -439,7 +465,7 @@ def foliage_atlas(mods):
         rng = numpy.random.RandomState(9770 + index)
         if kind in LEAVES:
             tone, alpha = numpy.full((big, big), 0.85), numpy.zeros((big, big))
-            mods["bushes"]["paint_leaves"](tone, alpha, LEAVES[kind], rng)
+            paint_leaves(tone, alpha, LEAVES[kind], rng)
             colours = LEAVES[kind]["ramp"][int(variant) - 1]
         elif kind == "yew":
             tone, alpha = paint_yew(big, rng)
@@ -1302,7 +1328,7 @@ def triangles(obj):
 
 
 def load_mods(inputs):
-    return {name: runpy.run_path(inputs[name]) for name in ("trees", "pines", "deadwood", "moss", "bushes", "lod", "mtree")}
+    return {name: runpy.run_path(inputs[name]) for name in ("trees", "pines", "deadwood", "moss", "lod", "mtree")}
 
 
 def build(piece, lod, collection, inputs):
