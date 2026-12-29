@@ -59,7 +59,7 @@ export const OLD_GROWTH_SOURCES = {
 /** The sibling recipes the kit reuses, as declared inputs (name, file). */
 export const OLD_GROWTH_RECIPES = {
   trees: "greyhaven_trees.py", pines: "greyhaven_pines.py", paint: "moss_paint.py", moss: "moss.py",
-  bushes: "woodland_bushes.py", lod: "nature_lod.py", mtree: "mtree_tree.py",
+  lod: "nature_lod.py", mtree: "mtree_tree.py",
 } as const;
 /** Hero objects: full detail stays under the kit standard's guide. */
 export const OLD_GROWTH_TREE_TRIANGLES = 9000;

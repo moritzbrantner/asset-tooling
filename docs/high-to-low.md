@@ -115,7 +115,7 @@ Greyhaven use: **mmorpg** means mmorpg consumes it ([`consumers.json`](../consum
 
 ### Not in the program
 
-- **Cut-out ground cover and bushes:** `woodland-bushes` (12 pieces, about 700 triangles), `greyhaven-meadow` (≤ 228), `greyhaven-forest-floor` (≤ 246), `greyhaven-marsh-plants` (≤ 296) and `ivy` (≤ 1,758). They are cards with greyscale atlases × `COLOR_0` and bent card normals; leaf and card normals are #1023's.
+- **Cut-out ground cover and bushes:** `woodland-bushes` (12 pieces, 2,100–2,800 triangles since #1494, with a normal map), `greyhaven-meadow` (≤ 228), `greyhaven-forest-floor` (≤ 246), `greyhaven-marsh-plants` (≤ 296) and `ivy` (≤ 1,758). They are cards with greyscale atlases × `COLOR_0` and bent card normals; leaf and card normals are #1023's.
 - **`moss`:** height-field patches (≤ 890 triangles) whose atlas cell is painted from the same noise as the mesh. It has nothing finer to bake from.
 - **Material libraries:**
   - `greyhaven-terrain`: tiling sets on 1 m quads with hand-written tangents. Terrain's own object-space normals are worldgen#158's.
