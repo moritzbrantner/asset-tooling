@@ -50,4 +50,4 @@ About a minute. It needs KTX-Software's `ktx`.
 
 ## Adding a piece
 
-A function and a line in `PIECES`. The test checks that a solid piece keeps to its box: add it to `BOXES`.
+A function and a line in `PIECES`. [`test/blender/crypt-halls`](../test/blender/crypt-halls/crypt-halls.test.ts) checks that a solid piece keeps to its box: add it to `BOXES`.
