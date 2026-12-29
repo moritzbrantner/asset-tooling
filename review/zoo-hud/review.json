@@ -246,6 +246,41 @@
       "group": "Decorations"
     },
     {
+      "id": "species.capybara",
+      "label": "Capybara",
+      "group": "Animals"
+    },
+    {
+      "id": "species.flamingo",
+      "label": "Flamingo",
+      "group": "Animals"
+    },
+    {
+      "id": "species.zebra",
+      "label": "Zebra",
+      "group": "Animals"
+    },
+    {
+      "id": "species.giraffe",
+      "label": "Giraffe",
+      "group": "Animals"
+    },
+    {
+      "id": "species.elephant",
+      "label": "Elephant",
+      "group": "Animals"
+    },
+    {
+      "id": "species.penguin",
+      "label": "Penguin",
+      "group": "Animals"
+    },
+    {
+      "id": "species.tiger",
+      "label": "Tiger",
+      "group": "Animals"
+    },
+    {
       "id": "stat.cash",
       "label": "Cash",
       "group": "Top bar and alerts"

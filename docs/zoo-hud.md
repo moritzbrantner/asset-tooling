@@ -1,6 +1,6 @@
 # Zoo HUD skin
 
-Icons, frames and colours for Zoo's HUD ([#1296](https://github.com/moritzbrantner/asset-tooling/issues/1296)), for [zoo#198](https://github.com/moenarch-games/zoo/issues/198) and [zoo#222](https://github.com/moenarch-games/zoo/issues/222): 52 icons, 7 frames and a set of colour tokens. The style is A, painted toy, which the owner picked on 2026-12-24 from the [candidates](../review/zoo-hud-icon-styles/README.md).
+Icons, frames and colours for Zoo's HUD ([#1296](https://github.com/moritzbrantner/asset-tooling/issues/1296)), for [zoo#198](https://github.com/moenarch-games/zoo/issues/198) and [zoo#222](https://github.com/moenarch-games/zoo/issues/222): 59 icons, 7 frames and a set of colour tokens. The style is A, painted toy, which the owner picked on 2026-12-24 from the [candidates](../review/zoo-hud-icon-styles/README.md).
 
 - **Release:** one rolling release, `zoo-hud`. CI publishes it when a change to `assets/icon-sets/zoo-hud/` or `assets/frame-sets/zoo-hud/` merges ([Publishing a rolling release](../README.md#publishing-a-rolling-release)).
 - **Build:** `bun scripts/build-icon-kit.ts --set assets/icon-sets/zoo-hud --frames assets/frame-sets/zoo-hud --out <directory>`. It needs no Blender, FFmpeg or GPU.
@@ -15,7 +15,7 @@ This is the published game at 390 × 844. On the right, a script swapped in the 
 
 ![Every icon at 32 and 48 px, on the button green, on the selected yellow and without colour](../review/zoo-hud/sheet.jpg)
 
-The part of an id after the dot is Zoo's own key, so a client can build the id: `facility.${offer.key}`, `object.${object.key}`, `surface.${surface.key}`, `decoration.${piece.key}`, `alert.${alert.severity}`, and `tool.${tool}` for the `Tool` values that aren't facilities. Four ids are not `Tool` values: `tool.height` is the habitat brush's height mode, `tool.plan` the plan toggle, and `tool.undo` and `tool.redo` the history buttons. The keys are those of Zoo's `content/catalog.json` and `game-types.ts` on 2026-12-24.
+The part of an id after the dot is Zoo's own key, so a client can build the id: `facility.${offer.key}`, `object.${object.key}`, `surface.${surface.key}`, `decoration.${piece.key}`, `species.${offer.asset_ref}`, `alert.${alert.severity}`, and `tool.${tool}` for the `Tool` values that aren't facilities. Four ids are not `Tool` values: `tool.height` is the habitat brush's height mode, `tool.plan` the plan toggle, and `tool.undo` and `tool.redo` the history buttons. The keys are those of Zoo's `content/catalog.json` and `game-types.ts` on 2026-12-24.
 
 Each icon has its own outline, so none depends on colour alone. The three alert levels are an octagon, a triangle and a speech bubble.
 
@@ -66,6 +66,13 @@ Each icon has its own outline, so none depends on colour alone. The three alert 
 | `decoration.topiary_tub` | Topiary tub | Decorations |
 | `decoration.flower_trough` | Flower trough | Decorations |
 | `decoration.signpost` | Signpost | Decorations |
+| `species.capybara` | Capybara | Animals |
+| `species.flamingo` | Flamingo | Animals |
+| `species.zebra` | Zebra | Animals |
+| `species.giraffe` | Giraffe | Animals |
+| `species.elephant` | Elephant | Animals |
+| `species.penguin` | Penguin | Animals |
+| `species.tiger` | Tiger | Animals |
 | `stat.cash` | Cash | Top bar and alerts |
 | `stat.guests` | Guests | Top bar and alerts |
 | `stat.rating` | Rating | Top bar and alerts |
@@ -74,7 +81,7 @@ Each icon has its own outline, so none depends on colour alone. The three alert 
 | `alert.warning` | Warning | Top bar and alerts |
 | `alert.notice` | Notice | Top bar and alerts |
 
-Not in the set: the entrance and the animal-care depot, which the toolbar doesn't offer, the animals, and the top bar's buttons (sound, menu, speed, overlays).
+Not in the set: the entrance and the animal-care depot, which the toolbar doesn't offer, and the top bar's buttons (sound, menu, speed, overlays).
 
 ## Frames
 
