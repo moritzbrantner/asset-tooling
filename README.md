@@ -289,6 +289,8 @@ The [selected-bundle adoption example](examples/selected-bundle/README.md) consu
 
 The [household kit](docs/household-kit.md) is a house, its furniture and garden, and a woman and a man with everyday clothes and movements, for Household.
 
+The [Tidefall kit](docs/tidefall-kit.md) is two heroes, two lane soldiers, towers and cores that break and fall, an island and spell effects, each in the colours of two teams, for Tidefall.
+
 [Weapon recipes](docs/weapon-recipes.md) author an original arming sword and heater shield in the [humanlike style](docs/style-humanlike.md), each with a `grip` node at its origin. The [humanoid-sockets-v1](docs/humanoid-sockets.md) descriptor attaches them to the Ranger's hands, back and hip.
 
 For Maps' bounded, licensed real-world MVT/PMTiles candidates, see
