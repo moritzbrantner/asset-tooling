@@ -178,14 +178,18 @@ function onHaft(rig: Rig, clip: DenseClip, along: number) {
   }
 }
 
-/** Puts the figure's movements on `figure` as its animations, and says how long and how fast each is. */
-export async function tidefallClips(kit: Kit, figure: Document, who: TidefallFigure): Promise<TidefallClip[]> {
+/** Puts Tidefall's movements on `figure` as its animations, and says how long and how fast each is. */
+export const tidefallClips = (kit: Kit, figure: Document, who: TidefallFigure): Promise<TidefallClip[]> => putMovements(kit, figure, TIDEFALL_MOVEMENTS[who]);
+
+/** Puts `movements` on any skinned figure with the shared joints. `finish` changes a fitted clip before it is written. */
+export async function putMovements(kit: Kit, figure: Document, movements: Readonly<Record<string, Movement>>, finish: (rig: Rig, clip: DenseClip, name: string) => void = () => {}): Promise<TidefallClip[]> {
   const rig = rigOf(figure), report: TidefallClip[] = [];
-  for (const [name, movement] of Object.entries(TIDEFALL_MOVEMENTS[who])) {
+  for (const [name, movement] of Object.entries(movements)) {
     const { rig: from, clip, velocity, feet } = await compose(kit, name, movement);
     const fitted = retargetClip(from, rig, clip, { loop: movement.loop ?? false, velocity, feet });
     if (movement.haft !== undefined) onHaft(rig, fitted.clip, movement.haft);
     if (movement.loop) fitted.clip.poses[fitted.clip.poses.length - 1] = copyPose(fitted.clip.poses[0]!);
+    finish(rig, fitted.clip, name);
     writeClip(figure, rig, { ...fitted.clip, name }, { tolerance: 1.5e-3 });
     report.push({ name, seconds: Math.round((clip.poses.length - 1) / RATE * 1e4) / 1e4, loop: movement.loop ?? false, metresPerSecond: Math.round(Math.hypot(...fitted.velocity) * 1e4) / 1e4, ...(movement.at !== undefined ? { at: movement.at } : {}) });
   }

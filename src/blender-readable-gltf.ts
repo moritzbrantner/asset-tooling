@@ -57,8 +57,8 @@ export async function makeBlenderReadable(document: Document, options: BlenderRe
   }
   const droppedMorphTargets = options.morphTargets === "drop-neutral" ? dropNeutralMorphTargets(document) : 0;
   const attachedClips = options.clips ? attachClips(document, options.clips.document, options.clips.names) : [];
-  // Only orphaned accessors (dropped targets, decoded originals) go; nodes, materials and textures stay as shipped.
-  await document.transform(prune({ propertyTypes: [PropertyType.ACCESSOR] }), unpartition());
+  // Only orphaned accessors (dropped targets, decoded originals) go; nodes, materials, textures and UVs no texture reads yet stay as shipped.
+  await document.transform(prune({ propertyTypes: [PropertyType.ACCESSOR], keepAttributes: true }), unpartition());
   root.listBuffers()[0]?.setURI("");
   return { transcodedTextures, droppedExtensions, droppedMorphTargets, attachedClips };
 }

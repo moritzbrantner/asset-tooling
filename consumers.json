@@ -614,6 +614,12 @@
     },
     {
       "repo": "moenarch-games/arpg",
+      "release": "crypt-undead",
+      "pinned": false,
+      "note": "web/scripts/fetch-kits.ts acquires the five figures' downloads into a local copy at setup and does not pin the live release"
+    },
+    {
+      "repo": "moenarch-games/arpg",
       "release": "humanoid-equipment",
       "pinned": false,
       "note": "web/scripts/fetch-character-assets.ts acquires the selected entries into a local copy and does not pin the live release"
