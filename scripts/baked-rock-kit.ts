@@ -23,7 +23,7 @@ import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKi
 import { checkLodChain, checkLodChainDocuments, KIT_LOD_POLICY, LOD_IRREDUCIBLE_TRIANGLES, LOD_TIER_NAMES, lodChain, type LodChain } from "../src/kit-lod-policy.js";
 import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
 import type { AssetRef } from "../src/operations.js";
-import { bakeLodLevels, decodePng, encodePng, LOD_BAKE_RECIPE, LOD_BAKE_REVIEW_ENV, LOD_BAKE_RULE, storeLodBaked, writeLodBakeReview, type LodBakeJob } from "../src/lod-bake.js";
+import { bakeLodLevels, decodePng, encodePng, LOD_BAKE_EXTRAS, LOD_BAKE_RECIPE, LOD_BAKE_REVIEW_ENV, LOD_BAKE_RULE, storeLodBaked, writeLodBakeReview, type LodBakeJob } from "../src/lod-bake.js";
 import { kitSurfaceDetail, writeVertexMasks, type KitSurfaceDetailSpec, type VertexMaskRule } from "../src/surface-detail.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -43,6 +43,16 @@ export type BakedRockKit<Part extends string> = {
   sources: Record<string, string>;
   /** Where LOD0 and lod1 end, in metres at the reference FOV, for every piece. */
   lodDistances: readonly [number, number];
+  /**
+   * `object`: the recipe bakes object-space normals (`lod_bake.py`), so the levels carry no tangents and the material's
+   * `extras.normalMapSpace` says so (#1029). Tangent space when absent.
+   */
+  normalMapSpace?: "object";
+  /**
+   * The last parts of `parts`, which keep the maps their recipe run gives them, with tangent-space normals, as `material`
+   * rather than a cell of the atlas: pieces laid from turned copies of one scan, whose maps they all share.
+   */
+  ownMaps?: { parts: readonly Part[]; material: string };
   /** Grow lodDistances with each piece's widest side (scaledLodDistances). */
   scaleLodDistances?: boolean;
   /**
@@ -120,6 +130,13 @@ export async function withLightingAttributes(document: Document) {
       }
       tangent.setElement(i, [t[0]! / length, t[1]! / length, t[2]! / length, t[3]! < 0 ? -1 : 1]);
     }
+  }
+  withWhiteColour(document);
+}
+
+function withWhiteColour(document: Document) {
+  for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
+    const position = primitive.getAttribute("POSITION")!;
     if (!primitive.getAttribute("COLOR_0")) primitive.setAttribute("COLOR_0", document.createAccessor().setType("VEC4").setArray(new Uint8Array(position.getCount() * 4).fill(255)).setNormalized(true).setBuffer(position.getBuffer()));
   }
 }
@@ -177,12 +194,12 @@ export const ROCK_MOSS_MASK: VertexMaskRule = {
  * its buffer, and the 1K colour, OpenGL normal and occlusion-roughness-metal maps (`rough` for a scan that ships a plain
  * roughness map instead).
  */
-export function scanSources(scans: Readonly<Record<string, "arm" | "rough">>): Record<string, string> {
+export function scanSources(scans: Readonly<Record<string, "arm" | "rough">>, edge: "1k" | "2k" = "1k"): Record<string, string> {
   return Object.fromEntries(Object.entries(scans).flatMap(([scan, third]) => {
     const id = `poly-haven.${scan.replaceAll("_", "-")}`;
     return [
-      [`scan:${scan}:gltf`, `${id}-model-1k-gltf`], [`scan:${scan}:bin`, `${id}-model-bin`], [`scan:${scan}:diff`, `${id}-diff-1k-jpg`],
-      [`scan:${scan}:normal`, `${id}-nor-gl-1k-jpg`], [`scan:${scan}:${third}`, `${id}-${third}-1k-jpg`],
+      [`scan:${scan}:gltf`, `${id}-model-${edge}-gltf`], [`scan:${scan}:bin`, `${id}-model-bin`], [`scan:${scan}:diff`, `${id}-diff-${edge}-jpg`],
+      [`scan:${scan}:normal`, `${id}-nor-gl-${edge}-jpg`], [`scan:${scan}:${third}`, `${id}-${third}-${edge}-jpg`],
     ];
   }));
 }
@@ -301,6 +318,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
     const atlasInputs: { script: BlenderSpecInput } & Record<string, BlenderSpecInput> = { script: { path: fileOf(kit.recipe), sha256: source.sha256 } };
     for (const [name, recipe] of Object.entries(kit.recipeInputs)) atlasInputs[name] = { path: fileOf(recipe), sha256: recipeSha256[name]! };
     kit.parts.forEach((part, index) => {
+      if (kit.ownMaps?.parts.includes(part)) return;
       const material = pieces.find((piece) => piece.part === part && piece.variant === "default")!.document.getRoot().listMaterials()[0]!;
       for (const [kind, texture] of [["colour", material.getBaseColorTexture()], ["normal", material.getNormalTexture()], ["rough", material.getMetallicRoughnessTexture()]] as const) {
         const bytes = texture!.getImage()!;
@@ -316,6 +334,12 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
     const { edge: atlasEdge, rects, pages } = atlas.observations as { edge: number; pages?: string[]; rects: Record<string, { x: number; y: number; edge: number; page?: number }> };
     const atlasMaterials = atlas.document.getRoot().listMaterials();
     for (const piece of pieces) {
+      if (kit.ownMaps?.parts.includes(piece.part)) {
+        for (const material of piece.document.getRoot().listMaterials()) material.setName(kit.ownMaps.material);
+        await withLightingAttributes(piece.document);
+        atlased.push((await storeAssetObject(root, { bytes: await io.writeBinary(piece.document), kind: "scene", mediaType: "model/gltf-binary" })).asset);
+        continue;
+      }
       // Every level moves onto its piece's rectangle of the shared maps and takes its page's material name.
       const rect = rects[piece.part]!;
       const name = pages ? pages[rect.page ?? 0]! : kit.material;
@@ -335,7 +359,10 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
         material.getNormalTexture()!.setImage(atlasMaterial.getNormalTexture()!.getImage()!);
         material.getMetallicRoughnessTexture()!.setImage(atlasMaterial.getMetallicRoughnessTexture()!.getImage()!);
       }
-      await withLightingAttributes(piece.document);
+      if (kit.normalMapSpace === "object") {
+        for (const material of piece.document.getRoot().listMaterials()) material.setExtras({ ...material.getExtras(), ...LOD_BAKE_EXTRAS });
+        withWhiteColour(piece.document);
+      } else await withLightingAttributes(piece.document);
       if (kit.surfaceDetail) writeVertexMasks(piece.document, kit.surfaceDetail);
       atlased.push((await storeAssetObject(root, { bytes: await io.writeBinary(piece.document), kind: "scene", mediaType: "model/gltf-binary" })).asset);
     }
@@ -447,6 +474,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
       rule: "Use the first level whose minScreenSize is at most the asset's projected bounding-sphere diameter divided by the viewport height (radius / (distance * tan(fovY / 2)), scaled by the instance scale). referenceMaxDistance is the distance in metres at which that level ends for an unscaled instance at referenceFovYDegrees.",
     },
     ...(kit.lodChain ? { lodPolicy: KIT_LOD_POLICY } : {}),
+    ...(kit.normalMapSpace ? { materials: { [kit.material]: { normalMapSpace: kit.normalMapSpace }, ...(kit.ownMaps ? { [kit.ownMaps.material]: { normalMapSpace: "tangent" } } : {}) } } : {}),
     assets,
     ...(layered ? { surface: layered.descriptor } : {}),
     ...(detail ? { surfaceDetail: detail.fields } : {}),

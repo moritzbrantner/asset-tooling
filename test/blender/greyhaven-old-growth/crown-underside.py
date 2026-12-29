@@ -24,8 +24,8 @@ from mathutils.bvhtree import BVHTree
 
 adapters = Path(__file__).resolve().parents[3] / "adapters" / "blender"
 old_growth = runpy.run_path(str(adapters / "greyhaven_old_growth.py"))
-inputs = {"trees": "greyhaven_trees.py", "pines": "greyhaven_pines.py", "deadwood": "greyhaven_deadwood.py", "moss": "moss.py",
-          "bushes": "woodland_bushes.py", "lod": "nature_lod.py", "mtree": "mtree_tree.py"}
+inputs = {"trees": "greyhaven_trees.py", "pines": "greyhaven_pines.py", "paint": "moss_paint.py", "moss": "moss.py",
+          "lod": "nature_lod.py", "mtree": "mtree_tree.py"}
 # The trees grow with MTree, from the archive scripts/install-mtree.ts put there.
 archive = os.environ.get("ASSET_TOOLING_MTREE_ARCHIVE") or next(map(str, adapters.parents[1].glob(".artifacts/toolchain/mtree/*/*.zip")))
 mods = old_growth["load_mods"]({name: str(adapters / file) for name, file in inputs.items()})

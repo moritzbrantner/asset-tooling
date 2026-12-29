@@ -687,6 +687,30 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "poly-haven.bark-brown-02-diff-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.bark-brown-02-diff-2k-jpg/bark_brown_02_diff_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.bark-brown-02-disp-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.bark-brown-02-disp-2k-jpg/bark_brown_02_disp_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.bark-brown-02-nor-gl-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.bark-brown-02-nor-gl-2k-jpg/bark_brown_02_nor_gl_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.bark-brown-02-rough-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.bark-brown-02-rough-2k-jpg/bark_brown_02_rough_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "poly-haven.broken-wall-diff-2k-jpg",
       "storage": "git-lfs",
       "path": "assets/canonical/poly-haven.broken-wall-diff-2k-jpg/broken_wall_diff_2k.jpg"
@@ -780,6 +804,96 @@
       "sourceId": "poly-haven.cobblestone-floor-05-nor-gl-2k-jpg",
       "storage": "git-lfs",
       "path": "assets/canonical/poly-haven.cobblestone-floor-05-nor-gl-2k-jpg/cobblestone_floor_05_nor_gl_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dead-tree-trunk-02-arm-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dead-tree-trunk-02-arm-2k-jpg/dead_tree_trunk_02_arm_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dead-tree-trunk-02-diff-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dead-tree-trunk-02-diff-2k-jpg/dead_tree_trunk_02_diff_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dead-tree-trunk-02-model-2k-gltf",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dead-tree-trunk-02-model-2k-gltf/dead_tree_trunk_02_2k.gltf"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dead-tree-trunk-02-model-bin",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dead-tree-trunk-02-model-bin/dead_tree_trunk_02.bin"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dead-tree-trunk-02-nor-gl-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dead-tree-trunk-02-nor-gl-2k-jpg/dead_tree_trunk_02_nor_gl_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dead-tree-trunk-arm-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dead-tree-trunk-arm-2k-jpg/dead_tree_trunk_arm_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dead-tree-trunk-diff-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dead-tree-trunk-diff-2k-jpg/dead_tree_trunk_diff_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dead-tree-trunk-model-2k-gltf",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dead-tree-trunk-model-2k-gltf/dead_tree_trunk_2k.gltf"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dead-tree-trunk-model-bin",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dead-tree-trunk-model-bin/dead_tree_trunk.bin"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dead-tree-trunk-nor-gl-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dead-tree-trunk-nor-gl-2k-jpg/dead_tree_trunk_nor_gl_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dry-branches-medium-01-arm-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dry-branches-medium-01-arm-2k-jpg/dry_branches_medium_01_arm_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dry-branches-medium-01-diff-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dry-branches-medium-01-diff-2k-jpg/dry_branches_medium_01_diff_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dry-branches-medium-01-model-2k-gltf",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dry-branches-medium-01-model-2k-gltf/dry_branches_medium_01_2k.gltf"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dry-branches-medium-01-model-bin",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dry-branches-medium-01-model-bin/dry_branches_medium_01.bin"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.dry-branches-medium-01-nor-gl-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.dry-branches-medium-01-nor-gl-2k-jpg/dry_branches_medium_01_nor_gl_2k.jpg"
     },
     {
       "schemaVersion": 1,
@@ -1008,6 +1122,30 @@
       "sourceId": "poly-haven.old-planks-02-rough-2k-jpg",
       "storage": "git-lfs",
       "path": "assets/canonical/poly-haven.old-planks-02-rough-2k-jpg/old_planks_02_rough_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.pine-bark-arm-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.pine-bark-arm-2k-jpg/pine_bark_arm_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.pine-bark-diff-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.pine-bark-diff-2k-jpg/pine_bark_diff_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.pine-bark-disp-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.pine-bark-disp-2k-jpg/pine_bark_disp_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.pine-bark-nor-gl-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.pine-bark-nor-gl-2k-jpg/pine_bark_nor_gl_2k.jpg"
     },
     {
       "schemaVersion": 1,

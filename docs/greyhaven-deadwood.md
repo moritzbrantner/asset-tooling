@@ -1,27 +1,31 @@
 # Greyhaven deadwood
 
-Fallen wood for the floor of mmorpg's Greyhaven woods and wetland edges ([#573](https://github.com/moritzbrantner/asset-tooling/issues/573)), built to the [kit standard](kit-standard.md): three logs, two stumps, an upturned root plate and two kinds of loose branches, made to lie under [`greyhaven-trees`](greyhaven-trees.md) and [`greyhaven-pines`](greyhaven-pines.md) in the same humanlike-world style. It is a reproducible Blender recipe, [`adapters/blender/greyhaven_deadwood.py`](../adapters/blender/greyhaven_deadwood.py), in one rolling release, `greyhaven-deadwood` (`greyhaven-deadwood.kit.tar`). No game places it yet; placement belongs to the game (mmorpg#683).
+Fallen wood for the floor of Greyhaven's woods and wetland edges ([#573](https://github.com/moritzbrantner/asset-tooling/issues/573)), built to the [kit standard](kit-standard.md): three logs, two stumps, an upturned root plate and two kinds of loose branches, made to lie under [`greyhaven-trees`](greyhaven-trees.md) and [`greyhaven-pines`](greyhaven-pines.md). It ships as one rolling release, `greyhaven-deadwood` (`greyhaven-deadwood.kit.tar`). worldgen and mmorpg read it; placement belongs to them.
+
+Since [#1495](https://github.com/moritzbrantner/asset-tooling/issues/1495) it is built [high to low](kit-standard.md#high-to-low) from CC0 scans. The first version was a 16-sided tube with a painted cell: up close its bark read as scales, its moss as a stripe, and its branch stubs as prisms.
 
 ## Build
 
 ```sh
+git lfs pull --include="assets/canonical/poly-haven.mossy-rock-diff-2k-jpg/**,assets/canonical/poly-haven.forrest-ground-01-diff-2k-jpg/**,assets/canonical/poly-haven.bark-brown-02-*/**,assets/canonical/poly-haven.pine-bark-*/**,assets/canonical/poly-haven.dead-tree-trunk-*/**,assets/canonical/poly-haven.dry-branches-medium-01-*/**"
 ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-deadwood.ts [--textures full|half] --out <directory>
 ```
 
-[`scripts/build-greyhaven-deadwood.ts`](../scripts/build-greyhaven-deadwood.ts) runs the recipe once per piece and level (24 runs, no bakes), imports each GLB through `scene.import.gltf@2`, encodes the atlas to KTX2 and packs the tar with `lineage.json`, `descriptor.json` and `export.ref.json`. It takes about two minutes and needs the hydrated scans and KTX-Software's `ktx` CLI, but no network or GPU. Snap Blender reads and writes only under `$HOME`, so set `TMPDIR` there. Two builds give identical tars.
+[`scripts/build-greyhaven-deadwood.ts`](../scripts/build-greyhaven-deadwood.ts) holds only the kit's constants; the steps are the scanned rocks' ([`scripts/baked-rock-kit.ts`](../scripts/baked-rock-kit.ts)): one run of [`adapters/blender/greyhaven_deadwood.py`](../adapters/blender/greyhaven_deadwood.py) per piece, `lod1` and `lod2` from `nature_lod.py`, a last run that packs the atlas, then KTX2 and the bundle. It takes about five minutes on a quiet machine, on the CPU, and needs the `ktx` CLI but no network or GPU. Snap Blender reads and writes only under `$HOME`, so set `TMPDIR` there.
 
-```sh
-git lfs pull --include="assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-png/**,assets/canonical/poly-haven.mossy-rock-diff-2k-jpg/**,assets/canonical/poly-haven.forrest-ground-01-diff-2k-jpg/**"
-```
+## Sources
 
-**Reused, not copied.** The recipe's declared, hash-pinned inputs are its siblings' recipes and three catalogued CC0 scans:
+All CC0, from [Poly Haven](https://polyhaven.com/license), catalogued with their hashes in `catalog/sources.json`:
 
-- `greyhaven_trees.py`: the furrowed bark cell made from the Quaternius `Bark_NormalTree` image (the oak's bark), its tileable noise and colour helpers;
-- `greyhaven_pines.py`: the flaky Scots pine cell and the silver deadwood cell;
-- `moss.py`: the moss grading (the Poly Haven `mossy_rock` scan divided by its mean and multiplied by mmorpg's moss palette, its dark cracks painted out) and its hollow-to-crown colours, so the moss matches the [`moss`](moss.md) kit;
-- the CC0 Quaternius bark, Poly Haven `mossy_rock` and Poly Haven `forrest_ground_01` colour maps, from `catalog/storage.json`.
+| Source | Used for |
+| --- | --- |
+| [`dead_tree_trunk_02`](https://polyhaven.com/a/dead_tree_trunk_02), a scanned fallen trunk (Jenelle van Heerden, Rico Cilliers) | `log-oak` |
+| [`dead_tree_trunk`](https://polyhaven.com/a/dead_tree_trunk), a scanned slim trunk (Rob Tuytel) | `log-pine` |
+| [`dry_branches_medium_01`](https://polyhaven.com/a/dry_branches_medium_01), three scanned branches (Rico Cilliers) | `branch-pile`, `branches-scatter` |
+| [`bark_brown_02`](https://polyhaven.com/a/bark_brown_02) (Rob Tuytel), [`pine_bark`](https://polyhaven.com/a/pine_bark) (Dimitrios Savva): colour, height, normals, roughness | the bark of the sculpted pieces |
+| `mossy_rock`, `forrest_ground_01` | moss, the root plate's earth |
 
-The sibling kits' outputs don't change: this kit only calls their functions.
+**Surveyed and not used.** Poly Haven's `tree_stump_01`, `tree_stump_02` and `root_cluster_01` are scanned with a mound of the ground they stood in, which would sit on worldgen's grass like a plinth. There is no free scan of a hollow log. Those pieces stay sculpted until one turns up.
 
 ## Pieces
 
@@ -29,41 +33,40 @@ Metres, +Y up, right-handed. Each key is `greyhaven-deadwood.kit.<piece>`. The g
 
 | Piece | Width × depth × height (m) | What it is | Triangles (LOD0 / lod1 / lod2) | Collision |
 | --- | --- | --- | --- | --- |
-| `log-oak` | 4.8 × 0.9 × 0.8 | a bowed, lumpy oak trunk, snapped at both ends, with three bark stubs | 794 / 176 / 60 | `collisionMesh`, 80 triangles |
-| `log-pine` | 6.1 × 0.8 × 0.6 | a long, straight, tapering pine trunk with six stubs; its last third has lost its bark to silver deadwood | 852 / 182 / 70 | `collisionMesh`, 80 |
-| `log-hollow` | 3.6 × 1.4 × 0.9 | a thick oak section rotted hollow, open at both ends | 1,110 / 288 / 100 | `collisionMesh`, 80 (solid: nothing walks inside) |
-| `stump-oak` | 1.45 × 1.29 × 0.74 | a broad stump on a lobed root flare with five roots into the ground, its top torn into splinters | 1,624 / 532 / 208 | `collisionMesh`, 48 |
-| `stump-pine` | 0.84 × 0.97 × 0.95 | a narrower pine stump with a chipped rim and recessed heartwood | 1,488 / 456 / 182 | `collisionMesh`, 48 |
-| `root-plate` | 1.7 × 3.1 × 2.1 | a fallen tree's upturned roots: a lumpy disc of earth standing on edge, roots running over both faces and snapped beyond its rim, the old forest floor's moss along its top, and the torn trunk stub | 1,161 / 265 / 94 | `collisionMesh`, 60 (plate and stub) |
-| `branch-pile` | 3.1 × 2.6 × 0.5 | about twenty crossing branches heaped highest in the middle, with forked twigs | 1,638 / 252 / 48 | none (walk-through) |
-| `branches-scatter` | 3.0 × 2.1 × 0.07 | eleven thinner branches flat on the ground | 858 / 132 / 24 | none (walk-through) |
+| `log-oak` | 4.8 × 1.2 × 0.7 | the scanned trunk, turned to the pose it comes to rest in: bent, forked at one end, half its bark gone, moss along its back | 1,900 / 664 / 190 | `collisionMesh`, 120 triangles |
+| `log-pine` | 5.6 × 0.5 × 0.5 | the slim scanned trunk, deeply fissured, splintered at one end | 1,700 / 594 / 170 | `collisionMesh`, 120 |
+| `log-hollow` | 3.8 × 1.0 × 1.0 | a thick oak section rotted hollow, open at both torn ends, with two snapped branches | 1,959 / 685 / 194 | `collisionMesh`, 80 (solid: nothing walks inside) |
+| `stump-oak` | 1.4 × 1.4 × 0.8 | a broad stump on five roots, its top torn into splinters | 1,800 / 630 / 180 | `collisionMesh`, 48 |
+| `stump-pine` | 1.0 × 0.9 × 0.9 | a narrower stump in plated pine bark, with longer splinters | 1,500 / 524 / 150 | `collisionMesh`, 48 |
+| `root-plate` | 2.1 × 3.6 × 2.2 | a fallen tree's upturned roots: broken earth on edge, some thirty roots over its faces and beyond its rim, the torn trunk stub | 2,600 / 910 / 260 | `collisionMesh`, 120 (the plate) |
+| `branch-pile` | 2.5 × 2.7 × 0.7 | nineteen scanned branches heaped across each other | 1,931 / 675 / 188 | none (walk-through) |
+| `branches-scatter` | 2.6 × 2.3 × 0.3 | eleven branches flat on the ground | 988 / 344 / 93 | none (walk-through) |
 
-The counts and sizes are from the current build; the descriptor (the `greyhaven-deadwood-descriptor` attachment on the first piece) has the exact values. Heights include stubs and splinters.
+The descriptor (the `greyhaven-deadwood-descriptor` attachment on the first piece) has the exact values.
 
-**Origins.** Logs lie along X with the origin at the centre of their footprint on the ground; each ring sinks about 12 % of its radius into the ground. Stumps stand on the origin with the root flare 0.25 m below it. The root plate stands across X with its foot on the origin, 0.25 m buried, and its trunk stub leaving towards +X: lay a log beyond the stub to finish the fallen tree, and give it a hollow on the -X side where the terrain allows. Branch piles and scatters centre on the origin.
+**Origins.** Logs lie along X with the origin at the centre of their footprint on the ground, sunk 6 to 14 cm. Stumps stand on the origin with the root flare 0.25 m below it. The root plate stands across X with its foot on the origin, 0.25 m buried, and its trunk stub leaving towards +X: lay a log beyond the stub to finish the fallen tree. Branch piles and scatters centre on the origin.
 
-**Collision.** Logs, stumps and the root plate carry `collisionMesh`: a closed, outward-wound mesh of at most 240 triangles (8-sided tubes through the log or stump, the plate as an 8-sided slab plus its stub) that stays at or just inside the wood and never above it, so a character can step or climb onto a log or stump. Roots, stubs and splinters are left out. The branch pile and scatter declare `collision: "none"`.
+**Levels of detail.** `lod1` and `lod2` are 35 % and 10 % of full detail in the same frame, on the same maps. Object-space normals keep the bark's relief on the 190-triangle log. Switch points are distances, 60 m and 180 m for a piece up to 1 m across, grown with the widest side up to four times (`scaledLodDistances`).
 
-**Stump bases.** The wall and broken rim follow a continuous angular profile. Each ring uses the standing trees’ `root_flare` function with the piece’s root count and seed. The rim rolls into the end-grain cell around a recessed centre. Each exported stump must remain one connected surface across UV seams at all three levels.
+## How a piece is built
 
-**Levels of detail.** `lod1` and `lod2` are variants in the same frame from the same seed, in the crag and nature kits' format. `lod1` halves the sides and rings and drops stubs and twigs (stumps resample the same continuous flare and the plate keeps half its roots); `lod2` thins them again, drops the plate roots and keeps only the thickest branches. Each level has at most half the triangles of the one before. Switch points are distances, 60 m and 180 m for a piece up to 1 m across, scaled by `scaledLodDistances` with the widest side up to four times, so the logs keep full detail to 240 m (the hollow log 217 m) and the smallest stump to 85 m. The descriptor has `lodSelection` and each piece's `lods`.
+1. **The source**, up to a million triangles. A scanned trunk is read by `rock_scan.py`, graded to the kit's bark colour and turned to rest on the ground. A sculpted one (`tube`) is a 7 mm grid: the trunk's lumps and root flare (`greyhaven_trees.py`'s, so stumps match the standing trees), the bark's height map moving the surface up to 3 cm, long patches of bare silver wood where the bark came off, and ends torn into splinters with growth rings and cracks.
+2. **Moss** is part of the source. `moss_field` lays it on what faces up, in patches; it stands 1 to 2 cm proud in small cushions, takes the moss scan's colour with a frayed edge, and flattens the bark's relief beneath it.
+3. **The game mesh** is the source cut to its triangles. Scans and the root plate are first remeshed into one closed surface, because a raw scan's flakes fold over when they are cut. `unwrap` lays its UVs in charts of at most 1.2 m, so a five-metre log fills most of a square cell.
+4. **The bake** is [`lod_bake.py`](../adapters/blender/lod_bake.py)'s: colour, object-space normals, roughness and occlusion, the last multiplied into the colour. Its rays start 3.5 cm out and reach 8 cm; rays measured over the whole piece went through its forks to the far side.
 
-## Look
-
-**Materials and textures.** One opaque material, `Greyhaven_Deadwood`, on one 2048 × 1024 KTX2 atlas of eight 512 px cells, each with a 16 px gutter of its own wrapped content: oak log, pine log, silver deadwood, end grain (a broken face's rings, radial checks and a darker rotten heart), oak stump, pine stump, punky rotten wood (hollow insides and roots) and the root plate's earth. Unlike the tree kits, the colour is in the atlas, because moss and bark share a cell; `COLOR_0` is greyscale and only darkens: towards the ground (0.42 at the ground, full by 0.55 m), underneath, and to 0.8 at most, the trees' bark brightness at log height. Branches are darker still. The kit costs 1 material, 1 draw call per piece, 2.7 MB of texture memory and a 0.9 MB download (`budget` in [`releases/greyhaven-deadwood.json`](../releases/greyhaven-deadwood.json)).
-
-**Bark that matches the trees.** The oak log and stump are `greyhaven-trees`' furrowed cell in its oak tint. The pine log is `greyhaven-pines`' flaky cell, softened and browned as a fallen trunk's bark weathers; the pine stump is the Scots pine's furrowed lower trunk in its tint. Stripped wood and branches use the pines' silver deadwood cell.
-
-**Moss.** A log's tube is mapped so its top is the middle of the cell, and the moss grows along that middle. Its edge is ragged and wandering: a broad noise field lets the band widen, narrow and break, two finer ones fray it, and the rim feathers into speckles, as the `moss` kit's edges do. Wood just outside the moss is darker and greener, where it stays damp. Stump moss creeps down from the broken top, mostly on one side; the earth cell carries the old forest floor's moss along the plate's top, and end grain a little moss creeping in from part of its rim.
+**Materials.** The six baked pieces share `Greyhaven_Deadwood` on one 2048 px atlas (the KTX2 pass halves its normal map to 1024 px). Its normals are in **object space**: the material says so in `extras.normalMapSpace`, and the levels carry no tangents. The branches are turned copies of the same three scans, which an object-space map cannot serve, so both pieces share `Greyhaven_Deadwood_Branches`: the scan's own maps at 512 px, tangent space, with tangents. The descriptor's `materials` states both. The kit costs 2 materials, 1 draw call a piece, 9.2 MB of texture memory and a 3.6 MB download (`budget` in [`releases/greyhaven-deadwood.json`](../releases/greyhaven-deadwood.json)); the first version was 1, 1, 2.7 MB and 0.9 MB.
 
 ## Edit
 
-The tables at the top of the recipe set the colours (`OAK_BARK`, `PINE_BARK`, `DEADWOOD`, `HEARTWOOD`, `SAPWOOD`, `ROTTEN`, `SOIL`), the moss on each bark cell (`MOSS`, `STUMP_MOSS`), the ground darkening (`GROUND_DARK`, `UNDERSIDE`, `TONE`), each piece's size, taper, bend, sides, stubs, roots and seed (`PIECES`) and the levels (`LODS`). The recipe builds into any collection with `build(piece, level, collection, inputs)`, so it can be shaped in a live Blender scene. [`test/blender/greyhaven-deadwood/greyhaven-deadwood.test.ts`](../test/blender/greyhaven-deadwood/greyhaven-deadwood.test.ts) checks the bundle, the single opaque atlas, triangle limits, LOD halving and distances, closed outward-wound collision on solid pieces, none on the branches, and the cost limit; its suite hydrates only the three scans.
+`CELLS` at the top of the recipe sets each piece's size, pose, moss, triangles and texels; the colours, `BARKS` and `MARGIN` stand beside it. To lay another scan, catalogue its five files (`bun scripts/promote-catalog-lfs-source.ts <id> --from <file>`), add it to `DEADWOOD_SCANS` and the recipe's `SCANS`, and give a piece `"kind": "scan"`. Another species' stump is a `BARKS` entry and a `tube`.
 
-Review images are in [`review/greyhaven-deadwood/`](../review/greyhaven-deadwood/), rendered in the live Blender on the forest-floor kit's review woodland (its plain stand-in ground, `greyhaven-trees` and `greyhaven-pines` trees and `greyhaven-forest-floor` ferns, bluebells, anemones and litter) with this recipe's output: `game.jpg` from the 12 m, 0.42 rad pitch, 50° Greyhaven camera; `close.jpg` at eye level over the oak log; `overview.jpg` with the eight pieces at full detail (branches on the left, logs on the right); `collision.jpg` the same with each collision mesh drawn as red wire; and `lods.jpg` with each piece's three levels (full detail in front, `lod2` at the back).
+[`test/blender/greyhaven-deadwood/greyhaven-deadwood.test.ts`](../test/blender/greyhaven-deadwood/greyhaven-deadwood.test.ts) checks the bundle, both materials and their normal spaces, triangle limits, levels and distances, one connected surface per stump, closed outward-wound collision on solid pieces, none on the branches, the sources' licence and the cost limit.
+
+Review images are in [`review/greyhaven-deadwood/`](../review/greyhaven-deadwood/): `logs.jpg`, `stumps.jpg`, `root-plate.jpg` and `branches.jpg` from about 3 m, `lods.jpg` with the oak log's three levels (full detail in front), rendered with Cycles on a plain ground; and `worldgen.jpg`, the oak log in worldgen before and after.
 
 ## What a consumer needs
 
-- Load `greyhaven-deadwood.kit.tar` through the bundle importer, one material shared by every piece and level.
+- Load `greyhaven-deadwood.kit.tar` through the bundle importer and read each material's normal space as it states it. Add no tiling bark detail and no material moss: both are in the maps.
 - Read the descriptor for each piece's `lods` and pick levels by distance; feed `collisionMesh` to the content build for the six solid pieces, and nothing for the two walk-through ones.
 - Place it: logs and stumps under broadleaf and pine canopy and along wetland edges, a root plate with a log beyond its stub, branch piles at trunk feet and clearings, scatter anywhere under trees. Sink pieces a few centimetres on slopes.

@@ -39,10 +39,10 @@ test("wind weights move from the recipe's two extra UV maps into COLOR_1 on the 
   assert.equal(OLD_GROWTH_RELEASE, "greyhaven-old-growth", "one rolling release, never numbered");
 });
 
-// #1112: the bark tubes (trunks, flanges, limbs, roots, branches) and the deadwood pieces face outward at every level,
+// #1112: the bark tubes (trunks, flanges, limbs, roots, branches) face outward at every level,
 // checked per shell by ray parity in Blender from the recipes' own builders (no atlases, so it needs no hydrated scans).
 const blender = process.env.ASSET_TOOLING_BLENDER;
-test("old-growth and deadwood bark faces outward at every level", { skip: !blender, timeout: 120_000 }, () => {
+test("old-growth bark faces outward at every level", { skip: !blender, timeout: 120_000 }, () => {
   const check = spawnSync(blender!, ["--background", "--factory-startup", "--threads", "1", "--python-exit-code", "1",
     "--python", path.join(import.meta.dir, "outward-bark.py")], { encoding: "utf8", timeout: 120_000 });
   assert.ifError(check.error);

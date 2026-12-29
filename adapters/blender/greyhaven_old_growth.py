@@ -6,9 +6,9 @@ The recipe reuses its siblings rather than copying them. The declared inputs are
 * ``trees``: ``greyhaven_trees.py``. Its MTree skeleton from branch levels, clump crown (metaball core and surface sampling),
   tileable noise, colour helpers, furrowed and beech bark cells and trunk collision tube;
 * ``pines``: ``greyhaven_pines.py``. Its flaky bark cell (the yew) and silver dead-wood cell (the branches);
-* ``deadwood``: ``greyhaven_deadwood.py``. Its moss painting (a ragged, wandering moss cover over coloured wood),
-  scan helpers and colour conversions, so the moss matches the deadwood and ``moss`` kits;
-* ``moss``: ``moss.py``, which ``deadwood``'s moss grading reads;
+* ``paint``: ``moss_paint.py``. Its moss painting (a ragged, wandering moss cover over coloured wood),
+  scan helpers and colour conversions, so the moss matches the ``moss`` kit;
+* ``moss``: ``moss.py``, which ``paint``'s moss grading reads;
 * ``lod``: ``nature_lod.py``, for the trees' far levels (card thinning, the inflated core hull and its colour);
 * ``mtree``: ``mtree_tree.py``, the kits' adapter to MTree, and ``mtreeArchive``, the pinned MTree release: the trees
   grow with it (docs/trees.md);
@@ -52,7 +52,7 @@ from mathutils.bvhtree import BVHTree
 RECIPE = "greyhaven-old-growth-v1"
 BARK_MATERIAL = "Greyhaven_Old_Growth_Bark"
 FOLIAGE_MATERIAL = "Greyhaven_Old_Growth_Foliage"
-INPUTS = {"trees", "pines", "deadwood", "moss", "lod", "mtree", "mtreeArchive", "bark", "mossColour", "stone"}
+INPUTS = {"trees", "pines", "paint", "moss", "lod", "mtree", "mtreeArchive", "bark", "mossColour", "stone"}
 COLOUR = "Col"  # COLOR_0
 # The wind weights travel as two extra UV maps, TEXCOORD_1 (branch, 1 - flutter after glTF's v flip) and TEXCOORD_2
 # (phase, unused): Blender's exporter cannot write a second colour attribute next to an active one (its "all vertex
@@ -206,30 +206,30 @@ def ramp(colours, t):
     return numpy.where(t < 0.5, low, b + (c - b) * numpy.clip(t * 2 - 1, 0, 1))
 
 
-def load_scan(path, n, deadwood):
+def load_scan(path, n, paint):
     """A colour scan in linear light, tileable, resampled to ``n`` px and divided by its mean."""
     image = bpy.data.images.load(path, check_existing=False)
     width, height = image.size
     data = numpy.empty(width * height * 4, dtype=numpy.float32)
     image.pixels.foreach_get(data)
     bpy.data.images.remove(image)
-    rgb = deadwood["to_linear"](data.reshape(height, width, 4)[:, :, :3].astype(numpy.float64))
+    rgb = paint["to_linear"](data.reshape(height, width, 4)[:, :, :3].astype(numpy.float64))
     side = min(width, height)
     shrink = max(1, side // n)
     small = rgb[:n * shrink, :n * shrink].reshape(n, shrink, n, shrink, 3).mean(axis=(1, 3))
-    return deadwood["seamless"](small / small.reshape(-1, 3).mean(axis=0))
+    return paint["seamless"](small / small.reshape(-1, 3).mean(axis=0))
 
 
 def bark_cells(mods, inputs, inner):
     """Every opaque cell in linear RGB: coloured bark (moss on the root and branch cells), stone and pebbles."""
-    trees, pines, deadwood, moss = mods["trees"], mods["pines"], mods["deadwood"], mods["moss"]
+    trees, pines, paint, moss = mods["trees"], mods["pines"], mods["paint"], mods["moss"]
     rng = numpy.random.RandomState(9740)
-    scan = deadwood["moss_scan"](moss, inputs["mossColour"])
-    stone = load_scan(inputs["stone"], inner, deadwood)
+    scan = paint["moss_scan"](moss, inputs["mossColour"])
+    stone = load_scan(inputs["stone"], inner, paint)
     # The source bark does not tile along the trunk: cross-fade it with its half-shifted copy, so a trunk's repeats
     # show no seam (the root and branch cells derive from it too).
-    furrowed = deadwood["seamless"](trees["furrowed_cell"](inputs["bark"], inner))
-    grey = deadwood["grey_linear"]
+    furrowed = paint["seamless"](trees["furrowed_cell"](inputs["bark"], inner))
+    grey = paint["grey_linear"]
     noise_field = trees["periodic_noise"]
     u = (numpy.arange(inner) + 0.5) / inner
     v = u[:, None]
@@ -240,18 +240,18 @@ def bark_cells(mods, inputs, inner):
 
     beech_grey = trees["beech_cell"](inner, rng)
     beech = grey(beech_grey) * srgb_linear(BARK["beech"]["tint"])
-    algae = deadwood["smooth"](1 - BARK["beech"]["algaeShare"] - 0.1, 1 - BARK["beech"]["algaeShare"] + 0.1, noise_field(inner, (90, 45), rng))
+    algae = paint["smooth"](1 - BARK["beech"]["algaeShare"] - 0.1, 1 - BARK["beech"]["algaeShare"] + 0.1, noise_field(inner, (90, 45), rng))
     beech = beech * (1 - 0.6 * algae[..., None]) + srgb_linear(BARK["beech"]["algae"]) * 0.6 * algae[..., None] * grey(beech_grey) / grey(beech_grey).mean()
 
     flaky = pines["flaky_cell"](trees, inner, rng)
     yew = grey(flaky) * srgb_linear(BARK["yew"]["tint"])
-    patches = deadwood["smooth"](0.6, 0.7, noise_field(inner, (50, 70), rng))[..., None]
+    patches = paint["smooth"](0.6, 0.7, noise_field(inner, (50, 70), rng))[..., None]
     yew = yew * (1 - patches) + grey(flaky) * srgb_linear(BARK["yew"]["grey"]) * patches
 
     def banded(wood, band, seed, metres):
         base = numpy.broadcast_to(band - numpy.abs(u - 0.5)[None, :], (inner, inner))
-        cover = deadwood["moss_cover"](trees, inner, rng, base, 0.1, 0.06)
-        return deadwood["mossed"](trees, moss, scan, wood, cover, inner, metres, (0.13 * seed, 0.29 * seed), rng)
+        cover = paint["moss_cover"](trees, inner, rng, base, 0.1, 0.06)
+        return paint["mossed"](trees, moss, scan, wood, cover, inner, metres, (0.13 * seed, 0.29 * seed), rng)
 
     root_grey = 0.75 + (furrowed - 0.75) * 0.6  # a root's bark: the oak's furrows, softer
     root = banded(grey(root_grey) * srgb_linear(BARK["root"]["tint"]), 0.07, 21, CELL_METRES["root"])
@@ -262,9 +262,9 @@ def bark_cells(mods, inputs, inner):
     grey_stone = stone @ numpy.array([0.2126, 0.7152, 0.0722])
     rock = (grey_stone[..., None] * 0.75 + stone * 0.25) * srgb_linear(BARK["stone"]["tint"])
     base = numpy.broadcast_to(v - 0.58 + 0.08 * numpy.cos(u * math.tau)[None, :], (inner, inner)).copy()
-    cover = deadwood["moss_cover"](trees, inner, rng, base, 0.2, 0.08)
-    rock = rock * (0.6 + 0.4 * deadwood["smooth"](0.0, 0.3, v))  # damp and dark at the foot
-    rock = deadwood["mossed"](trees, moss, scan, rock, cover, inner, 1.6, (0.31, 0.77), rng)
+    cover = paint["moss_cover"](trees, inner, rng, base, 0.2, 0.08)
+    rock = rock * (0.6 + 0.4 * paint["smooth"](0.0, 0.3, v))  # damp and dark at the foot
+    rock = paint["mossed"](trees, moss, scan, rock, cover, inner, 1.6, (0.31, 0.77), rng)
 
     # Pebbles: the stone scan in a few river-stone tints, a pebble maps to a small square of it.
     tints = numpy.array([srgb_linear(h) for h in ("#5e5850", "#4f4b46", "#6d655a", "#57524c", "#6a5e50")])
@@ -280,7 +280,7 @@ def bark_atlas(mods, inputs):
     inner = BARK_CELL - 2 * BARK_GUTTER
     cells = bark_cells(mods, inputs, inner)
     pixels = numpy.ones((height, width, 4), dtype=numpy.float32)
-    to_srgb = mods["deadwood"]["to_srgb"]
+    to_srgb = mods["paint"]["to_srgb"]
     for index, name in enumerate(BARK_CELLS):
         row, col = divmod(index, 4)
         tile = numpy.pad(to_srgb(cells[name]), ((BARK_GUTTER, BARK_GUTTER), (BARK_GUTTER, BARK_GUTTER), (0, 0)), mode="wrap")
@@ -448,7 +448,7 @@ def foliage_atlas(mods):
     small = size // 4
     pixels = numpy.zeros((size, size, 4), dtype=numpy.float32)
     means = {}
-    to_srgb = mods["deadwood"]["to_srgb"]
+    to_srgb = mods["paint"]["to_srgb"]
 
     def put(name, rgb, alpha, y, x):
         h, w = alpha.shape
@@ -1328,7 +1328,7 @@ def triangles(obj):
 
 
 def load_mods(inputs):
-    return {name: runpy.run_path(inputs[name]) for name in ("trees", "pines", "deadwood", "moss", "lod", "mtree")}
+    return {name: runpy.run_path(inputs[name]) for name in ("trees", "pines", "paint", "moss", "lod", "mtree")}
 
 
 def build(piece, lod, collection, inputs):

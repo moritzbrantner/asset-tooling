@@ -10437,6 +10437,719 @@
         "shooter-sounds"
       ],
       "title": "Interface Sounds — maximize_008"
+    },
+    {
+      "id": "poly-haven.dead-tree-trunk-model-2k-gltf",
+      "kind": "mesh",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dead_tree_trunk",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "model/gltf+json",
+      "metadata": {
+        "author": "Rob Tuytel",
+        "purpose": "CC0 photogrammetry scan as the Greyhaven deadwood's bake source (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 2812,
+        "path": "dead_tree_trunk_2k.gltf",
+        "revision": "2k-model-2k-gltf",
+        "sha256": "63133e2cd4c8c9d08114ef158284403ba4fad802b7f1162f73a8323b509a1b53",
+        "upstreamId": "dead_tree_trunk",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/dead_tree_trunk/dead_tree_trunk_2k.gltf"
+      },
+      "tags": [
+        "deadwood",
+        "photogrammetry",
+        "scan",
+        "wood"
+      ],
+      "title": "Dead Tree Trunk — glTF (2K textures)"
+    },
+    {
+      "id": "poly-haven.dead-tree-trunk-model-bin",
+      "kind": "buffer",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dead_tree_trunk",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/octet-stream",
+      "metadata": {
+        "author": "Rob Tuytel",
+        "purpose": "CC0 photogrammetry scan as the Greyhaven deadwood's bake source (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 2293788,
+        "path": "dead_tree_trunk.bin",
+        "revision": "2k-model-bin",
+        "sha256": "c1ac6b3195246e8647a28eee2fbfdd4712a045c7cf2dcb4f5abcc2d40a446ca6",
+        "upstreamId": "dead_tree_trunk",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/dead_tree_trunk/dead_tree_trunk.bin"
+      },
+      "tags": [
+        "deadwood",
+        "photogrammetry",
+        "scan",
+        "wood"
+      ],
+      "title": "Dead Tree Trunk — glTF binary buffer"
+    },
+    {
+      "id": "poly-haven.dead-tree-trunk-diff-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dead_tree_trunk",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rob Tuytel",
+        "purpose": "CC0 photogrammetry scan as the Greyhaven deadwood's bake source (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 2580084,
+        "path": "dead_tree_trunk_diff_2k.jpg",
+        "revision": "2k-diff-2k-jpg",
+        "sha256": "57b3f04a2b9b1017abfefbbca1b5d4f5421960fefd964a0b9dd4036be4d58d0c",
+        "upstreamId": "dead_tree_trunk",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/dead_tree_trunk/dead_tree_trunk_diff_2k.jpg"
+      },
+      "tags": [
+        "deadwood",
+        "photogrammetry",
+        "scan",
+        "wood"
+      ],
+      "title": "Dead Tree Trunk — colour (2K JPG)"
+    },
+    {
+      "id": "poly-haven.dead-tree-trunk-nor-gl-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dead_tree_trunk",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rob Tuytel",
+        "purpose": "CC0 photogrammetry scan as the Greyhaven deadwood's bake source (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 3804907,
+        "path": "dead_tree_trunk_nor_gl_2k.jpg",
+        "revision": "2k-nor-gl-2k-jpg",
+        "sha256": "9447959386aa3ee0e3552bd095c3dbbcb13c58cc6a87cb4b51cc4517b695040c",
+        "upstreamId": "dead_tree_trunk",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/dead_tree_trunk/dead_tree_trunk_nor_gl_2k.jpg"
+      },
+      "tags": [
+        "deadwood",
+        "photogrammetry",
+        "scan",
+        "wood"
+      ],
+      "title": "Dead Tree Trunk — normal map (OpenGL) (2K JPG)"
+    },
+    {
+      "id": "poly-haven.dead-tree-trunk-arm-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dead_tree_trunk",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rob Tuytel",
+        "purpose": "CC0 photogrammetry scan as the Greyhaven deadwood's bake source (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 2608763,
+        "path": "dead_tree_trunk_arm_2k.jpg",
+        "revision": "2k-arm-2k-jpg",
+        "sha256": "f244cfbfab760d877980065593710f74947bb70eac9d47d9a189537d23ba1f6b",
+        "upstreamId": "dead_tree_trunk",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/dead_tree_trunk/dead_tree_trunk_arm_2k.jpg"
+      },
+      "tags": [
+        "deadwood",
+        "photogrammetry",
+        "scan",
+        "wood"
+      ],
+      "title": "Dead Tree Trunk — occlusion, roughness and metal (2K JPG)"
+    },
+    {
+      "id": "poly-haven.dead-tree-trunk-02-model-2k-gltf",
+      "kind": "mesh",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dead_tree_trunk_02",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "model/gltf+json",
+      "metadata": {
+        "author": "Jenelle van Heerden, Rico Cilliers",
+        "purpose": "CC0 photogrammetry scan as the Greyhaven deadwood's bake source (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 2849,
+        "path": "dead_tree_trunk_02_2k.gltf",
+        "revision": "2k-model-2k-gltf",
+        "sha256": "47699d11f00d22d5f87f8776f94c9f2516f839a0de9c5da80126b355200edd42",
+        "upstreamId": "dead_tree_trunk_02",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/dead_tree_trunk_02/dead_tree_trunk_02_2k.gltf"
+      },
+      "tags": [
+        "deadwood",
+        "photogrammetry",
+        "scan",
+        "wood"
+      ],
+      "title": "Dead Tree Trunk 02 — glTF (2K textures)"
+    },
+    {
+      "id": "poly-haven.dead-tree-trunk-02-model-bin",
+      "kind": "buffer",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dead_tree_trunk_02",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/octet-stream",
+      "metadata": {
+        "author": "Jenelle van Heerden, Rico Cilliers",
+        "purpose": "CC0 photogrammetry scan as the Greyhaven deadwood's bake source (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1974352,
+        "path": "dead_tree_trunk_02.bin",
+        "revision": "2k-model-bin",
+        "sha256": "2b1b7ca07d98396ddc1987e367dcff9734df16b62e997c14837512d134687ded",
+        "upstreamId": "dead_tree_trunk_02",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/dead_tree_trunk_02/dead_tree_trunk_02.bin"
+      },
+      "tags": [
+        "deadwood",
+        "photogrammetry",
+        "scan",
+        "wood"
+      ],
+      "title": "Dead Tree Trunk 02 — glTF binary buffer"
+    },
+    {
+      "id": "poly-haven.dead-tree-trunk-02-diff-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dead_tree_trunk_02",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Jenelle van Heerden, Rico Cilliers",
+        "purpose": "CC0 photogrammetry scan as the Greyhaven deadwood's bake source (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 3484654,
+        "path": "dead_tree_trunk_02_diff_2k.jpg",
+        "revision": "2k-diff-2k-jpg",
+        "sha256": "d5b928c12885249e5a5fbe13619ac9693a67f6196137cc9eadedd5a6b90a87de",
+        "upstreamId": "dead_tree_trunk_02",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/dead_tree_trunk_02/dead_tree_trunk_02_diff_2k.jpg"
+      },
+      "tags": [
+        "deadwood",
+        "photogrammetry",
+        "scan",
+        "wood"
+      ],
+      "title": "Dead Tree Trunk 02 — colour (2K JPG)"
+    },
+    {
+      "id": "poly-haven.dead-tree-trunk-02-nor-gl-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dead_tree_trunk_02",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Jenelle van Heerden, Rico Cilliers",
+        "purpose": "CC0 photogrammetry scan as the Greyhaven deadwood's bake source (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 4920531,
+        "path": "dead_tree_trunk_02_nor_gl_2k.jpg",
+        "revision": "2k-nor-gl-2k-jpg",
+        "sha256": "c01134451c6610e3c9225f16d8da2080b0eaba4df137e2bf1a7980d7ce417f35",
+        "upstreamId": "dead_tree_trunk_02",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/dead_tree_trunk_02/dead_tree_trunk_02_nor_gl_2k.jpg"
+      },
+      "tags": [
+        "deadwood",
+        "photogrammetry",
+        "scan",
+        "wood"
+      ],
+      "title": "Dead Tree Trunk 02 — normal map (OpenGL) (2K JPG)"
+    },
+    {
+      "id": "poly-haven.dead-tree-trunk-02-arm-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dead_tree_trunk_02",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Jenelle van Heerden, Rico Cilliers",
+        "purpose": "CC0 photogrammetry scan as the Greyhaven deadwood's bake source (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 2968937,
+        "path": "dead_tree_trunk_02_arm_2k.jpg",
+        "revision": "2k-arm-2k-jpg",
+        "sha256": "0be2e1a7c945090c385c7ae2636e6e6c341d4da14d741164b5cfe3080655331d",
+        "upstreamId": "dead_tree_trunk_02",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/dead_tree_trunk_02/dead_tree_trunk_02_arm_2k.jpg"
+      },
+      "tags": [
+        "deadwood",
+        "photogrammetry",
+        "scan",
+        "wood"
+      ],
+      "title": "Dead Tree Trunk 02 — occlusion, roughness and metal (2K JPG)"
+    },
+    {
+      "id": "poly-haven.dry-branches-medium-01-model-2k-gltf",
+      "kind": "mesh",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dry_branches_medium_01",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "model/gltf+json",
+      "metadata": {
+        "author": "Rico Cilliers",
+        "purpose": "CC0 photogrammetry scan as the Greyhaven deadwood's bake source (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 5844,
+        "path": "dry_branches_medium_01_2k.gltf",
+        "revision": "2k-model-2k-gltf",
+        "sha256": "95d29c7dc5cf55b6b06ac0999ffc6773d4929ac3a77d0e9c8e2e2dcfa68894df",
+        "upstreamId": "dry_branches_medium_01",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/dry_branches_medium_01/dry_branches_medium_01_2k.gltf"
+      },
+      "tags": [
+        "deadwood",
+        "photogrammetry",
+        "scan",
+        "wood"
+      ],
+      "title": "Dry Branches Medium 01 — glTF (2K textures)"
+    },
+    {
+      "id": "poly-haven.dry-branches-medium-01-model-bin",
+      "kind": "buffer",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dry_branches_medium_01",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/octet-stream",
+      "metadata": {
+        "author": "Rico Cilliers",
+        "purpose": "CC0 photogrammetry scan as the Greyhaven deadwood's bake source (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 465172,
+        "path": "dry_branches_medium_01.bin",
+        "revision": "2k-model-bin",
+        "sha256": "969da1e8cbb2d8201e7fa0fc0dac5b19ef354b32c3d8c62dd9faa7cb3833d8ca",
+        "upstreamId": "dry_branches_medium_01",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/dry_branches_medium_01/dry_branches_medium_01.bin"
+      },
+      "tags": [
+        "deadwood",
+        "photogrammetry",
+        "scan",
+        "wood"
+      ],
+      "title": "Dry Branches Medium 01 — glTF binary buffer"
+    },
+    {
+      "id": "poly-haven.dry-branches-medium-01-diff-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dry_branches_medium_01",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rico Cilliers",
+        "purpose": "CC0 photogrammetry scan as the Greyhaven deadwood's bake source (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 2815859,
+        "path": "dry_branches_medium_01_diff_2k.jpg",
+        "revision": "2k-diff-2k-jpg",
+        "sha256": "dcabdd1c0c4d801f5c0ce6376f42daba2a632a5433ea679d38bf4e44e5b4ead2",
+        "upstreamId": "dry_branches_medium_01",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/dry_branches_medium_01/dry_branches_medium_01_diff_2k.jpg"
+      },
+      "tags": [
+        "deadwood",
+        "photogrammetry",
+        "scan",
+        "wood"
+      ],
+      "title": "Dry Branches Medium 01 — colour (2K JPG)"
+    },
+    {
+      "id": "poly-haven.dry-branches-medium-01-nor-gl-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dry_branches_medium_01",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rico Cilliers",
+        "purpose": "CC0 photogrammetry scan as the Greyhaven deadwood's bake source (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 4559165,
+        "path": "dry_branches_medium_01_nor_gl_2k.jpg",
+        "revision": "2k-nor-gl-2k-jpg",
+        "sha256": "62c2352a8b194889cb6a9430e74fff044a6fa0b34c579d8d5be1b3fd539b7f14",
+        "upstreamId": "dry_branches_medium_01",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/dry_branches_medium_01/dry_branches_medium_01_nor_gl_2k.jpg"
+      },
+      "tags": [
+        "deadwood",
+        "photogrammetry",
+        "scan",
+        "wood"
+      ],
+      "title": "Dry Branches Medium 01 — normal map (OpenGL) (2K JPG)"
+    },
+    {
+      "id": "poly-haven.dry-branches-medium-01-arm-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dry_branches_medium_01",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rico Cilliers",
+        "purpose": "CC0 photogrammetry scan as the Greyhaven deadwood's bake source (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 2959483,
+        "path": "dry_branches_medium_01_arm_2k.jpg",
+        "revision": "2k-arm-2k-jpg",
+        "sha256": "53cf4afec248f49ccea0a49975ec9ba0a91bae2124adc802fd80568e17019751",
+        "upstreamId": "dry_branches_medium_01",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/dry_branches_medium_01/dry_branches_medium_01_arm_2k.jpg"
+      },
+      "tags": [
+        "deadwood",
+        "photogrammetry",
+        "scan",
+        "wood"
+      ],
+      "title": "Dry Branches Medium 01 — occlusion, roughness and metal (2K JPG)"
+    },
+    {
+      "id": "poly-haven.bark-brown-02-diff-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/bark_brown_02",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rob Tuytel",
+        "purpose": "CC0 bark for the Greyhaven deadwood's sculpted logs and stumps (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 2356592,
+        "path": "bark_brown_02_diff_2k.jpg",
+        "revision": "2k-diff-2k-jpg",
+        "sha256": "285051e34826ace29f4ab438ad35cc1201b2aae0a6157a5f3c0bf6667bbc539e",
+        "upstreamId": "bark_brown_02",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_brown_02/bark_brown_02_diff_2k.jpg"
+      },
+      "tags": [
+        "bark",
+        "deadwood",
+        "tileable",
+        "wood"
+      ],
+      "title": "Bark Brown 02 — colour (2K JPG)"
+    },
+    {
+      "id": "poly-haven.bark-brown-02-disp-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/bark_brown_02",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rob Tuytel",
+        "purpose": "CC0 bark for the Greyhaven deadwood's sculpted logs and stumps (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 534990,
+        "path": "bark_brown_02_disp_2k.jpg",
+        "revision": "2k-disp-2k-jpg",
+        "sha256": "bbcbba94be86527048d658974e43046a53bf2ada01aa8dd991c85d5069b48b23",
+        "upstreamId": "bark_brown_02",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_brown_02/bark_brown_02_disp_2k.jpg"
+      },
+      "tags": [
+        "bark",
+        "deadwood",
+        "tileable",
+        "wood"
+      ],
+      "title": "Bark Brown 02 — height (2K JPG)"
+    },
+    {
+      "id": "poly-haven.bark-brown-02-nor-gl-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/bark_brown_02",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rob Tuytel",
+        "purpose": "CC0 bark for the Greyhaven deadwood's sculpted logs and stumps (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 3707907,
+        "path": "bark_brown_02_nor_gl_2k.jpg",
+        "revision": "2k-nor-gl-2k-jpg",
+        "sha256": "aaba4529c3167a7811b4dbf5b4327d054a166c2fc8ea08ebd249a2692adace41",
+        "upstreamId": "bark_brown_02",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_brown_02/bark_brown_02_nor_gl_2k.jpg"
+      },
+      "tags": [
+        "bark",
+        "deadwood",
+        "tileable",
+        "wood"
+      ],
+      "title": "Bark Brown 02 — normal map (OpenGL) (2K JPG)"
+    },
+    {
+      "id": "poly-haven.bark-brown-02-rough-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/bark_brown_02",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rob Tuytel",
+        "purpose": "CC0 bark for the Greyhaven deadwood's sculpted logs and stumps (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1236654,
+        "path": "bark_brown_02_rough_2k.jpg",
+        "revision": "2k-rough-2k-jpg",
+        "sha256": "adafcab150c1ca99150c77198329e251437dc00fa1f66019f75624366926996e",
+        "upstreamId": "bark_brown_02",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_brown_02/bark_brown_02_rough_2k.jpg"
+      },
+      "tags": [
+        "bark",
+        "deadwood",
+        "tileable",
+        "wood"
+      ],
+      "title": "Bark Brown 02 — roughness (2K JPG)"
+    },
+    {
+      "id": "poly-haven.pine-bark-diff-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/pine_bark",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Dimitrios Savva",
+        "purpose": "CC0 bark for the Greyhaven deadwood's sculpted logs and stumps (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 3167561,
+        "path": "pine_bark_diff_2k.jpg",
+        "revision": "2k-diff-2k-jpg",
+        "sha256": "741f333ab9f8a0996d8a53905b5ac792fab77d7ccb8cac5fbaed8c99b9f6abd5",
+        "upstreamId": "pine_bark",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/pine_bark/pine_bark_diff_2k.jpg"
+      },
+      "tags": [
+        "bark",
+        "deadwood",
+        "tileable",
+        "wood"
+      ],
+      "title": "Pine Bark — colour (2K JPG)"
+    },
+    {
+      "id": "poly-haven.pine-bark-disp-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/pine_bark",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Dimitrios Savva",
+        "purpose": "CC0 bark for the Greyhaven deadwood's sculpted logs and stumps (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1259109,
+        "path": "pine_bark_disp_2k.jpg",
+        "revision": "2k-disp-2k-jpg",
+        "sha256": "066b021e6192eb49019bde474bf55323d7f0f13706f32c308d96ac1dbcba7c3c",
+        "upstreamId": "pine_bark",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/pine_bark/pine_bark_disp_2k.jpg"
+      },
+      "tags": [
+        "bark",
+        "deadwood",
+        "tileable",
+        "wood"
+      ],
+      "title": "Pine Bark — height (2K JPG)"
+    },
+    {
+      "id": "poly-haven.pine-bark-nor-gl-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/pine_bark",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Dimitrios Savva",
+        "purpose": "CC0 bark for the Greyhaven deadwood's sculpted logs and stumps (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 4637035,
+        "path": "pine_bark_nor_gl_2k.jpg",
+        "revision": "2k-nor-gl-2k-jpg",
+        "sha256": "e91d024441a698523472ef2001be2eade2f73005d798466c7acd3ec5d585667f",
+        "upstreamId": "pine_bark",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/pine_bark/pine_bark_nor_gl_2k.jpg"
+      },
+      "tags": [
+        "bark",
+        "deadwood",
+        "tileable",
+        "wood"
+      ],
+      "title": "Pine Bark — normal map (OpenGL) (2K JPG)"
+    },
+    {
+      "id": "poly-haven.pine-bark-arm-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/pine_bark",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Dimitrios Savva",
+        "purpose": "CC0 bark for the Greyhaven deadwood's sculpted logs and stumps (asset-tooling#1495)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 3084928,
+        "path": "pine_bark_arm_2k.jpg",
+        "revision": "2k-arm-2k-jpg",
+        "sha256": "34b678403ce3d069d590c407b2bef54ab5b0da1a55a8a7b64f420861b3986e2b",
+        "upstreamId": "pine_bark",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/pine_bark/pine_bark_arm_2k.jpg"
+      },
+      "tags": [
+        "bark",
+        "deadwood",
+        "tileable",
+        "wood"
+      ],
+      "title": "Pine Bark — occlusion, roughness and metal (2K JPG)"
     }
   ]
 }
