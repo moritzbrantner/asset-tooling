@@ -109,7 +109,7 @@ HAIR = {
     "side": {"end": ((0, 32), (40, 30), (58, 24), (72, 4), (86, 4), (104, 10), (130, -26), (180, -34)), "crown": .044, "edge": ((0, .040), (60, .034), (90, .020), (180, .018)), "parting": True},
     "bob": {"end": ((0, 24), (36, 22), (54, 10), (68, -34), (90, -44), (130, -46), (180, -46)), "crown": .036, "edge": ((0, .034), (50, .036), (80, .058), (180, .054))},
     "long": {"end": ((0, 36), (24, 33), (46, 20), (62, -16), (80, -44), (130, -48), (180, -48)), "crown": .036, "edge": ((0, .026), (50, .034), (90, .044), (180, .046)), "drop": ((60, 0), (85, .11), (120, .155), (180, .165))},
-    "pulled": {"end": ((0, 40), (38, 37), (60, 14), (84, 8), (104, 8), (130, -20), (180, -30)), "crown": .020, "edge": ((0, .018), (90, .014), (180, .014))},
+    "pulled": {"end": ((0, 40), (38, 37), (60, 14), (84, 8), (104, 8), (130, -20), (180, -30)), "crown": .027, "edge": ((0, .018), (90, .014), (180, .014))},
     "curls": {"end": ((0, 34), (40, 28), (62, -4), (84, -16), (110, -28), (180, -36)), "crown": .092, "edge": ((0, .060), (60, .072), (110, .080), (180, .066)), "bumps": .014},
     "tousled": {"end": ((0, 24), (30, 27), (52, 18), (68, -2), (84, 0), (104, 6), (130, -28), (180, -36)), "crown": .054, "edge": ((0, .044), (60, .036), (90, .024), (180, .026)), "bumps": .013},
     "ring": {"start": ((0, 22), (180, 26)), "end": ((60, 20), (84, 0), (104, 4), (130, -24), (180, -32)), "crown": .012, "edge": ((0, .022), (180, .024)), "only": 62},
@@ -130,7 +130,8 @@ def hair(p, style, hat=False):
         rows = [lambda a: (start(a), .004), lambda a: (start(a) - 6, side(a)), lambda a: (S.mix(start(a), end(a), .6), side(a)), lambda a: (end(a), side(a) * .8)]
         skull.shell(p, rows if p.level < 2 else rows[1:], 16, "hair", only=lambda a: abs(a) > look["only"])
         return
-    shares = [f for f, extra in (((.30, 1), (.56, 0), (.80, 1), (1, 0)) if not look.get("drop") else ((.30, 1), (.56, 0), (1, 0))) if not (extra and p.level)]
+    # The row over the crown stays at every level: without it the round head comes through the coarse cap.
+    shares = [f for f, extra in (((.30, 0), (.56, 0), (.80, 1), (1, 0)) if not look.get("drop") else ((.30, 0), (.56, 0), (1, 0))) if not (extra and p.level)]
     crown = look["crown"]
 
     def row(f, k):
@@ -345,7 +346,7 @@ def _(p):
     """A hood up over the head: open at the face, down to the shoulders."""
     skull = S.Skull(p.rig, p.build["head"])
     end = lambda a: S.table(((0, 41), (30, 38), (52, 22), (66, -14), (82, -46), (180, -58)), abs(a))
-    rows = [lambda a: (90, .058)] + [lambda a, f=f, o=o: (S.mix(90, end(a), f), o) for f, o in (((.35, .056), (.7, .052), (1, .046)) if p.level == 0 else ((.55, .055), (1, .046)))]
+    rows = [lambda a: (90, .058)] + [lambda a, f=f, o=o: (S.mix(90, end(a), f), o) for f, o in ((.35, .056), (.7, .052), (1, .046))]
     skull.shell(p, rows, 16, "hat", "plain")
 
 
