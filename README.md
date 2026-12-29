@@ -299,6 +299,8 @@ The [halls of the crypt](docs/crypt-halls.md) are the stones, slabs, gate, fires
 
 The [field round a siege](docs/siege-field.md) is Siege's country in one small download: Greyhaven's trees, bushes, rocks, reeds and ground at the size a camera above them needs, a camp, a causeway of brushwood and planks, and 32 movements for its people.
 
+The [battle army](docs/battle-army.md) is a levy, a spearman, an archer and a mounted knight with their movements, light enough for battles of thousands, for Medieval.
+
 [Weapon recipes](docs/weapon-recipes.md) author an original arming sword and heater shield in the [humanlike style](docs/style-humanlike.md), each with a `grip` node at its origin. The [humanoid-sockets-v1](docs/humanoid-sockets.md) descriptor attaches them to the Ranger's hands, back and hip.
 
 For Maps' bounded, licensed real-world MVT/PMTiles candidates, see
