@@ -750,6 +750,7 @@ export function renderCatalogGalleryHtml(model) {
   </header>
   <section class="review-shortcuts" aria-label="Review generated assets">
     <a href="animations/"><strong>Animation kit</strong><span>Play over 400 movements for people and the whole lives of 27 animals, blend them by speed and download what you need.</span></a>
+    <a href="toy-people/"><strong>Toy people</strong><span>Meet the cartoon people of the zoo, the farm and the raids, watch them work, and fill a park with 300 of them.</span></a>
     <a href="compare/ranger/"><strong>Ranger animation comparison</strong><span>See the original character, its motion and the finished character side by side.</span></a>
     <a href="compare/young/"><strong>Young resident faces</strong><span>Shape the faces of the children and teenagers with live sliders.</span></a>
     <a href="review/warden-icons/"><strong>Warden icon review</strong><span>See the selected images and alternatives at 512, 64, 48 and 32 px.</span></a>

@@ -119,6 +119,7 @@ jobs:
           for kit in humanoid-animations animal-animations; do
             gh release download "$kit" --repo "$GITHUB_REPOSITORY" --pattern '*.glb' --pattern '*.json' --dir "$RUNNER_TEMP/animation-kits/$kit" || echo "$kit has no release yet"
           done
+          gh release download toy-people --repo "$GITHUB_REPOSITORY" --pattern '*.glb' --pattern '*.json' --pattern '*.ktx2' --dir "$RUNNER_TEMP/animation-kits/toy-people" || echo "toy-people has no release yet"
           echo "ASSET_TOOLING_ANIMATION_KITS=$RUNNER_TEMP/animation-kits" >> "$GITHUB_ENV"
 
       - name: Validate catalog provenance
@@ -142,6 +143,8 @@ jobs:
           test -s dist/pages/compare/ranger/app.js
           test -s dist/pages/animations/kits.json
           test -s dist/pages/animations/app.js
+          test -s dist/pages/toy-people/data.json
+          test -s dist/pages/toy-people/app.js
           test -s dist/pages/review/warden-icons/index.html
           test -s dist/pages/review/warden-icons/images/approved/warden.ability.4.32.png
           test "$(find dist/pages/assets -name index.html -type f | wc -l)" -gt 0
