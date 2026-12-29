@@ -1,0 +1,13 @@
+{
+  "note": "The Tidefall kit (docs/tidefall-kit.md): heroes, soldiers, breaking towers and cores, an island and its effects. Its movements are cut from the live humanoid-animations release, which the build fetches.",
+  "script": "scripts/build-tidefall-kit.ts",
+  "blender": true,
+  "lfs": true,
+  "ktx": true,
+  "timeoutMinutes": 60,
+  "budget": {
+    "materials": 32,
+    "textureMemoryMB": 40,
+    "downloadMB": 11
+  }
+}
