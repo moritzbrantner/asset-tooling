@@ -314,7 +314,7 @@ def wolf_coat(c, spec):
     c.lay("#b5a992", c.on("Shin", "Paw", "Leg"), 0.6)
     c.lay("#3a3633", c.on("Tail3"), 0.7)
     c.lay("#5a5550", c.on("Ear"), 0.6)
-    c.fur(0.6, 0.45)
+    c.fur(0.38, 0.26)
     c.skin("#141110", c.tag("Nose"), 0.4)
     c.eyes("#b98a34", white="#1c1611")
 
@@ -422,11 +422,11 @@ def bird_bare(c, spec, bill, leg, iris):
 
 
 def chick_coat(c, spec):
-    c.flat("#e8c65a")
-    c.lay("#b98a3a", step(0.2, 0.9, c.up) * step(0.02, 0.09, 0.09 - c.y + 0.02), 0.35)
-    c.lay("#f3dd8f", step(-0.1, -0.8, c.up), 0.6)
-    c.lay("#d6ad48", c.tag("wing", "tail"), 0.6)
-    c.fur(0.45, 0.4)
+    c.flat("#f4d468")
+    c.lay("#d9a94c", step(0.2, 0.9, c.up) * step(0.02, 0.09, 0.09 - c.y + 0.02), 0.3)
+    c.lay("#fae9a8", step(-0.1, -0.8, c.up), 0.6)
+    c.lay("#e6bf58", c.tag("wing", "tail"), 0.6)
+    c.fur(0.18, 0.16)
     bird_bare(c, spec, "#c98a4a", "#c98a4a", None)
     c.eye(*spec["eye"], 0.034, iris="#120d0a", rim="#c9a040")
 

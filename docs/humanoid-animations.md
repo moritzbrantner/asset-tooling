@@ -153,9 +153,9 @@ A figure without hands or feet of its own, like the people of the [siege](siege-
 
 ## The page
 
-[The Animation kit page](https://moritzbrantner.github.io/asset-tooling/animations/) plays every clip on the man, the woman or the rigid figure over ground of one-metre squares that goes by at the clip's speed. Rings under the feet and the bars at the bottom show when each foot stands. One slider blends from standing to sprinting. It links to each family's download.
+[The Animation kit page](https://moritzbrantner.github.io/asset-tooling/animations/) plays every clip on the man, the woman or the rigid figure over ground of one-metre squares that goes by at the clip's speed. Rings under the feet and the bars at the bottom show when each foot stands. One slider blends from standing to sprinting. It links to each family's download. The [animals](animal-animations.md) have a tab of their own.
 
-[`src/animation-kit-page.ts`](../src/animation-kit-page.ts) copies the releases' own downloads into the site and [`src/browser/animation-kit.ts`](../src/browser/animation-kit.ts) reads their catalogues. `ANIMATION_KITS` lists the kits, a tab each; one without a release yet has none. Locally: `ASSET_TOOLING_ANIMATION_KITS=<directory with humanoid-animations/> bun run pages:build`.
+[`src/animation-kit-page.ts`](../src/animation-kit-page.ts) copies the releases' own downloads into the site and [`src/browser/animation-kit.ts`](../src/browser/animation-kit.ts) reads their catalogues. `ANIMATION_KITS` lists the kits, a tab each; one without a release yet has none. Locally: `ASSET_TOOLING_ANIMATION_KITS=<directory with humanoid-animations/ and animal-animations/> bun run pages:build`.
 
 ## Adding a clip
 

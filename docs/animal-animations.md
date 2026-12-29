@@ -8,6 +8,8 @@ The rolling release `animal-animations` holds rigged animals with their whole se
 - **Clips are made in place.** The game moves the root, at the speed or along the way the catalogue gives.
 - **Attachments:** every entry carries its `animation-catalogue` (`animation-catalogue-v1`, the schema the humanoid kit uses, [`src/animation-catalogue.ts`](../src/animation-catalogue.ts)); the first entry also carries `animal-animations-descriptor` with every animal's size, mass, triangles and sockets.
 
+**[See them all move](https://moritzbrantner.github.io/asset-tooling/animations/#kit=animals)** on the Animation kit page: pick an animal and a clip, or move one slider from standing to full speed. The ground goes by at the clip's own speed (one-metre squares, ten centimetres under the small birds), and rings and bars show which feet stand. A clip with a way of its own moves the animal over the ground instead.
+
 ## The animals
 
 | Entry | Profile | Mesh from |
@@ -33,14 +35,15 @@ const catalogue = JSON.parse(attachment("animal.cow", "animation-catalogue"));
 const gaits = catalogue.gaits[0].clips;            // [{ name: "Walk", metresPerSecond, phaseSeconds }, { name: "Trot", … }, …], slowest first
 ```
 
-**Speed to gait.** Pick the two gaits the speed lies between, weigh them by how close they are, and run both at the same phase. A stride takes `seconds` at `metresPerSecond`; at another speed play it `speed / metresPerSecond` times as fast. Below the walk's speed slow the walk down to about half; below that, stop. An animal looks best near a gait's own speed: change the gait at about the middle between two rather than blending them for long.
+**Speed to gait.** Pick the two gaits the speed lies between, weigh them by how close they are, and run both at the same phase, each `phaseSeconds` into its loop: there its feet land closest to those of the gait before it. A stride takes `seconds` at `metresPerSecond`; at another speed play it `speed / metresPerSecond` times as fast. Below the walk's speed slow the walk down to about half; below that, stop. An animal looks best near a gait's own speed: change the gait at about the middle between two rather than blending them for long.
 
 ```ts
 const i = Math.max(0, gaits.findLastIndex((gait) => speed >= gait.metresPerSecond));
 const next = gaits[i + 1] ?? gaits[i];
 const share = next === gaits[i] ? 0 : (speed - gaits[i].metresPerSecond) / (next.metresPerSecond - gaits[i].metresPerSecond);
-play(gaits[i].name, { weight: 1 - share, rate: speed / gaits[i].metresPerSecond, phase });
-play(next.name, { weight: share, rate: speed / next.metresPerSecond, phase });
+// phase runs from 0 to 1 once a stride
+play(gaits[i].name, { weight: 1 - share, time: (phase * secondsOf(gaits[i]) + gaits[i].phaseSeconds) % secondsOf(gaits[i]) });
+play(next.name, { weight: share, time: (phase * secondsOf(next) + next.phaseSeconds) % secondsOf(next) });
 ```
 
 **Clips that go somewhere else** carry `root`: rows of `[seconds, metres ahead, metres to the left, degrees to the left]`. Move the root along them while the clip plays, and the feet stand still. In a clip that leaves the ground (`TakeOff`, `Land`) a fifth number is the metres up. `WalkStart` ends where `Walk` begins and `WalkStop` begins there; `TurnLeft` and `TurnRight` are a quarter turn on the spot and chain. `WalkLeft` and `WalkRight` loop on a circle at `turnDegreesPerSecond`.

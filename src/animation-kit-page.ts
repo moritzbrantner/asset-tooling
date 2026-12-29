@@ -1,8 +1,9 @@
 // The Animation kit page, dist/pages/animations/ from scripts/build-catalog-pages.ts: every clip of an animation kit on its
-// mannequin over moving ground. It is made from a kit's own downloads and catalogue (src/animation-catalogue.ts), so another
+// mannequin, or on the kit's own animals, over moving ground. It is made from a kit's own downloads and catalogue (src/animation-catalogue.ts), so another
 // kit is another entry of `ANIMATION_KITS`. Contract: docs/humanoid-animations.md#the-page.
 import path from "node:path";
 import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { pageHeadTags } from "./pages-head.js";
 
 /** The kits the page shows, a tab each: the release, its name on the page and the document that explains it. */
@@ -11,7 +12,10 @@ export const ANIMATION_KITS = [
   { id: "animals", label: "Animals", release: "animal-animations", docs: "docs/animal-animations.md" },
 ] as const;
 
-export type AnimationKitEntry = { id: string; label: string; release: string; docs: string; base: string; files: Record<string, { file: string; bytes: number }>; figures: string[]; catalogue: string };
+export type AnimationKitEntry = { id: string; label: string; release: string; docs: string; base: string; files: Record<string, { file: string; bytes: number }>; figures: string[]; catalogue: string;
+  /** Per figure the entry that is its model, its name on the page, and its own catalogue where the figures do not share one. */
+  models: Record<string, string>; labels: Record<string, string>; catalogues: Record<string, string>;
+};
 
 /**
  * Copy the downloads of each kit found under `<source>/<release>/` (its `<release>.index.json` and the files it lists) into
@@ -24,7 +28,8 @@ export async function writeAnimationKitData({ outDir, source }: { outDir: string
   for (const kit of source ? ANIMATION_KITS : []) {
     const from = path.join(source!, kit.release), index = await readFile(path.join(from, `${kit.release}.index.json`), "utf8").catch(() => undefined);
     if (!index) continue;
-    const { entries } = JSON.parse(index) as { entries: { key: string; variant: string; files: string[] }[] };
+    const { entries } = JSON.parse(index) as { entries: { key: string; variant: string; files: string[]; name?: string; label?: string }[] };
+    const cataloguesOf = (entry: { files: string[] }) => entry.files.find((file) => file.endsWith(".animation-catalogue.json"));
     const files: AnimationKitEntry["files"] = {}, base = `kits/${kit.id}/`;
     let catalogue: string | undefined;
     await mkdir(path.join(outDir, base), { recursive: true });
@@ -35,14 +40,24 @@ export async function writeAnimationKitData({ outDir, source }: { outDir: string
       if (file.endsWith(".animation-catalogue.json")) catalogue = file;
     }
     if (!catalogue) throw new Error(`${kit.release} has no animation-catalogue among its downloads`);
-    const figures = entries.filter(({ key }) => key === `${kit.release}.mannequin`).map(({ variant }) => variant);
-    kits.push({ ...kit, base, files, figures, catalogue });
+    // A kit's figures are its mannequins, or, where it has none, the entries that bring their own catalogue: the animals.
+    const mannequins = entries.filter(({ key }) => key === `${kit.release}.mannequin`), shown = mannequins.length ? mannequins : entries.filter(cataloguesOf);
+    const named = shown.map((entry) => ({ entry, name: entry.name ?? entry.variant })), of = (value: (each: (typeof named)[number]) => string) => Object.fromEntries(named.map((each) => [each.name, value(each)]));
+    kits.push({ ...kit, base, files, catalogue, figures: named.map(({ name }) => name), models: of(({ entry }) => `${entry.key}/${entry.variant}`),
+      labels: of(({ entry, name }) => entry.label ?? name[0]!.toUpperCase() + name.slice(1)), catalogues: mannequins.length ? {} : of(({ entry }) => cataloguesOf(entry)!) });
   }
   await writeFile(path.join(outDir, "kits.json"), `${JSON.stringify(kits)}\n`);
   return kits.map(({ id }) => id);
 }
 
-const DESCRIPTION = "Play every clip of the animation kits on a mannequin over moving ground, blend from standing to sprinting, and download the family you need.";
+/** three.js's Basis transcoder beside the page: the animals' textures are KTX2. */
+export async function copyBasisTranscoder(outDir: string) {
+  const from = path.join(path.dirname(fileURLToPath(import.meta.resolve("three"))), "../examples/jsm/libs/basis");
+  await mkdir(path.join(outDir, "basis"), { recursive: true });
+  for (const file of ["basis_transcoder.js", "basis_transcoder.wasm"]) await copyFile(path.join(from, file), path.join(outDir, "basis", file));
+}
+
+const DESCRIPTION = "Play every clip of the animation kits, for people and for animals, over moving ground, blend from standing to full speed, and download what you need.";
 
 /** Static shell of the page; `src/browser/animation-kit.ts` fills it from `kits.json` and the kit's catalogue. */
 export function renderAnimationKitHtml(): string {
@@ -90,6 +105,7 @@ export function renderAnimationKitHtml(): string {
     :is(button, input, select, canvas, a, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     input[type="search"] { width: 100%; }
     input[type="range"] { accent-color: var(--accent); }
+    #figures select { width: 100%; }
     #speed { width: 100%; margin: 6px 0 2px; }
     #marks { position: relative; height: 72px; font-size: .74rem; color: var(--muted); }
     #marks span { position: absolute; transform: translateX(-50%); text-align: center; white-space: nowrap; border-top: 5px solid var(--line); padding-top: 1px; }
@@ -119,7 +135,7 @@ export function renderAnimationKitHtml(): string {
 </head>
 <body>
   <main id="stage">
-    <canvas id="view" tabindex="0" aria-label="The mannequin playing the clip. Drag or use the arrow keys to turn it, plus and minus to zoom."></canvas>
+    <canvas id="view" tabindex="0" aria-label="The figure playing the clip. Drag or use the arrow keys to turn it, plus and minus to zoom."></canvas>
     <div id="status" role="status">Loading the kit…</div>
     <div id="now" hidden><strong id="clip-name"></strong><span id="clip-line"></span></div>
     <div id="transport" hidden>

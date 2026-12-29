@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { measureAnimal, type AnimalCatalogue } from "../../../src/animal-animations.js";
 import { ANIMATION_CATALOGUE_ATTACHMENT, catalogueProblems } from "../../../src/animation-catalogue.js";
@@ -54,11 +54,12 @@ test("four animals build with clips that keep the kit's promises", { skip, timeo
       for (const name of Object.keys(backwards.bends)) backwards.bends[name] = (-backwards.bends[name]!) as 1 | -1;
       assert.match(measureAnimal(document, backwards)[step]!.problems.join("\n"), /bends the wrong way/, `${key}: a leg bent the wrong way is caught`);
     }
-    // A flier leaves the ground, and the downloads hold every entry.
+    // A flier leaves the ground, and the downloads at the top of the build, where the publisher takes them from, hold every entry.
     const crow = built.built.find(({ key }) => key === "animal.crow")!.catalogue.clips.find(({ name }) => name === "TakeOff")!;
     assert.ok(crow.removedTravel![1] > 0.3 && crow.before!.includes("Fly"), "the crow climbs into its flight");
-    const index = JSON.parse(await readFile(path.join(outDir, "downloads/animal-animations.index.json"), "utf8"));
+    const index = JSON.parse(await readFile(path.join(outDir, "animal-animations.index.json"), "utf8"));
     assert.equal(index.entries.length, ONLY.length);
+    for (const { files } of index.entries) for (const file of files) assert.ok((await stat(path.join(outDir, file))).size > 0, file);
     assert.ok(index.entries.every(({ bytes }: { bytes: number }) => bytes < 1.2e6), "an animal is a small download");
   } finally {
     await rm(outDir, { recursive: true, force: true });
