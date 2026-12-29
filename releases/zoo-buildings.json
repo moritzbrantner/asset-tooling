@@ -1,0 +1,5 @@
+{
+  "note": "Zoo's buildings, stalls, plants, litter and habitat furniture in the zoo-scenery style (docs/zoo-buildings.md).",
+  "script": "scripts/build-zoo-buildings.ts",
+  "blender": true
+}
