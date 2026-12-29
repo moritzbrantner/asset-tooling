@@ -110,6 +110,17 @@ jobs:
             echo "ASSET_TOOLING_YOUNG_BUNDLE_TAR=$RUNNER_TEMP/young/young-residents.kit.tar" >> "$GITHUB_ENV"
           fi
 
+      # The Animation kit page plays the kits' own downloads; a kit without a release yet has no tab.
+      - name: Download the animation kits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for kit in humanoid-animations animal-animations; do
+            gh release download "$kit" --repo "$GITHUB_REPOSITORY" --pattern '*.glb' --pattern '*.json' --dir "$RUNNER_TEMP/animation-kits/$kit" || echo "$kit has no release yet"
+          done
+          echo "ASSET_TOOLING_ANIMATION_KITS=$RUNNER_TEMP/animation-kits" >> "$GITHUB_ENV"
+
       - name: Validate catalog provenance
         run: |
           bun run catalog:check
@@ -129,6 +140,8 @@ jobs:
           test -s dist/pages/previews/feedback.farm.harvest-pop.strong.wav
           test -s dist/pages/compare/ranger/data.json
           test -s dist/pages/compare/ranger/app.js
+          test -s dist/pages/animations/kits.json
+          test -s dist/pages/animations/app.js
           test -s dist/pages/review/warden-icons/index.html
           test -s dist/pages/review/warden-icons/images/approved/warden.ability.4.32.png
           test "$(find dist/pages/assets -name index.html -type f | wc -l)" -gt 0

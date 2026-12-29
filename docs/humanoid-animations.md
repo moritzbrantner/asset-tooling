@@ -23,6 +23,8 @@ Metres, +Y up, facing +Z, the figure's left at +X, 30 frames a second, the origi
 
 ![The three figures, a walk and a chop](../review/humanoid-animations/overview.jpg)
 
+![Twenty-two of the everyday clips](../review/humanoid-animations/everyday.jpg)
+
 ## Using it
 
 ### Load a clip and play it
@@ -36,7 +38,7 @@ const [body, moves, catalogue] = await Promise.all([
   fetch("humanoid-animations.mannequin.male.animation-catalogue.json").then((r) => r.json()),
 ]);
 const mixer = new THREE.AnimationMixer(body.scene);
-mixer.clipAction(THREE.AnimationClip.findByName(moves.animations, "Walk_Loop")).play();
+mixer.clipAction(THREE.AnimationClip.findByName(moves.animations, "Walk_Easy_Loop")).play();
 ```
 
 With render-engine, `Kit::clips("humanoid-animations.clips.male", "locomotion", &skeleton)` reads the family for a skeleton by the same names.
@@ -69,9 +71,9 @@ phase = (phase + dt * speed / lerp(slow.travel.metresPerLoop, fast.travel.metres
 for (const gait of [slow, fast]) gait.action.time = (phase * gait.seconds + gait.phaseSeconds) % gait.seconds;
 ```
 
-Here a gait has its catalogue entry's `travel` and `seconds` beside its place in `gaits`. `phaseSeconds` is when the left foot comes down. Below the slowest loop, blend with `Idle_Loop`.
+Here a gait has its catalogue entry's `travel` and `seconds` beside its place in `gaits`. `phaseSeconds` is when the left foot comes down. Below the slowest loop, blend with `Stand_Easy_Loop`.
 
-For a crowd, give every figure its own starting phase and one of the walk variants, and scale its rate by a few per cent. That is enough for nobody to be in step.
+For a crowd, give every figure its own starting phase and one of the crowd walks (tag `crowd`), and scale its rate by a few per cent. That is enough for nobody to be in step.
 
 ### Play an upper-body clip over the legs
 
@@ -86,9 +88,28 @@ The `grips` family closes one hand round a handle, over whatever the arm does.
 - `travel` has `metresPerSecond`, `direction` (x and z) and `metresPerLoop`. It is **measured on the shipped clip**, as the velocity the points of the soles agree on while they are on the ground.
 - `contacts` are the spans each foot stands planted, in seconds. A loop's span may run past its end, over the seam.
 - `footSlideMetres` is the furthest a planted foot moves over the ground.
-- `removedTravel` is the way a start, a dodge or a climb stands for.
+- `removedTravel` is the way a start, a dodge or a climb stands for, and `removedPath` the metres gone per frame where that was recorded.
 
 The build refuses a kit whose travelling loop goes at another speed than it says (2 %), slides a planted foot by more than 15 mm, or does not close (half a degree).
+
+## Recorded motion
+
+The everyday clips ([`src/everyday-clips.ts`](../src/everyday-clips.ts)) are recordings of people, not typed poses ([Decision 6.1.8](decisions/atlas.md)): takes of the [CMU motion capture database](http://mocap.cs.cmu.edu), which is free to use without restrictions, and clips of the Universal Animation Library. A clip is a line of data that [`src/motion-composer.ts`](../src/motion-composer.ts) carries out:
+
+- `base` carries the legs: a stretch of a take (`{ take: "35_01" }`) or a clip made before it.
+- `loop: [0.9, 1.3]` finds the part of the take, that many seconds long, that repeats best and closes it. A gait then starts at the left foot's fall.
+- `feet` keeps the recorded steps (`own`), plants both feet where the person stood (`plant`) or puts them on the standing pose's places (`stand`).
+- `meet` runs the ends into `Stand_Easy_Loop`'s first pose. `joins` runs a start or a stop into the gait it belongs to, at the phase that fits.
+- `layers` puts another recording on some joints: drinking on a sitting figure.
+- `hands` brings the palms to what they work on, where the recorded person only mimed it or no recording fits: a cart's bar, a crank, a long gun. `haft` puts both fists on one shaft. `trunk`, `look` and `hips` bend the body to it.
+
+`Walk_Easy`, `Walk_Brisk`, `Jog_Easy` and `Run_Easy` are one matched set, with a start and a stop for the walk and the jog. A start's `removedPath` is the way it goes, frame by frame, so the game can move the figure with it; `joins.to` says where in the loop to go on.
+
+The other walks are for crowds: casual, relaxed, tired, proud, happy, old, hurried and limping.
+
+The older `Walk_Loop`, `Jog_Fwd_Loop` and `Sprint_Loop` move like somebody ready to fight. They are the `forward-braced` gaits.
+
+The takes are pinned in [`motion-takes.json`](../assets/descriptors/motion-takes.json). `bun scripts/fetch-motion-takes.ts` fetches them and `--pin` pins the ones a new clip names. Subject 143's takes run at twice their real speed.
 
 ## Feet
 
@@ -130,10 +151,16 @@ Strategy games draw people as a dozen stiff limbs that turn about their joints. 
 
 A figure without hands or feet of its own, like the people of the [siege](siege-garrison.md) and [wasteland](wasteland-kit.md) kits, leaves them out: the shin carries the foot, and the body is raised or lowered so the lowest sole touches the ground. `--names limbs --facing 90` is their naming and their front. For hundreds of figures, bake the few clips you need into a table of poses at 15 frames a second.
 
+## The page
+
+[The Animation kit page](https://moritzbrantner.github.io/asset-tooling/animations/) plays every clip on the man, the woman or the rigid figure over ground of one-metre squares that goes by at the clip's speed. Rings under the feet and the bars at the bottom show when each foot stands. One slider blends from standing to sprinting. It links to each family's download.
+
+[`src/animation-kit-page.ts`](../src/animation-kit-page.ts) copies the releases' own downloads into the site and [`src/browser/animation-kit.ts`](../src/browser/animation-kit.ts) reads their catalogues. `ANIMATION_KITS` lists the kits, a tab each; one without a release yet has none. Locally: `ASSET_TOOLING_ANIMATION_KITS=<directory with humanoid-animations/> bun run pages:build`.
+
 ## Adding a clip
 
 1. Take recorded or library motion where there is any ([Decision 6.1.8](decisions/atlas.md)).
-2. Add it to a recipe and a family of [`src/ranger-clips.ts`](../src/ranger-clips.ts) if the figure releases need it too, else to `KIT_LIBRARY_CLIPS` or `KIT_CLIP_FAMILIES` in [`src/humanoid-animation-kit.ts`](../src/humanoid-animation-kit.ts).
+2. An everyday clip is a line in [`src/everyday-clips.ts`](../src/everyday-clips.ts) ([Recorded motion](#recorded-motion)). A library clip is a name in `KIT_LIBRARY_CLIPS` ([`src/humanoid-animation-kit.ts`](../src/humanoid-animation-kit.ts)). One the figure releases need too goes into a recipe and a family of [`src/ranger-clips.ts`](../src/ranger-clips.ts).
 3. Its name puts it in a family (`KIT_FAMILIES`) and gives it its words. A loop's name ends in `_Loop`. One that travels is listed in `KIT_TRAVELS` with its direction, never with a speed.
-4. Clips that follow one another go into `KIT_CHAINS`, a loop that blends by speed into `KIT_GAITS`.
+4. Clips that follow one another go into `KIT_CHAINS`, a loop that blends by speed into `KIT_GAITS`. What the game must know (a seat's height, when the nail is hit) goes into the clip's `notes`.
 5. Build, and look at it as motion.
