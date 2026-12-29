@@ -55,8 +55,11 @@ LET_GO = {"duration": .4}
 CLIPS = ("Climb_Idle_Loop", "Climb_Up_Loop", "Climb_Down_Loop", "Climb_Left_Loop", "Climb_Right_Loop", "Climb_TopOut",
          "Climb_LetGo", "Mantle_Low", "Mantle_Mid", "Mantle_High", "Ladder_Idle_Loop", "Ladder_Up_Loop",
          "Ladder_Down_Loop", "Rope_Idle_Loop", "Rope_Up_Loop", "Rope_Down_Loop")
-# Finger curl in degrees per joint (01, 02, 03): a crimp on a hold or an edge, a fist round a rung or a rope.
-CURL = {"hold": (55, 70, 35), "wrap": (75, 95, 70), "open": (10, 15, 10)}
+# Finger curl towards the palm in degrees per joint (01, 02, 03): a claw on a hold or an edge, whose tips reach about a
+# centimetre into the rock, a fist round a rung or a rope. The thumb folds towards the palm and across it.
+CURL = {"hold": (30, 40, 25), "wrap": (75, 95, 70), "open": (10, 15, 10)}
+THUMB_REST = .018  # metres from the wrapped index finger's middle to the thumb on it
+FLAT = .3  # share of the hold's curl on the top of a ledge, where the hand presses flat
 THUMB = {"hold": (10, 20, 20), "wrap": (35, 40, 45), "open": (5, 5, 5)}
 # The chain swing (#391 joints, #443): the front panel turns forward by ``share`` of the higher thigh's forward lift
 # (at most ``front`` degrees), each side panel towards its own thigh, out and forward, by ``sideShare`` of the thigh's
@@ -288,16 +291,30 @@ def solve_arm(rig, side, wrist, elbow, fingers, palm):
 
 
 def curl(rig, side, grip, amount=1.0):
-    """Close the fingers of hand ``side`` by ``grip`` (a CURL key), scaled by ``amount``."""
+    """Close the fingers of hand ``side`` towards its palm by ``grip`` (a CURL key), scaled by ``amount``."""
     hand = rig.bones[f"hand_{side}"].matrix.to_3x3()
     palm = (hand @ rig.palm[side]).normalized()
+    across = (rig.head(f"pinky_01_{side}") - rig.head(f"index_01_{side}")).normalized()
     for finger in ("index", "middle", "ring", "pinky", "thumb"):
         joints = [f"{finger}_0{k}_{side}" for k in (1, 2, 3)]
         degrees = (THUMB if finger == "thumb" else CURL)[grip]
         along = (rig.head(joints[1]) - rig.head(joints[0])).normalized()
-        axis = along.cross(palm).normalized()
+        if finger == "thumb" and grip == "wrap":
+            # Onto the wrapped index finger, as grip_poses.py rests it: each joint swings the thumb's tip towards the
+            # outside of the finger's middle bone, by at most its angle.
+            index = rig.bones[f"index_02_{side}"]
+            rest = (index.head + index.tail) / 2 + palm * THUMB_REST
+            for joint, most in reversed(list(zip(joints, degrees))):
+                tip, base = rig.bones[joints[2]].tail - rig.head(joint), rest - rig.head(joint)
+                turn = tip.angle(base)
+                if turn > 1e-4:
+                    rotate_world(rig, joint, tip.cross(base).normalized(), min(math.degrees(turn), most) * amount)
+            continue
+        axis = along.cross(palm + across if finger == "thumb" else palm).normalized()
         for joint, angle in zip(joints, degrees):
-            rotate_world(rig, joint, axis, -angle * amount)
+            rotate_world(rig, joint, axis, angle * amount)
+        if amount > .5 and (rig.bones[joints[2]].tail - rig.head(joints[0])).dot(palm) <= 0:
+            raise ValueError(f"the {finger} finger of hand {side} bends away from the palm")
 
 
 class Pose:
@@ -310,9 +327,9 @@ class Pose:
 
 
 def hold_hand(side, hold, wall_y):
-    """A crimp on a rock hold at ``hold`` on a face at ``wall_y``: wrist below and off the face."""
+    """A claw on a rock hold at ``hold`` on a face at ``wall_y``: palm to the face, wrist below and off it."""
     s = SIDE[side]
-    return (Vector((hold.x, wall_y + .05, hold.z - .07)), vec(-s * .15, -.35, 1), vec(0, -1, -.1), "hold")
+    return (Vector((hold.x, wall_y + .08, hold.z - .07)), vec(-s * .15, -.15, 1), vec(0, -1, -.1), "hold")
 
 
 def edge_hand(side, edge, top):
@@ -594,7 +611,7 @@ def ledge_clip(rig, stand, base, clip):
                 wrist = over[0].lerp(wrist, 1 - hang)
                 fingers = over[1].lerp(fingers, 1 - hang).normalized()
                 palm = over[2].lerp(palm, 1 - hang).normalized()
-            pose.hands[side] = (wrist - root, fingers, palm, grip)
+            pose.hands[side] = (wrist - root, fingers, palm, grip, lerp(FLAT, 1, hang))
             if pose.arms > .99:
                 pose.planted.add(f"hand_{side}")
         out.append((pose, t))
