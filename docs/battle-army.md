@@ -1,6 +1,6 @@
 # Battle army
 
-Four soldiers for battles of thousands: a levy with a spear, a spearman with a kite shield, an archer and a mounted knight. Each is one skinned mesh with one skeleton, at three levels of detail, and carries its own movements. Medieval is the game they are made for.
+Four soldiers for battles of thousands: a levy with a spear, a spearman with a kite shield, an archer and a mounted knight. Each is one skinned mesh with one skeleton, at three levels of detail, and carries its own movements. Medieval draws its battles with them.
 
 One rolling release, `battle-army` (`battle-army.kit.tar`), built to the [kit standard](kit-standard.md).
 

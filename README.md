@@ -297,9 +297,15 @@ The [undead of the crypt](docs/crypt-undead.md) are three skeletons, an executio
 
 The [halls of the crypt](docs/crypt-halls.md) are the stones, slabs, gate, fires and things ARPG lays its dungeon from, for a camera above walls without a roof.
 
+The [field round a siege](docs/siege-field.md) is Siege's country in one small download: Greyhaven's trees, bushes, rocks, reeds and ground at the size a camera above them needs, a camp, a causeway of brushwood and planks, and 32 movements for its people.
+
 The [battle army](docs/battle-army.md) is a levy, a spearman, an archer and a mounted knight with their movements, light enough for battles of thousands, for Medieval.
 
 The [wasteland field](docs/wasteland-field.md) is the land round the wasteland kit's camps: the layers of its ground, what grows and lies about, how its people move, a crow and a dog, for Dustline.
+
+The [country round a railway](docs/railway-country.md) is the land of Railhead: Greyhaven's trees, bushes, reeds and ground thinned for a camera 70 m and farther away, hedges, crops and what stands on a farm.
+
+The [people of a railway](docs/railway-people.md) are sixteen people of 1838 with 21 movements, the animals of a pasture, a cart, barrows and luggage, for Railhead.
 
 [Weapon recipes](docs/weapon-recipes.md) author an original arming sword and heater shield in the [humanlike style](docs/style-humanlike.md), each with a `grip` node at its origin. The [humanoid-sockets-v1](docs/humanoid-sockets.md) descriptor attaches them to the Ranger's hands, back and hip.
 
