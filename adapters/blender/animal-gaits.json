@@ -1,0 +1,76 @@
+{
+  "sources": {
+    "footfalls": "Hildebrand, Symmetrical gaits of horses (Science 150, 1965) and Analysis of asymmetrical gaits (J. Mammal. 58, 1977): the order of the feet and the lag of each forefoot behind the hind foot of its side.",
+    "horse": "Vincelette, Determining the gait of Miocene, Pliocene, and Pleistocene horses from fossilized trackways (Foss. Rec. 24, 2021, doi 10.5194/fr-24-151-2021), tables 1 and 2: footfall sequence, duty factor, cycle length and duration, suspension and advanced placement of walk, trot, pace, canter and gallop.",
+    "stride": "Alexander, Estimates of speeds of dinosaurs (Nature 261, 1976): stride length over hip height = 2.3 (speed^2 / (g x hip height))^0.3, across mammals and birds.",
+    "scaling": "Heglund and Taylor, Speed, stride frequency and energy cost per stride (J. Exp. Biol. 138, 1988): trot-gallop transition at 1.54 M^0.216 m/s and 4.19 M^-0.150 strides a second.",
+    "rotary": "Bertram and Gutmann, Motions of the running horse and cheetah revisited (J. R. Soc. Interface 6, 2009): the transverse gallop of the horse and the rotary gallop of dogs, cats and deer."
+  },
+  "gaits": {
+    "Walk": {
+      "note": "four-beat lateral sequence: each forefoot follows the hind foot of its side by a quarter of the stride",
+      "footfall": {"HL": 0.0, "FL": 0.25, "HR": 0.5, "FR": 0.75}, "duty": {"F": 0.62, "H": 0.62}, "froude": 0.19,
+      "lift": {"F": 0.075, "H": 0.055}, "curl": {"F": 62, "H": 42}, "roll": {"F": 26, "H": 30}, "bounce": -0.014,
+      "sway": 0.018, "roll_body": 1.6, "hips": 3.0, "shoulders": 2.0, "flex": [0.0, 0.0], "nod": [3.2, 2, 0.12], "neck": 0, "tail": [4, 7]
+    },
+    "Amble": {
+      "note": "the camel's walk: the two feet of a side almost together, the body rolling from side to side",
+      "footfall": {"HL": 0.0, "FL": 0.12, "HR": 0.5, "FR": 0.62}, "duty": {"F": 0.62, "H": 0.62}, "froude": 0.19,
+      "lift": {"F": 0.06, "H": 0.05}, "curl": {"F": 55, "H": 40}, "roll": {"F": 26, "H": 30}, "bounce": -0.012,
+      "sway": 0.032, "roll_body": 3.4, "hips": 2.5, "shoulders": 2.0, "flex": [0.0, 0.0], "nod": [4.0, 2, 0.05], "neck": 4, "tail": [3, 6]
+    },
+    "Pace": {
+      "note": "two-beat: the legs of a side swing together, a short suspension between the sides",
+      "footfall": {"HL": 0.0, "FL": 0.05, "HR": 0.5, "FR": 0.55}, "duty": {"F": 0.42, "H": 0.42}, "froude": 1.0,
+      "lift": {"F": 0.11, "H": 0.08}, "curl": {"F": 70, "H": 50}, "roll": {"F": 24, "H": 30}, "bounce": 0.03,
+      "sway": 0.03, "roll_body": 4.0, "hips": 2.0, "shoulders": 2.0, "flex": [0.0, 0.0], "nod": [3.0, 2, 0.1], "neck": 6, "tail": [10, 5]
+    },
+    "Trot": {
+      "note": "two-beat: diagonal pairs, a short suspension after each",
+      "footfall": {"HL": 0.0, "FR": 0.0, "HR": 0.5, "FL": 0.5}, "duty": {"F": 0.39, "H": 0.38}, "froude": 1.0,
+      "lift": {"F": 0.12, "H": 0.085}, "curl": {"F": 78, "H": 55}, "roll": {"F": 24, "H": 32}, "bounce": 0.032,
+      "sway": 0.008, "roll_body": 1.0, "hips": 2.0, "shoulders": 1.5, "flex": [1.0, 0.0], "nod": [1.5, 2, 0.1], "neck": 4, "tail": [12, 4]
+    },
+    "Canter": {
+      "note": "three-beat on the left lead: right hind, left hind with right fore, left fore, then a short suspension",
+      "footfall": {"HR": 0.0, "HL": 0.26, "FR": 0.29, "FL": 0.52}, "duty": {"F": 0.36, "H": 0.37}, "froude": 2.2,
+      "lift": {"F": 0.13, "H": 0.1}, "curl": {"F": 82, "H": 58}, "roll": {"F": 26, "H": 36}, "bounce": 0.05,
+      "sway": 0.0, "roll_body": 0.8, "hips": 1.0, "shoulders": 1.0, "flex": [5.0, 0.93], "nod": [7.0, 1, 0.62], "neck": 8, "tail": [22, 4]
+    },
+    "Gallop": {
+      "note": "four-beat transverse gallop on the left lead: right hind, left hind, right fore, left fore, one gathered suspension",
+      "footfall": {"HR": 0.0, "HL": 0.12, "FR": 0.36, "FL": 0.49}, "duty": {"F": 0.25, "H": 0.26}, "froude": 5.5,
+      "lift": {"F": 0.15, "H": 0.12}, "curl": {"F": 88, "H": 62}, "roll": {"F": 28, "H": 42}, "bounce": 0.055,
+      "sway": 0.0, "roll_body": 0.0, "hips": 0.8, "shoulders": 0.8, "flex": [9.0, 0.95], "nod": [8.0, 1, 0.6], "neck": 16, "tail": [38, 3]
+    },
+    "GallopRotary": {
+      "note": "the rotary gallop of dogs, cats and deer: right hind, left hind, left fore, right fore, one stretched and one gathered suspension",
+      "footfall": {"HR": 0.0, "HL": 0.1, "FL": 0.42, "FR": 0.54}, "duty": {"F": 0.21, "H": 0.23}, "froude": 5.5,
+      "lift": {"F": 0.13, "H": 0.1}, "curl": {"F": 85, "H": 62}, "roll": {"F": 28, "H": 46}, "bounce": 0.05,
+      "sway": 0.0, "roll_body": 0.0, "hips": 0.8, "shoulders": 0.8, "flex": [24.0, 0.88], "nod": [5.0, 1, 0.6], "neck": 12, "tail": [26, 3]
+    },
+    "WalkBack": {
+      "note": "stepping back in diagonal pairs, the feet low and the head raised",
+      "footfall": {"HL": 0.0, "FR": 0.06, "HR": 0.5, "FL": 0.56}, "duty": {"F": 0.64, "H": 0.64}, "froude": 0.05, "backwards": true,
+      "lift": {"F": 0.05, "H": 0.045}, "curl": {"F": 30, "H": 24}, "roll": {"F": 6, "H": 6}, "bounce": -0.006,
+      "sway": 0.014, "roll_body": 1.2, "hips": 2.0, "shoulders": 1.5, "flex": [0.0, 0.0], "nod": [1.5, 2, 0.1], "neck": -5, "tail": [0, 5]
+    }
+  },
+  "birds": {
+    "Walk": {
+      "note": "a bird's walk: the head holds still in space while the body passes under it, then darts forward",
+      "footfall": {"L": 0.0, "R": 0.5}, "duty": {"L": 0.63, "R": 0.63}, "froude": 0.16, "lift": 0.17, "curl": 70, "roll": 32, "bounce": -0.02,
+      "sway": 0.05, "roll_body": 4.0, "hips": 4.0, "pitch": 1.5, "bob": 0.16, "neck": 0, "tail": [3, 4]
+    },
+    "Run": {
+      "note": "grounded running: springy legs, the neck stretched forward and the wings a little off the body",
+      "footfall": {"L": 0.0, "R": 0.5}, "duty": {"L": 0.42, "R": 0.42}, "froude": 1.6, "lift": 0.26, "curl": 85, "roll": 34, "bounce": 0.045,
+      "sway": 0.03, "roll_body": 5.0, "hips": 5.0, "pitch": 2.0, "bob": 0.05, "neck": 16, "tail": [8, 4]
+    },
+    "WalkBack": {
+      "note": "a few short steps back",
+      "footfall": {"L": 0.0, "R": 0.5}, "duty": {"L": 0.66, "R": 0.66}, "froude": 0.04, "backwards": true, "lift": 0.12, "curl": 45, "roll": 6, "bounce": -0.01,
+      "sway": 0.04, "roll_body": 3.0, "hips": 3.0, "pitch": 1.0, "bob": 0.05, "neck": -4, "tail": [2, 3]
+    }
+  }
+}
