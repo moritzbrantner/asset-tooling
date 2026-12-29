@@ -100,7 +100,7 @@ Greyhaven use: **mmorpg** means mmorpg consumes it ([`consumers.json`](../consum
 | `greyhaven-old-growth` | built: hero trees, roots | none: grown skeletons with bark tubes and cards (`greyhaven_old_growth.py`) | 80 / 1,680 / 8,608 (38,634) | 0.29 / 0.14 / 0.04 + impostor | 0/13: a greyscale bark atlas × `COLOR_0` | 0/13 | 3 / 6 / 6 | 4.9 MB |
 | `greyhaven-trees` | built: render-engine's vegetation benchmark | none: grown skeletons, twig-cluster cards (`greyhaven_trees.py`) | 661 / 4,269 / 8,441 (99,919) | 0.25 / 0.06 | 24/24: the bark and leaf atlases' own maps (#1023) | 24/24 | 2 / 4.5 / 13.8 | 14.3 MB |
 | `greyhaven-pines` | built: render-engine's vegetation benchmark | none: grown skeletons (`greyhaven_pines.py`) | 20 / 3,762 / 5,192 (95,446) | 0.29 / 0.10 | 31/31: the bark and needle atlases' own maps (#1023) | 31/31 | 2 / 5.8 / 16.6 | 17.3 MB |
-| `greyhaven-deadwood` | built | none: bark tubes (`greyhaven_deadwood.py`) | 334 / 855 / 1,638 (7,137) | 0.22 / 0.08 | 0/8: moss painted into the atlas | 0/8 | 1 / 3 / 1 | 1.0 MB |
+| `greyhaven-deadwood` | built; high to low since #1495 | CC0 scans and dense sculpts (`greyhaven_deadwood.py`) | 988 / 1,849 / 2,600 (14,377) | 0.35 / 0.10 | 8/8: six baked in object space, the branches' scan maps in tangent space | 2/8 | 2 / 10 / 4 | 3.7 MB |
 
 ### Props and gatherables (slice 7)
 

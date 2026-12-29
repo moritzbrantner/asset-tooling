@@ -1,900 +1,875 @@
-"""Greyhaven deadwood for mmorpg (docs/greyhaven-deadwood.md, #573): fallen logs, stumps, an upturned root plate and
-branches for the floor of the Greyhaven woods and wetland edges, made to lie under ``greyhaven-trees`` and
-``greyhaven-pines``.
+"""Greyhaven deadwood (docs/greyhaven-deadwood.md, #573, #1495): fallen logs, stumps, an upturned root plate and branches
+for the floor of the Greyhaven woods, built high to low.
 
-The recipe reuses its siblings rather than copying them. The declared inputs are:
+Every piece has a detailed source, a game mesh cut from it to the piece's budget, and that source baked onto the game
+mesh's own UVs by ``lod_bake.py`` (colour, object-space normals, roughness and occlusion). A last run (``part`` ``atlas``)
+packs the pieces' maps into one atlas. The sources are, by ``kind``:
 
-* ``trees``: ``greyhaven_trees.py``. Its furrowed cell (the oak's bark), tileable noise, root flare and colour
-  helpers;
-* ``pines``: ``greyhaven_pines.py``. Its flaky Scots pine cell and silver deadwood cell;
-* ``moss``: ``moss.py``. Its scan grading (the ``mossy_rock`` scan divided by its mean and multiplied by mmorpg's moss
-  palette, with the dark cracks painted out) and hollow-to-crown colours, so the moss matches the ``moss`` kit;
-* ``bark``: the catalogued CC0 Quaternius ``Bark_NormalTree`` image (the trees' furrowed cell);
-* ``mossColour``: the catalogued CC0 Poly Haven ``mossy_rock`` colour map;
-* ``soil``: the catalogued CC0 Poly Haven ``forrest_ground_01`` colour map, for the root plate's earth.
+* ``scan``: a CC0 Poly Haven scan of a fallen trunk, read, graded and cut by ``rock_scan.py`` as the scanned rocks are;
+* ``tube``: a trunk no free scan fits (the hollow log and the stumps): a dense sculpt under a CC0 Poly Haven bark, whose
+  height map moves the surface, with patches where the bark has come off and ends torn into splinters;
+* ``plate``: a lumpy disc of the soil scan with roots and a trunk stub made as ``tube``s;
+* ``branches``: scanned branches laid in a pile or a scatter. They are cut, not baked: each keeps the scan's own UVs, and
+  the two pieces share the scan's own maps (tangent-space normals) instead of a cell of the atlas.
 
-Everything sits on one opaque atlas of eight cells (``CELLS``), coloured in the texture; ``COLOR_0`` only shades it:
-dark where wood meets the ground and on undersides. The bark cells carry the moss: a log's tube is mapped so the top of
-the log is the middle of its cell, and the moss grows along that middle with a ragged, wandering edge from several
-tileable noise fields, feathered into speckles. A stump's cell has moss creeping down from its broken top.
+Moss is part of the source: it thickens the surface where it lies on top (``moss_field``) and takes the moss scan's colour, so
+it bakes with an edge and a height of its own.
 
-``level`` picks the level of detail, built in the same frame from the same seed: ``1`` halves the sides and rings and
-drops the stubs and twigs (stumps keep their flares and the plate half its roots); ``2`` thins them again, drops
-the plate roots and keeps only the larger branches. Each level has at most half the triangles of the one before.
-
-The arguments are ``piece`` and ``level``. Blender coordinates are Z up; the GLB is exported +Y up. Everything is
-seeded (``random.Random`` and ``numpy.random.RandomState``).
+The arguments are ``part``: a piece of ``CELLS`` or ``atlas``. Blender coordinates are Z up; the GLB is exported +Y up. The
+noise is hashed (``high_to_low.py``) and every random choice is seeded.
 """
 import math
 import random
-import runpy
 
+import bmesh
 import bpy
-import numpy
-from mathutils import Vector
+import numpy as np
 
-RECIPE = "greyhaven-deadwood-v1"
-MATERIAL = "Greyhaven_Deadwood"
-ATLAS = (2048, 1024)  # 4 x 2 cells of 512 px
-CELL = 512
-GUTTER = 16  # pixels around each cell, filled with the cell's own wrapped content
-CELLS = ("oak-log", "pine-log", "deadwood", "end-grain", "oak-stump", "pine-stump", "rotten", "soil")
-INPUTS = {"trees", "pines", "moss", "bark", "mossColour", "soil"}
+RECIPE = "greyhaven-deadwood-v2"
+BURY = 0.25  # metres of stump and root plate below the ground
+CELL = 0.007  # metres between a sculpt's points: finer relief comes from the bark's normal map
+REMESH = 0.014  # metres: the voxels of that surface
+CAGE, RAY = 0.035, 0.08  # metres: how far outside the game mesh the bake's rays start, and how far they go
+SAMPLES = 4  # per texel of the bake
+MARGIN = 4  # texels between a bake's islands
+INSIDE = 0.5  # a hollow's dark inside takes half the texels a metre
+CHART = 1.2  # metres: the longest chart of a game mesh's UVs, so a long log packs into a square
+OCCLUSION, OCCLUSION_LEAST = 0.8, 0.3  # the power of the baked occlusion that darkens the colour, and its darkest
 
-# Colours (sRGB). The oak bark is greyhaven-trees' oak tint; the pine's is between the Scots pine's lower and upper bark.
-OAK_BARK = "#6f655a"
-PINE_BARK = "#82604a"
-DEADWOOD = "#a39c92"
-HEARTWOOD = "#6e5f4e"  # end grain
-SAPWOOD = "#80725f"
-ROTTEN = "#4e3829"
-SOIL = "#55443a"
-SCAN_TILE = 0.59  # metres per repeat of the moss scan (moss.py)
-SOIL_TILE = 1.3  # metres per repeat of the soil scan
-STUMP_ASPECT = 0.45  # a stump cell's height over its width, in metres of bark
-FLAKY_CONTRAST = 0.5  # share of the Scots pine plates' contrast a fallen pine keeps
+# Mean colours (sRGB) the scans are graded to, near the standing trees' bark.
+OAK_BARK, PINE_BARK, BRANCH = 0x6F6354, 0x6B594A, 0x6E6357
+BARE, HEART, ROTTEN = 0x8C7D69, 0x7A6248, 0x4A3727
+SOIL, MOSS = 0x6E5440, 0x4E5A31
+SOIL_TILE, MOSS_TILE = 1.3, 0.8  # metres per repeat
 
-# Moss on a bark cell: half-width of the band round the top (share of the circumference) and how far its edge wanders.
-MOSS = {
-    "oak-log": {"band": 0.15, "wander": 0.11, "ragged": 0.06, "seed": 11},
-    "pine-log": {"band": 0.11, "wander": 0.1, "ragged": 0.06, "seed": 12},
-    "deadwood": {"band": 0.035, "wander": 0.09, "ragged": 0.05, "seed": 13},
+# A bark: its inputs, the metres one repeat covers along and round the trunk, how far its height map moves the surface.
+BARKS = {
+    "oak": {"tile": 1.0, "depth": 0.03, "colour": OAK_BARK},
+    "pine": {"tile": 1.0, "depth": 0.022, "colour": PINE_BARK},
 }
-# Moss creeping down a stump from its top: reach (share of the height) and wander.
-STUMP_MOSS = {"oak-stump": {"reach": 0.3, "wander": 0.22, "seed": 14}, "pine-stump": {"reach": 0.22, "wander": 0.22, "seed": 15}}
-PINE_STUMP_BARK = "#6a5d52"  # the Scots pine's furrowed lower trunk (greyhaven-pines)
-GROUND_DARK = (0.42, 0.55)  # COLOR_0 at the ground, and the height (m) by which it reaches 1
-UNDERSIDE = 0.35  # how much darker a face looking straight down is
-TONE = 0.8  # COLOR_0 at its brightest: the standing trees' bark at log height (greyhaven-trees darkens its foot the same way)
-
-# Per piece. Logs lie along X with their footprint centre at the origin; ``length`` (m), ``radius`` (m, at the thick
-# end), ``taper`` (tip radius share), ``bend`` (m of sideways bow), ``sides``, ``ring`` (m between rings), ``stubs``
-# (branch stubs), ``bark`` cell, ``strip`` (share of the length from the tip that has lost its bark), ``hollow`` (inner
-# radius share). Stumps stand on the origin: ``height`` (m), ``radius``, ``roots``, ``repeats`` (bark repeats round
-# the stump). The root plate's disc stands in the YZ plane with the fallen trunk's stub towards +X.
-PIECES = {
-    "log-oak": {"kind": "log", "seed": 5731, "length": 4.6, "radius": 0.34, "taper": 0.72, "bend": 0.16, "sides": 16, "ring": 0.22,
-                "stubs": 3, "bark": "oak-log", "strip": 0.0, "lump": 0.05},
-    "log-pine": {"kind": "log", "seed": 5732, "length": 6.0, "radius": 0.25, "taper": 0.6, "bend": 0.08, "sides": 14, "ring": 0.26,
-                 "stubs": 6, "bark": "pine-log", "strip": 0.32, "lump": 0.03},
-    "log-hollow": {"kind": "log", "seed": 5733, "length": 3.4, "radius": 0.46, "taper": 0.9, "bend": 0.1, "sides": 18, "ring": 0.24,
-                   "stubs": 1, "bark": "oak-log", "strip": 0.0, "lump": 0.06, "hollow": 0.68},
-    "stump-oak": {"kind": "stump", "seed": 5734, "height": 0.55, "radius": 0.42, "sides": 56, "rings": 11, "roots": 5, "bark": "oak-stump", "repeats": 2, "jag": 0.5},
-    "stump-pine": {"kind": "stump", "seed": 5735, "height": 0.75, "radius": 0.27, "sides": 48, "rings": 12, "roots": 4, "bark": "pine-stump", "repeats": 1, "jag": 0.9},
-    "root-plate": {"kind": "plate", "seed": 5736, "width": 2.7, "height": 2.3, "thick": 0.32, "bury": 0.25, "sectors": 20, "bands": 4, "roots": 20,
-                   "trunk": {"radius": 0.36, "length": 1.1}},
-    "branch-pile": {"kind": "pile", "seed": 5737, "count": 21, "spread": (0.95, 0.7), "heap": 0.95, "length": (0.9, 2.3), "radius": (0.022, 0.06), "twigs": 2, "tone": 0.62},
-    "branches-scatter": {"kind": "scatter", "seed": 5738, "count": 11, "spread": (1.5, 1.0), "length": (0.5, 1.7), "radius": (0.014, 0.04), "twigs": 2, "tone": 0.62},
+# Per piece: ``edge`` is its cell in the atlas (texels), ``triangles`` its full detail, ``moss`` how much of its top the
+# moss takes (0 to 1). Lengths in metres. A scan is turned about X, then Y, by ``tilt`` (degrees) to the pose it
+# would come to rest in, and sunk by ``sink``.
+CELLS = {
+    "log-oak": {"kind": "scan", "scan": "dead_tree_trunk_02", "member": "dead_tree_trunk_02", "seed": 5731, "length": 4.8, "tilt": (210, -6), "sink": 0.14,
+                "colour": OAK_BARK, "moss": 0.5, "triangles": 1900, "edge": 1024},
+    "log-pine": {"kind": "scan", "scan": "dead_tree_trunk", "member": "dead_tree_trunk", "seed": 5732, "length": 5.6, "tilt": (0, 0), "sink": 0.06,
+                 "colour": PINE_BARK, "moss": 0.42, "triangles": 1700, "edge": 1024},
+    "log-hollow": {"kind": "tube", "seed": 5733, "length": 3.4, "radius": 0.44, "taper": 0.88, "bend": 0.12, "lump": 0.07, "bark": "oak", "bare": 0.35, "hollow": 0.72,
+                   "jag": 0.5, "stubs": 2, "moss": 0.55, "triangles": 1960, "edge": 1024},
+    "stump-oak": {"kind": "tube", "stands": True, "seed": 5734, "length": 0.5, "radius": 0.42, "taper": 0.93, "lump": 0.06, "bark": "oak", "bare": 0.2, "roots": 5,
+                  "jag": 0.75, "moss": 0.5, "triangles": 1800, "edge": 512},
+    "stump-pine": {"kind": "tube", "stands": True, "seed": 5735, "length": 0.62, "radius": 0.27, "taper": 0.9, "lump": 0.05, "bark": "pine", "bare": 0.3, "roots": 4,
+                   "jag": 1.25, "moss": 0.42, "triangles": 1500, "edge": 512},
+    "root-plate": {"kind": "plate", "seed": 5736, "width": 2.7, "height": 2.3, "thick": 0.32, "roots": 34, "trunk": {"radius": 0.36, "length": 1.15},
+                   "moss": 0.42, "triangles": 2600, "edge": 512},
+    "branch-pile": {"kind": "branches", "seed": 5737, "count": 19, "spread": (0.95, 0.7), "heap": 0.42, "length": (0.9, 2.1), "triangles": 1950, "edge": 512},
+    "branches-scatter": {"kind": "branches", "seed": 5738, "count": 11, "spread": (1.5, 1.0), "heap": 0.0, "length": (0.5, 1.5), "triangles": 1000, "edge": 512},
 }
-LODS = {0: {"sides": 1.0, "rings": 1.0, "stubs": True, "roots": 1.0}, 1: {"sides": 0.5, "rings": 0.5, "stubs": False, "roots": 0.5},
-        2: {"sides": 0.3, "rings": 0.25, "stubs": False, "roots": 0.0}}
+SCANS = ("dead_tree_trunk_02", "dead_tree_trunk", "dry_branches_medium_01")
+BRANCHES = ("dry_branches_medium_01", tuple(f"dry_branches_medium_01_{c}" for c in "abc"))
+ATLAS = "atlas"
+ATLAS_EDGE = 2048
+# Top-left pixels of each piece's cell. The branches are turned copies of one scan: they keep its maps, outside the atlas.
+ATLAS_RECTS = {
+    "log-oak": (0, 0), "log-pine": (1024, 0), "log-hollow": (0, 1024), "stump-oak": (1024, 1024), "stump-pine": (1536, 1024),
+    "root-plate": (1024, 1536),
+}
+BAKED = {part: cfg for part, cfg in CELLS.items() if cfg["kind"] != "branches"}  # the atlas's pieces, first in ``CELLS``
+MODULES = {"outcrop", "scan", "relief", "bake", "limestone", "trees"}
+INPUTS = MODULES | {"mossColour", "soilColour"} | {f"{bark}{kind}" for bark in BARKS for kind in ("Colour", "Height", "Normal", "Rough")} | {
+    f"scan:{scan}:{file}" for scan in SCANS for file in ("gltf", "bin", "diff", "normal", "arm")}
+ATLAS_INPUTS = MODULES | {f"{kind}{i}" for kind in ("colour", "normal", "rough") for i in range(len(BAKED))}
+COLLISION_TRIANGLES = 120
 COLLISION_SIDES = 8
-COLLISION_RINGS = 5
 
 
-def validate(p, inputs):
-    if type(p) is not dict or set(p) != {"schemaVersion", "piece", "level"} or p["schemaVersion"] != 1:
-        raise ValueError("greyhaven deadwood requires exactly schemaVersion 1, piece and level")
-    if p["piece"] not in PIECES or p["level"] not in (0, 1, 2):
-        raise ValueError(f"greyhaven deadwood: piece in {sorted(PIECES)}, level 0, 1 or 2")
-    if set(inputs) != INPUTS:
-        raise ValueError(f"greyhaven deadwood takes exactly the declared inputs {', '.join(sorted(INPUTS))}")
+def validate(arguments, inputs):
+    if type(arguments) is not dict or set(arguments) != {"schemaVersion", "part"} or arguments["schemaVersion"] != 1:
+        raise ValueError("greyhaven deadwood arguments must be {schemaVersion: 1, part}")
+    if arguments["part"] != ATLAS and arguments["part"] not in CELLS:
+        raise ValueError(f"greyhaven deadwood part must be one of {', '.join(CELLS)} or {ATLAS}")
+    expected = ATLAS_INPUTS if arguments["part"] == ATLAS else INPUTS
+    if set(inputs) != expected:
+        raise ValueError(f"greyhaven deadwood takes exactly the inputs {', '.join(sorted(expected))}")
 
 
-# ----------------------------------------------------------------------------------------------------------- textures
+class Kit:
+    """The recipes this one builds on, by declared input: the outcrops' materials (``o``), the scans (``rs``), hashed noise
+    (``relief``), the bake, the rocks' small mesh steps and the trees' root flare."""
+
+    def __init__(self, inputs, collection):
+        self.inputs, self.collection = inputs, collection
+        self.o, self.rs, self.relief, self.bake, self.limestone, self.trees = (
+            inputs.load_source(name) for name in ("outcrop", "scan", "relief", "bake", "limestone", "trees"))
+        self.fbm, self.smoothstep = self.relief["fbm"], self.relief["smoothstep"]
+
+    def linear(self, colour):
+        return self.o["srgb_to_linear"](np.array([(colour >> shift & 255) / 255 for shift in (16, 8, 0)]))
 
 
-def to_linear(c):
-    return numpy.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+# ------------------------------------------------------------------------------------------------------ moss and shade
 
 
-def to_srgb(c):
-    c = numpy.clip(c, 0, 1)
-    return numpy.where(c <= 0.0031308, c * 12.92, 1.055 * numpy.maximum(c, 1e-6) ** (1 / 2.4) - 0.055)
+def moss_field(kit, points, up, amount, seed):
+    """How much moss lies at each point (0 to 1): on what faces up, in patches, more of them with ``amount``."""
+    patches = 0.75 * kit.fbm(points, 1.3, 3, seed) + 0.4 * kit.fbm(points, 5.0, 3, seed + 1)
+    return kit.smoothstep(0.0, 0.3, 0.85 * (up - 0.45) + 0.75 * patches + 1.6 * (amount - 0.5)) * kit.smoothstep(-0.05, 0.3, up)
 
 
-def smooth(lo, hi, x):
-    t = numpy.clip((x - lo) / (hi - lo), 0, 1)
-    return t * t * (3 - 2 * t)
+def finish_source(kit, obj, amount, seed, dark=None):
+    """Lay moss on a source: it stands a centimetre or two proud in small cushions. Then write its ``Mask``: the share of
+    ``Wood``'s colour already in R, moss in B, and in A the shade near the ground, underneath and (``dark``) inside."""
+    mesh = obj.data
+    count = len(mesh.vertices)
+    points, normals = np.empty(count * 3), np.empty(count * 3)
+    mesh.vertices.foreach_get("co", points)
+    mesh.vertices.foreach_get("normal", normals)
+    points, normals = points.reshape(-1, 3), normals.reshape(-1, 3)
+    moss = moss_field(kit, points, normals[:, 2], amount, seed)
+    if dark is not None:
+        moss = moss * (1 - dark)
+    cushions = 0.5 + 0.5 * kit.fbm(points, 28.0, 2, seed + 2)
+    mesh.vertices.foreach_set("co", (points + normals * (moss * (0.005 + 0.013 * cushions))[:, None]).ravel())
+    ground = 0.55 * (1 - kit.smoothstep(-0.02, 0.3, points[:, 2]))
+    under = 0.3 * np.clip(-normals[:, 2], 0, 1)
+    shade = 1 - (1 - ground) * (1 - under) * (1 - (0 if dark is None else 0.8 * dark))
+    attribute = mesh.color_attributes.get("Mask")
+    data = np.zeros(count * 4, dtype=np.float32)
+    if attribute:
+        attribute.data.foreach_get("color", data)
+    else:
+        attribute = mesh.color_attributes.new("Mask", "FLOAT_COLOR", "POINT")
+    data = data.reshape(-1, 4)
+    data[:, 2], data[:, 3] = moss, np.clip(shade, 0, 1)
+    attribute.data.foreach_set("color", data.ravel())
+    mesh.update()
 
 
-def seamless(a):
-    """Make a 2D (or 2D x channels) array tile by cross-fading it with its half-shifted copy."""
-    h, w = a.shape[:2]
-    wy = 1 - numpy.abs(numpy.arange(h) / h * 2 - 1)
-    wx = 1 - numpy.abs(numpy.arange(w) / w * 2 - 1)
-    weight = numpy.minimum(wy[:, None], wx[None, :])
-    weight = smooth(0.0, 0.5, weight)
-    if a.ndim == 3:
-        weight = weight[:, :, None]
-    shifted = numpy.roll(numpy.roll(a, h // 2, 0), w // 2, 1)
-    return a * weight + shifted * (1 - weight)
+def add_moss(kit, material):
+    """Lay the moss scan over whatever ``material`` shows, by its ``Mask``'s B with a frayed edge, and flatten the wood's own
+    relief beneath it."""
+    tree = material.node_tree
+    links = tree.links
+    bsdf = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+
+    def math_node(operation, a, b):
+        node = tree.nodes.new("ShaderNodeMath")
+        node.operation = operation
+        for socket, value in zip(node.inputs, (a, b)):
+            if isinstance(value, (int, float)):
+                socket.default_value = value
+            else:
+                links.new(value, socket)
+        return node.outputs[0]
+
+    mask = tree.nodes.new("ShaderNodeVertexColor")
+    mask.layer_name = "Mask"
+    parts = tree.nodes.new("ShaderNodeSeparateColor")
+    links.new(mask.outputs["Color"], parts.inputs["Color"])
+    coordinates = tree.nodes.new("ShaderNodeTexCoord")
+    grain = tree.nodes.new("ShaderNodeTexNoise")
+    grain.inputs["Scale"].default_value = 60.0
+    grain.inputs["Detail"].default_value = 3.0
+    links.new(coordinates.outputs["Object"], grain.inputs["Vector"])
+    frayed = math_node("ADD", parts.outputs[2], math_node("MULTIPLY", math_node("SUBTRACT", grain.outputs[0], 0.5), 1.1))
+    edge = tree.nodes.new("ShaderNodeMapRange")
+    edge.interpolation_type = "SMOOTHSTEP"
+    edge.inputs["From Min"].default_value, edge.inputs["From Max"].default_value = 0.34, 0.56
+    links.new(frayed, edge.inputs["Value"])
+    cover = edge.outputs["Result"]
+    moss = kit.o["graded"](tree, kit.inputs["mossColour"], MOSS_TILE, MOSS)
+    # Cushions are light on top and dark between.
+    tone = tree.nodes.new("ShaderNodeMapRange")
+    tone.inputs["From Min"].default_value, tone.inputs["From Max"].default_value = 0.35, 0.7
+    tone.inputs["To Min"].default_value, tone.inputs["To Max"].default_value = 0.6, 1.25
+    links.new(grain.outputs[0], tone.inputs["Value"])
+    lit = tree.nodes.new("ShaderNodeVectorMath")
+    lit.operation = "SCALE"
+    links.new(moss, lit.inputs[0])
+    links.new(tone.outputs["Result"], lit.inputs["Scale"])
+    links.new(kit.o["mix"](tree, cover, bsdf.inputs["Base Color"].links[0].from_socket, lit.outputs["Vector"]), bsdf.inputs["Base Color"])
+    normal = next(n for n in tree.nodes if n.type == "NORMAL_MAP")
+    strength = math_node("SUBTRACT", 1.0, cover)
+    links.new(math_node("MULTIPLY", strength, math_node("SUBTRACT", 1.0, parts.outputs[0])) if "wood" in material else strength, normal.inputs["Strength"])
+    return material
 
 
-def tiled(texture, n, repeats_x, repeats_y, offset=(0.0, 0.0)):
-    """Sample a tileable texture into an ``n`` x ``n`` cell, ``repeats`` whole times across each axis (nearest)."""
-    side_y, side_x = texture.shape[:2]
-    ys = ((numpy.arange(n) + 0.5) / n * repeats_y + offset[1]) * side_y
-    xs = ((numpy.arange(n) + 0.5) / n * repeats_x + offset[0]) * side_x
-    return texture[(ys.astype(int) % side_y)[:, None], (xs.astype(int) % side_x)[None, :]]
+def shaded(tree, colour, alpha):
+    """``colour`` darkened towards ``alpha`` 1, as the outcrops' and scans' materials darken by their ``Mask``."""
+    node = tree.nodes.new("ShaderNodeMix")
+    node.data_type, node.blend_type = "RGBA", "MULTIPLY"
+    node.inputs[7].default_value = (0.18, 0.17, 0.16, 1)
+    tree.links.new(alpha, node.inputs["Factor"])
+    tree.links.new(colour, node.inputs[6])
+    return node.outputs[2]
 
 
-def moss_scan(moss, path):
-    """The moss scan, graded as moss.py grades it and made tileable: linear RGB, mean 1 relative to the palette."""
-    small, mean = moss["scan"](path)
-    target = moss["palette_linear"]()
-    weights = numpy.array([0.2126, 0.7152, 0.0722])
-    rgb = small * (target / mean)
-    floor = float(target @ weights) * moss["CRACK_FLOOR"]
-    rgb = rgb * numpy.maximum(1.0, floor / numpy.maximum(rgb @ weights, 1e-5))[..., None]
-    return seamless(rgb)
+def bark_material(kit, bark):
+    """A sculpt's bake source: the bark scan on the trunk's own UVs, and the ``Wood`` colour where the ``Mask``'s R is 1
+    (bare wood, a torn end, a rotten inside)."""
+    material = bpy.data.materials.new(f"bark_{bark}")
+    material.use_nodes = True
+    material["wood"] = True
+    tree = material.node_tree
+    links = tree.links
+    bsdf = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+    texture = kit.rs["_uv_texture"]
+    colour = texture(tree, kit.inputs[f"{bark}Colour"], True)
+    grade = tree.nodes.new("ShaderNodeMix")
+    grade.data_type, grade.blend_type = "RGBA", "MULTIPLY"
+    grade.inputs["Factor"].default_value = 1.0
+    grade.inputs[7].default_value = (*(kit.linear(BARKS[bark]["colour"]) / kit.o["mean_linear"](colour.image)).tolist(), 1)
+    links.new(colour.outputs["Color"], grade.inputs[6])
+    mask, wood = (tree.nodes.new("ShaderNodeVertexColor") for _ in range(2))
+    mask.layer_name, wood.layer_name = "Mask", "Wood"
+    parts = tree.nodes.new("ShaderNodeSeparateColor")
+    links.new(mask.outputs["Color"], parts.inputs["Color"])
+    links.new(shaded(tree, kit.o["mix"](tree, parts.outputs[0], grade.outputs[2], wood.outputs["Color"]), mask.outputs["Alpha"]), bsdf.inputs["Base Color"])
+    rough = tree.nodes.new("ShaderNodeSeparateColor")  # a plain roughness map, or green of occlusion, roughness and metal
+    links.new(texture(tree, kit.inputs[f"{bark}Rough"], False).outputs["Color"], rough.inputs["Color"])
+    links.new(rough.outputs["Green"], bsdf.inputs["Roughness"])
+    normal = tree.nodes.new("ShaderNodeNormalMap")
+    normal.uv_map = "UVMap"
+    links.new(texture(tree, kit.inputs[f"{bark}Normal"], False).outputs["Color"], normal.inputs["Color"])
+    links.new(normal.outputs["Normal"], bsdf.inputs["Normal"])
+    return add_moss(kit, material)
 
 
-def soil_scan(path, shrink=8):
-    """The forest-ground scan averaged down, tileable, in linear light divided by its mean."""
-    image = bpy.data.images.load(path, check_existing=False)
-    width, height = image.size
-    data = numpy.empty(width * height * 4, dtype=numpy.float32)
-    image.pixels.foreach_get(data)
-    bpy.data.images.remove(image)
-    rgb = to_linear(data.reshape(height, width, 4)[:, :, :3].astype(numpy.float64))
-    side = min(width, height) // shrink
-    small = rgb[:side * shrink, :side * shrink].reshape(side, shrink, side, shrink, 3).mean(axis=(1, 3))
-    return seamless(small / small.reshape(-1, 3).mean(axis=0))
+def soil_material(kit):
+    """The root plate's earth: the forest ground scan, mostly without its leaves' colours."""
+    material = bpy.data.materials.new("soil")
+    material.use_nodes = True
+    tree = material.node_tree
+    bsdf = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+    earth = kit.o["graded"](tree, kit.inputs["soilColour"], SOIL_TILE, SOIL)
+    grey = tree.nodes.new("ShaderNodeHueSaturation")
+    grey.inputs["Saturation"].default_value = 0.55
+    tree.links.new(earth, grey.inputs["Color"])
+    mask = tree.nodes.new("ShaderNodeVertexColor")
+    mask.layer_name = "Mask"
+    tree.links.new(shaded(tree, grey.outputs["Color"], mask.outputs["Alpha"]), bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 0.95
+    bump = tree.nodes.new("ShaderNodeNormalMap")
+    tree.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    return add_moss(kit, material)
 
 
-def hex_linear(trees, value):
-    return numpy.array(trees["lin"](value))
+# -------------------------------------------------------------------------------------------------------- sculpted wood
 
 
-def grey_linear(grey):
-    """A greyscale bark cell (stored as sRGB values, as greyhaven-trees stores it) in linear light."""
-    return to_linear(numpy.clip(grey, 0, 1))[:, :, None]
+class Heights:
+    """A bark's height map, 0 to 1 about its mean, sampled with wrapping."""
+
+    def __init__(self, path):
+        image = bpy.data.images.load(path, check_existing=True)
+        width, height = image.size
+        data = np.empty(width * height * 4, dtype=np.float32)
+        image.pixels.foreach_get(data)
+        self.map = data.reshape(height, width, 4)[..., 0].astype(float)
+        low, high = np.percentile(self.map, (2, 98))
+        self.map = np.clip((self.map - low) / (high - low), 0, 1) - np.clip((self.map.mean() - low) / (high - low), 0, 1)
+
+    def at(self, u, v):
+        rows, columns = self.map.shape
+        x, y = u * columns - 0.5, v * rows - 0.5
+        i, j = np.floor(x).astype(int), np.floor(y).astype(int)
+        fx, fy = x - i, y - j
+        read = lambda a, b: self.map[b % rows, a % columns]
+        return (read(i, j) * (1 - fx) + read(i + 1, j) * fx) * (1 - fy) + (read(i, j + 1) * (1 - fx) + read(i + 1, j + 1) * fx) * fy
 
 
-def moss_colour(moss, scan, n, metres, depth, offset):
-    """Moss texels for a cell spanning ``metres``: the scan with hollow-to-crown shading by ``depth`` (0 edge, 1 deep)."""
-    repeats = max(1, round(metres / SCAN_TILE))
-    texel = tiled(scan, n, repeats, repeats, offset)
-    hollow, crown = numpy.array(moss["HOLLOW"]), numpy.array(moss["CROWN"])
-    return texel * (hollow + (crown - hollow) * depth[..., None])
-
-
-def moss_cover(trees, n, rng, base, wander, ragged):
-    """Positive where moss grows: ``base`` (an n x n field, positive inside) plus a wandering edge and ragged fringe."""
-    broad = trees["periodic_noise"](n, (110, 110), rng) - 0.5
-    mid = trees["periodic_noise"](n, (26, 26), rng) - 0.5
-    fine = trees["periodic_noise"](n, (6, 6), rng) - 0.5
-    return base + wander * 2 * broad + ragged * 2 * mid + 0.04 * 2 * fine
-
-
-def mossed(trees, moss, scan, wood, cover, n, metres, offset, rng):
-    """Lay moss over ``wood`` (linear RGB) where ``cover`` is positive, feathered into speckles at its edge."""
-    speckle = trees["periodic_noise"](n, (2.5, 2.5), rng)
-    rim = smooth(0.0, 0.07, cover)
-    solid = rim * 2.4 > speckle + 0.05
-    depth = smooth(0.0, 0.2, cover)
-    green = moss_colour(moss, scan, n, metres, depth, offset)
-    # Wood just outside the moss is a little darker and greener, where it stays damp.
-    damp = smooth(-0.08, 0.0, cover)[..., None]
-    wood = wood * (1 - 0.25 * damp) + damp * 0.06 * green
-    return numpy.where(solid[..., None], green, wood)
-
-
-def bark_with_band(trees, moss, scan, grey, tint, name, n, rng):
-    """A log's bark: ``u`` (columns) runs round the log with the top at 0.5, ``v`` (rows) along it."""
-    cfg = MOSS[name]
-    wood = grey_linear(grey) * tint
-    u = (numpy.arange(n) + 0.5) / n
-    base = numpy.broadcast_to(cfg["band"] - numpy.abs(u - 0.5)[None, :], (n, n))
-    cover = moss_cover(trees, n, rng, base, cfg["wander"], cfg["ragged"])
-    return mossed(trees, moss, scan, wood, cover, n, 2.0, (0.13 * cfg["seed"], 0.29 * cfg["seed"]), rng)
-
-
-def stump_bark(trees, moss, scan, grey, tint, name, n, rng):
-    """A stump's bark: ``u`` round the stump, ``v`` from below the ground (0) to its broken top (1), moss from the top."""
-    cfg = STUMP_MOSS[name]
-    rows = numpy.clip(((numpy.arange(n) + 0.5) / n * STUMP_ASPECT * grey.shape[0]).astype(int), 0, grey.shape[0] - 1)
-    wood = grey_linear(grey[rows]) * tint
-    v = (numpy.arange(n) + 0.5) / n
-    base = numpy.broadcast_to((v - (1 - cfg["reach"]))[:, None], (n, n)).copy()
-    # Moss favours one side of the stump (the damp north side).
-    u = (numpy.arange(n) + 0.5) / n
-    base = base + 0.28 * numpy.cos((u - 0.25) * math.tau)[None, :] - 0.08
-    cover = moss_cover(trees, n, rng, base, cfg["wander"], 0.07)
-    return mossed(trees, moss, scan, wood, cover, n, 1.6, (0.2 * cfg["seed"], 0.37 * cfg["seed"]), rng)
-
-
-def end_grain(trees, moss, scan, n, rng):
-    """A cut through the trunk, centred in the cell: growth rings, radial checks, a dark heart and the bark rim."""
-    yy, xx = (numpy.mgrid[0:n, 0:n] + 0.5) / n * 2 - 1
-    r = numpy.hypot(xx, yy) / 0.96
-    a = numpy.arctan2(yy, xx)
-    wobble = (trees["periodic_noise"](n, (30, 30), rng) - 0.5) * 0.08
-    rr = r + wobble
-    rings = 0.5 + 0.5 * numpy.cos(rr * 34 * math.pi)
-    fine = trees["periodic_noise"](n, (3, 3), rng)
-    heart, sap = hex_linear(trees, HEARTWOOD), hex_linear(trees, SAPWOOD)
-    wood = heart + (sap - heart) * smooth(0.35, 0.8, rr)[..., None]
-    wood = wood * (0.82 + 0.12 * rings[..., None] + 0.1 * (fine[..., None] - 0.5))
-    wood = wood * (0.55 + 0.45 * smooth(0.0, 0.25, rr))[..., None]  # the rotted, darker heart
-    checks = numpy.zeros((n, n))
-    for _ in range(9):
-        angle = rng.uniform(-math.pi, math.pi)
-        width = rng.uniform(0.015, 0.035)
-        reach = rng.uniform(0.35, 0.85)
-        da = numpy.abs((a - angle + math.pi) % math.tau - math.pi)
-        checks = numpy.maximum(checks, (da < width * (1.2 - rr)) & (rr > 1 - reach))
-    wood = wood * (1 - 0.6 * checks[..., None])
-    bark = hex_linear(trees, OAK_BARK) * 0.6 * (0.8 + 0.4 * fine[..., None])
-    wood = numpy.where((rr > 0.93)[..., None], bark, wood)
-    # Weathered grey towards the outside, and ragged moss creeping in from part of the rim.
-    wood = wood * (1 - 0.15 * smooth(0.6, 0.95, rr))[..., None] + 0.03 * smooth(0.6, 0.95, rr)[..., None]
-    base = (rr - 0.9) * 0.9 + 0.06 * numpy.cos(a - 1.2) - 0.03
-    cover = moss_cover(trees, n, rng, base, 0.05, 0.05)
-    return mossed(trees, moss, scan, wood, cover, n, 0.9, (0.4, 0.8), rng)
-
-
-def rotten_cell(trees, n, rng):
-    """Punky rotten wood for hollow insides and roots: fibres along v, soft light and dark blotches."""
-    fibres = trees["periodic_noise"](n, (1.5, 50), rng)
-    blotch = trees["periodic_noise"](n, (40, 40), rng)
-    fine = trees["periodic_noise"](n, (3, 3), rng)
-    grey = 0.85 + 0.3 * (fibres - 0.5) + 0.35 * (blotch - 0.5) + 0.12 * (fine - 0.5)
-    return numpy.clip(grey, 0.2, 1.4)[..., None] * hex_linear(trees, ROTTEN)
-
-
-def soil_cell(trees, moss, scan, soil, n, rng):
-    """The root plate's earth, planar over the plate: ``v`` 1 is the old ground surface, its moss and humus on top."""
-    earth = tiled(soil, n, round(2.7 / SOIL_TILE), round(2.3 / SOIL_TILE))
-    grey = earth @ numpy.array([0.2126, 0.7152, 0.0722])
-    earth = (grey[..., None] * 0.8 + earth * 0.2) * hex_linear(trees, SOIL)  # the scan's leaf colours mostly out
-    v = (numpy.arange(n) + 0.5) / n
-    # Darker, damper earth low down; a band of black humus under the old surface.
-    earth = earth * (0.7 + 0.3 * v)[:, None, None]
-    humus = trees["periodic_noise"](n, (60, 6), rng) - 0.5
-    band = smooth(0.06, 0.0, numpy.abs(v[:, None] - 0.83 - 0.04 * humus))
-    earth = earth * (1 - 0.45 * band[..., None])
-    stones = trees["periodic_noise"](n, (5, 5), rng)
-    earth = numpy.where((stones > 0.8)[..., None], earth * 1.6 + 0.02, earth)
-    base = numpy.broadcast_to((v - 0.87)[:, None], (n, n))
-    cover = moss_cover(trees, n, rng, base, 0.05, 0.04)
-    return mossed(trees, moss, scan, earth, cover, n, 2.7, (0.7, 0.1), rng)
-
-
-def paint_atlas(trees, pines, moss, inputs):
-    """The atlas as float RGBA rows from the bottom (Blender's order), each cell wrapped into its gutter."""
-    inner = CELL - 2 * GUTTER
-    rng = numpy.random.RandomState(5730)
-    scan = moss_scan(moss, inputs["mossColour"])
-    soil = soil_scan(inputs["soil"])
-    furrowed = trees["furrowed_cell"](inputs["bark"], inner)
-    flaky = pines["flaky_cell"](trees, inner, rng)
-    flaky = 0.72 + (flaky - 0.72) * FLAKY_CONTRAST  # weathered: the plates' rims soften once the tree is down
-    silver = pines["deadwood_cell"](trees, inner, rng)
-    oak, pine, grey = hex_linear(trees, OAK_BARK), hex_linear(trees, PINE_BARK), hex_linear(trees, DEADWOOD)
-    cells = {
-        "oak-log": bark_with_band(trees, moss, scan, furrowed, oak, "oak-log", inner, rng),
-        "pine-log": bark_with_band(trees, moss, scan, flaky, pine, "pine-log", inner, rng),
-        "deadwood": bark_with_band(trees, moss, scan, silver, grey, "deadwood", inner, rng),
-        "end-grain": end_grain(trees, moss, scan, inner, rng),
-        "oak-stump": stump_bark(trees, moss, scan, furrowed, oak, "oak-stump", inner, rng),
-        "pine-stump": stump_bark(trees, moss, scan, furrowed, hex_linear(trees, PINE_STUMP_BARK), "pine-stump", inner, rng),
-        "rotten": rotten_cell(trees, inner, rng),
-        "soil": soil_cell(trees, moss, scan, soil, inner, rng),
-    }
-    width, height = ATLAS
-    pixels = numpy.ones((height, width, 4), dtype=numpy.float32)
-    for index, name in enumerate(CELLS):
-        row, col = divmod(index, 4)
-        tile = numpy.pad(to_srgb(cells[name]), ((GUTTER, GUTTER), (GUTTER, GUTTER), (0, 0)), mode="wrap")
-        pixels[row * CELL:(row + 1) * CELL, col * CELL:(col + 1) * CELL, :3] = tile
-    return pixels
-
-
-def atlas_image(trees, pines, moss, inputs):
-    width, height = ATLAS
-    image = bpy.data.images.new("greyhaven-deadwood", width, height, alpha=False)
-    image.pixels.foreach_set(paint_atlas(trees, pines, moss, inputs).ravel())
-    image.file_format = "PNG"
-    image.pack()
-    return image
-
-
-def cell_uv(cell, u, v):
-    """Map ``u``, ``v`` in 0..1 into the named cell, inside its gutter."""
-    row, col = divmod(CELLS.index(cell), 4)
-    width, height = ATLAS
-    inner = CELL - 2 * GUTTER
-    return ((col * CELL + GUTTER + u * inner) / width, (row * CELL + GUTTER + v * inner) / height)
-
-
-# ------------------------------------------------------------------------------------------------------------- meshes
-
-
-class Buffers:
-    """Vertices, faces and per-corner UVs; ``COLOR_0`` is shaded from the positions and normals at the end."""
+class Surface:
+    """Grids of points gathered into one mesh, with the ``Mask``'s R (own colour) and ``Wood`` per point."""
 
     def __init__(self):
-        self.verts, self.faces, self.uvs = [], [], []
+        self.points, self.uvs, self.own, self.wood, self.dark, self.faces, self.count = [], [], [], [], [], [], 0
 
-    def add(self, point):
-        self.verts.append(Vector(point))
-        return len(self.verts) - 1
+    def grid(self, points, uvs, own, wood, dark, flip=False):
+        """Add a (rows, columns) grid of points as quads; every array broadcasts to the grid."""
+        rows, columns = points.shape[:2]
+        index = np.arange(rows * columns).reshape(rows, columns) + self.count
+        quads = np.stack([index[:-1, :-1], index[:-1, 1:], index[1:, 1:], index[1:, :-1]], -1).reshape(-1, 4)
+        self.faces.append(quads[:, ::-1] if flip else quads)
+        flat = lambda a, k: np.broadcast_to(a, (rows, columns, k) if k else (rows, columns)).reshape((-1, k) if k else -1)
+        for store, value, k in ((self.points, points, 3), (self.uvs, uvs, 2), (self.own, own, 0), (self.wood, wood, 3), (self.dark, dark, 0)):
+            store.append(flat(value, k))
+        self.count += rows * columns
 
-    def face(self, indices, uvs):
-        self.faces.append(tuple(indices))
-        self.uvs.append(list(uvs))
-
-
-def frames(pts, fallback=Vector((1, 0, 0))):
-    """Per point: direction, ``n1`` (pointing down, so angle pi is the top) and ``n2``."""
-    out = []
-    up = Vector((0, 0, 1))
-    for i in range(len(pts)):
-        d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
-        down = -(up - d * up.dot(d))
-        if down.length < 0.2:
-            down = fallback - d * fallback.dot(d)
-        down.normalize()
-        out.append((d, down, d.cross(down)))
-    return out
-
-
-def lying_tube(buf, pts, radii, sides, cell, rng, *, lump=0.0, inward=False, caps=(None, None), cap_cell="end-grain", strip=None, v_range=None):
-    """A tube along ``pts`` with its texture's middle on top; ``caps`` is ``'broken'``, ``'flat'`` or None per end.
-
-    The texture repeats every ``max(circumference, 0.6)`` metres along the tube; faces never cross a repeat."""
-    fr = frames(pts)
-    circumference = math.tau * max(radii)
-    span = max(circumference, 0.6)
-    u_span = min(1.0, circumference / span)
-    s_of = [0.0]
-    for i in range(1, len(pts)):
-        s_of.append(s_of[-1] + (pts[i] - pts[i - 1]).length)
-    bumps = [[1.0 + lump * rng.uniform(-1, 1) for _ in range(sides)] for _ in pts]
-    rings = []
-    for p, r, (d, n1, n2), bump in zip(pts, radii, fr, bumps):
-        ring = []
-        for k in range(sides):
-            a = math.tau * k / sides
-            ring.append(buf.add(p + (n1 * math.cos(a) + n2 * math.sin(a)) * r * bump[k]))
-        rings.append(ring)
-    total = s_of[-1]
-    for i in range(len(rings) - 1):
-        v_a, v_b = s_of[i] / span, s_of[i + 1] / span
-        base = math.floor(v_a + 1e-6)
-        v0, v1 = v_a - base, v_b - base
-        if v1 > 1.0:
-            v0, v1 = max(0.0, 1.0 - (v_b - v_a)), 1.0
-        if v_range is not None:
-            # A short stub on a stump cell: its length within ``v_range``, below the stump cell's moss.
-            v0, v1 = (v_range[0] + (v_range[1] - v_range[0]) * s_of[j] / total for j in (i, i + 1))
-        seg_cell = cell
-        if strip is not None and (s_of[i] + s_of[i + 1]) / 2 > total * (1 - strip[0]):
-            seg_cell = strip[1]
-        for k in range(sides):
-            k2 = (k + 1) % sides
-            u0, u1 = k / sides * u_span, (k + 1) / sides * u_span
-            face = (rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k])
-            uvs = [cell_uv(seg_cell, u0, v0), cell_uv(seg_cell, u1, v0), cell_uv(seg_cell, u1, v1), cell_uv(seg_cell, u0, v1)]
-            if inward:
-                face, uvs = face[::-1], uvs[::-1]
-            buf.face(face, uvs)
-    for end, kind in ((0, caps[0]), (len(pts) - 1, caps[1])):
-        if kind:
-            cap(buf, rings[end], pts[end], radii[end], fr[end][0] * (1 if end else -1), kind, sides, rng, cap_cell)
-    return rings
+    def object(self, name, material, collection):
+        points, uvs, wood = (np.concatenate(a) for a in (self.points, self.uvs, self.wood))
+        own, dark, faces = np.concatenate(self.own), np.concatenate(self.dark), np.concatenate(self.faces)
+        mesh = bpy.data.meshes.new(name)
+        mesh.vertices.add(len(points))
+        mesh.vertices.foreach_set("co", points.ravel())
+        mesh.loops.add(faces.size)
+        mesh.polygons.add(len(faces))
+        mesh.loops.foreach_set("vertex_index", faces.ravel())
+        mesh.polygons.foreach_set("loop_start", np.arange(len(faces)) * 4)
+        mesh.update(calc_edges=True)
+        mesh.uv_layers.new(name="UVMap").data.foreach_set("uv", uvs[faces.ravel()].ravel())
+        mask = np.stack([own, dark, np.zeros(len(own)), np.zeros(len(own))], -1)
+        for attribute, values in (("Mask", mask), ("Wood", np.concatenate([wood, np.ones((len(wood), 1))], -1))):
+            mesh.color_attributes.new(attribute, "FLOAT_COLOR", "POINT").data.foreach_set("color", values.astype(np.float32).ravel())
+        mesh.polygons.foreach_set("use_smooth", np.ones(len(faces), dtype=bool))
+        mesh.materials.append(material)
+        # Close the seam round the trunk, where the rings meet the ends, and an end's middle; the UVs stay per corner.
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-6)
+        bm.to_mesh(mesh)
+        bm.free()
+        mesh.update()
+        obj = bpy.data.objects.new(name, mesh)
+        collection.objects.link(obj)
+        return obj
 
 
-def cap(buf, ring, centre, radius, outward, kind, sides, rng, cell):
-    """Close a tube end with its own vertices (so it shades apart from the side), a jagged break or a flat face."""
-    copies = []
-    for k, index in enumerate(ring):
-        point = buf.verts[index].copy()
-        if kind == "broken":
-            point += outward * radius * rng.uniform(-0.08, 0.3)
-            buf.verts[index] = point.copy()
-        copies.append(buf.add(point))
-    lift = radius * (rng.uniform(0.05, 0.3) if kind == "broken" else 0.0)
-    middle = buf.add(centre + outward * lift)
-    a0 = rng.uniform(0, math.tau)
-    for k in range(sides):
-        k2 = (k + 1) % sides
-        a, b = math.tau * k / sides + a0, math.tau * (k + 1) / sides + a0
-        uv = [cell_uv(cell, 0.5 + 0.47 * math.cos(a), 0.5 + 0.47 * math.sin(a)), cell_uv(cell, 0.5 + 0.47 * math.cos(b), 0.5 + 0.47 * math.sin(b)), cell_uv(cell, 0.5, 0.5)]
-        tri = (copies[k], copies[k2], middle)
-        # Wind it to face ``outward``.
-        n = (buf.verts[tri[1]] - buf.verts[tri[0]]).cross(buf.verts[tri[2]] - buf.verts[tri[0]])
-        if n.dot(outward) < 0:
-            tri, uv = tri[::-1], uv[::-1]
-        buf.face(tri, uv)
+def shards(kit, x, y, radius, jag, seed):
+    """How far a torn end stands out (m) at each point of the cross-section: splinters of random length, longest on one
+    side, each sloping off, with fibres on them. The second value is a splinter's own tone, 0 to 1."""
+    points = np.stack([x, y, np.zeros_like(x)], -1).reshape(-1, 3)
+    warped = points + 0.05 * radius * np.stack([kit.fbm(points, 6 / radius, 2, seed + k) for k in range(3)], -1)
+    first, second, tone = kit.relief["cells"](warped * (1, 1, 0) + (0, 0, 0.31), 0.3 * radius, seed)
+    long = kit.smoothstep(0.35, 1.0, tone) * jag * radius
+    side = 0.5 + 0.5 * (points[:, 0] * math.cos(seed) + points[:, 1] * math.sin(seed)) / radius
+    height = long * (0.25 + 0.75 * side) * (1 - 0.55 * first / (0.3 * radius)) + 0.12 * jag * radius * side
+    height += 0.03 * radius * kit.fbm(points, 9 / radius, 2, seed + 5)
+    height -= 0.05 * radius * (1 - kit.smoothstep(0.0, 0.03 * radius, second - first))
+    return height.reshape(x.shape), tone.reshape(x.shape)
 
 
-def bowed_line(start, end, segs, bend, rng, lift=0.0):
-    """Points from ``start`` to ``end`` bowing sideways by ``bend`` metres, with a little wander."""
-    d = end - start
-    side = Vector((-d.y, d.x, 0)).normalized() if Vector((d.x, d.y)).length > 1e-4 else Vector((1, 0, 0))
-    phase = rng.uniform(0.3, 0.7)
-    points = []
-    for i in range(segs + 1):
-        t = i / segs
-        bow = math.sin(math.pi * t) * bend * (1 if phase > 0.5 else -1)
-        wander = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), 0)) * bend * 0.12 if 0 < i < segs else Vector()
-        points.append(start + d * t + side * bow + wander + Vector((0, 0, lift * math.sin(math.pi * t))))
-    return points
+def end_grain(kit, x, y, radius, tone, seed):
+    """A torn end's colour: growth rings round a darker heart, cracks from it, each splinter a little its own."""
+    points = np.stack([x, y, np.zeros_like(x)], -1).reshape(-1, 3)
+    r = (np.hypot(points[:, 0], points[:, 1]) / radius).reshape(x.shape)
+    wobble = 0.06 * kit.fbm(points, 3 / radius, 3, seed + 7).reshape(x.shape)
+    rings = 0.5 + 0.5 * np.cos((r + wobble) * radius / 0.017 * math.tau)
+    angle = np.arctan2(y, x)
+    cracks = np.zeros(x.shape)
+    rng = random.Random(seed)
+    for _ in range(8):
+        at, reach = rng.uniform(-math.pi, math.pi), rng.uniform(0.4, 1.0)
+        away = np.abs((angle - at + 0.25 * wobble * 10 + math.pi) % math.tau - math.pi) * np.maximum(r, 0.05) * radius
+        cracks = np.maximum(cracks, (1 - kit.smoothstep(0.002, 0.007, away)) * (r < reach))
+    heart, sap = kit.linear(HEART), kit.linear(BARE)
+    colour = heart + (sap - heart) * kit.smoothstep(0.3, 0.85, r + wobble)[..., None]
+    light = (0.62 + 0.3 * rings + 0.35 * (tone - 0.5)) * (0.5 + 0.5 * kit.smoothstep(0.0, 0.3, r)) * (1 - 0.65 * cracks)
+    return colour * np.clip(light, 0.12, 1.3)[..., None]
 
 
-def stub_branches(buf, spec, pts, radii, rng, sides):
-    """Short snapped branch stubs on the upper half of a log."""
-    count = spec["stubs"]
-    for _ in range(count):
-        i = rng.randint(1, len(pts) - 3)
-        d = (pts[i + 1] - pts[i]).normalized()
-        a = rng.uniform(math.pi * 0.55, math.pi * 1.45)  # round the top half (pi is the top)
-        _, n1, n2 = frames(pts)[i]
-        out = (n1 * math.cos(a) + n2 * math.sin(a)).normalized()
-        direction = (out + d * rng.uniform(0.2, 0.7)).normalized()
-        r0 = radii[i] * rng.uniform(0.22, 0.35)
-        start = pts[i] + out * radii[i] * 0.6
-        length = r0 * rng.uniform(2.0, 4.5) + radii[i] * 0.4
-        stub = [start + direction * length * t for t in (0.0, 0.5, 1.0)]
-        lying_tube(buf, stub, [r0 * 1.2, r0 * 0.85, r0 * 0.7], max(3, sides), spec["bark"].replace("log", "stump"), rng, caps=(None, "broken"), v_range=(0.05, 0.4))
+def tube(kit, surface, cfg, axis, bark, heights, *, start="torn", end="torn", flare=None):
+    """A trunk along ``axis(t)`` (t 0 to 1: the centre and two directions across, per point) of radius ``cfg['radius']``
+    tapering to ``taper``: bark moved by its height map, bare patches (``bare``, a share), and each end ``torn``, ``flat``
+    or ``open``. ``hollow`` is the inside's share of the radius, open at both ends."""
+    seed, length, radius = cfg["seed"], cfg["length"], cfg["radius"]
+    cell = cfg.get("cell", CELL)
+    columns = max(24, math.ceil(math.tau * radius / cell))
+    rows = max(8, math.ceil(length / cell))
+    theta = np.linspace(0, math.tau, columns + 1)
+    theta[-1] = 0.0  # the seam's two sides are the same points; the UVs run on
+    turn = np.linspace(0, 1, columns + 1)
+    cos, sin = np.cos(theta), np.sin(theta)
+    jag, lump = cfg["jag"], cfg["lump"]
+    taper = lambda t: 1 - (1 - cfg["taper"]) * t
 
+    def radial(t, angle_cos, angle_sin):
+        """The trunk's own shape before its bark: lumps and the root flare, as a share of the radius."""
+        where = np.stack(np.broadcast_arrays(angle_cos * 1.1, angle_sin * 1.1, t * length / radius * 0.55), -1)
+        shape = 1 + lump * 1.6 * kit.fbm(where.reshape(-1, 3), 1.0, 2, seed + 11).reshape(where.shape[:-1])
+        return shape * taper(t) * (flare(t) if flare else 1)
 
-def build_log(buf, spec, share, rng):
-    length, radius = spec["length"], spec["radius"]
-    rings = max(3, round(length / spec["ring"] * share["rings"]))
-    sides = max(5, round(spec["sides"] * share["sides"]))
-    start, end = Vector((-length / 2, 0, 0)), Vector((length / 2, 0, 0))
-    pts = bowed_line(start, end, rings, spec["bend"], rng)
-    radii = []
-    for p in pts:
-        t = (p.x + length / 2) / length
-        radii.append(radius * (1 - (1 - spec["taper"]) * t) * (1 + 0.04 * math.sin(t * 17 + spec["seed"])))
-    # Rest on the ground: each ring sinks a little into it.
-    for p, r in zip(pts, radii):
-        p.z = r * 0.88
-    strip = (spec["strip"], "deadwood") if spec["strip"] else None
-    hollow = spec.get("hollow")
-    lying_tube(buf, pts, radii, sides, spec["bark"], rng, lump=spec["lump"] * share["sides"], strip=strip,
-               caps=(None, None) if hollow else ("broken", "broken"))
-    if hollow:
-        inner = [r * hollow for r in radii]
-        inner_pts = [p + Vector((0, 0, -r * 0.08)) for p, r in zip(pts, radii)]
-        lying_tube(buf, inner_pts, inner, sides, "rotten", rng, lump=0.08, inward=True)
-        rims(buf, pts, radii, inner_pts, inner, sides)
-    if share["stubs"]:
-        stub_branches(buf, spec, pts, radii, rng, round(6 * share["sides"]))
-    return pts, radii
+    across = lambda share: (cos * radius * share, sin * radius * share)
+    torn = {}
+    for which, kind, at in (("start", start, 0.0), ("end", end, 1.0)):
+        torn[which] = (lambda x, y, s=seed + (101 if which == "start" else 202): shards(kit, x, y, radius, jag, s)) if kind == "torn" else (
+            lambda x, y: (np.zeros_like(x), np.full_like(x, 0.5)))
+    lead, _ = torn["start"](*across(1.0))
+    trail, _ = torn["end"](*across(1.0))
+    t = np.linspace(0, 1, rows + 1)[:, None]
+    along = -lead + t * (length + lead + trail)  # metres from the start; the ends' splinters stretch the rows
 
+    def place(along_metres, x, y):
+        centre, one, two = axis(along_metres / length)
+        return centre + one * x[..., None] + two * y[..., None]
 
-def rims(buf, pts, radii, inner_pts, inner, sides):
-    """The hollow log's two open ends: a broken ring of end grain between the bark and the rotten inside."""
-    for end, sign in ((0, -1), (len(pts) - 1, 1)):
-        fr = frames(pts)[end]
-        d, n1, n2 = fr
-        outer_ring, inner_ring = [], []
-        for k in range(sides):
-            a = math.tau * k / sides
-            jag = (0.5 + 0.5 * math.sin(k * 2.7 + end)) * 0.12 * radii[end]
-            outer_ring.append(buf.add(pts[end] + (n1 * math.cos(a) + n2 * math.sin(a)) * radii[end] + d * sign * jag))
-            inner_ring.append(buf.add(inner_pts[end] + (n1 * math.cos(a) + n2 * math.sin(a)) * inner[end] + d * sign * jag * 0.4))
-        for k in range(sides):
-            k2 = (k + 1) % sides
-            a, b = math.tau * k / sides, math.tau * (k + 1) / sides
-            face = [outer_ring[k], outer_ring[k2], inner_ring[k2], inner_ring[k]]
-            uvs = [cell_uv("end-grain", 0.5 + 0.47 * math.cos(a), 0.5 + 0.47 * math.sin(a)), cell_uv("end-grain", 0.5 + 0.47 * math.cos(b), 0.5 + 0.47 * math.sin(b)),
-                   cell_uv("end-grain", 0.5 + 0.33 * math.cos(b), 0.5 + 0.33 * math.sin(b)), cell_uv("end-grain", 0.5 + 0.33 * math.cos(a), 0.5 + 0.33 * math.sin(a))]
-            n = (buf.verts[face[1]] - buf.verts[face[0]]).cross(buf.verts[face[3]] - buf.verts[face[0]])
-            if n.dot(d * sign) < 0:
-                face, uvs = face[::-1], uvs[::-1]
-            buf.face(face, uvs)
+    # The outside: the wood, and the bark on it where it has not come off.
+    repeats = max(1, round(math.tau * radius / BARKS[bark]["tile"]))
+    u, v = np.broadcast_to(turn * repeats, along.shape), along / BARKS[bark]["tile"]
+    share = np.clip(along / length, 0, 1)
+    shape = radial(share, cos, sin)
+    # Long, narrow patches: bark comes off along the trunk.
+    where = np.stack(np.broadcast_arrays(cos * radius * 3.4, sin * radius * 3.4, along * 1.1), -1).reshape(-1, 3)
+    patches = kit.fbm(where, 1.0, 5, seed + 21).reshape(along.shape)
+    nearest_end = np.minimum(along + lead, length + trail - along) / radius
+    if start != "torn":
+        nearest_end = (length + trail - along) / radius
+    # The bark goes first where the wood tore.
+    bare = kit.smoothstep(0.0, 0.05, patches + (cfg["bare"] - 0.5) * 1.1 + 0.35 * (1 - kit.smoothstep(0.0, 0.5, nearest_end)))
+    grain = np.stack(np.broadcast_arrays(cos * radius * 75, sin * radius * 75, along * 3.0), -1).reshape(-1, 3)
+    fibres = kit.fbm(grain, 1.0, 2, seed + 31).reshape(along.shape)
+    streaks = kit.fbm(grain * (0.12, 0.12, 0.4), 1.0, 3, seed + 32).reshape(along.shape)
+    depth = min(BARKS[bark]["depth"], 0.1 * radius)
+    bark_height = depth * (0.35 + heights.at(u, v))
+    outer = radius * shape + (1 - bare) * bark_height + bare * (0.004 * fibres * min(1, radius / 0.3) - 0.2 * depth)
+    silver = kit.linear(BARE) * np.clip(0.72 + 0.3 * fibres + 0.7 * streaks, 0.25, 1.3)[..., None]
+    surface.grid(place(along, cos * outer, sin * outer), np.stack([u, v], -1), bare, silver, 0.0, flip=False)
 
+    inner = None
+    if cfg.get("hollow"):
+        ridges = kit.fbm(np.stack(np.broadcast_arrays(cos * 5, sin * 5, along * 0.9), -1).reshape(-1, 3), 1.0, 4, seed + 41).reshape(along.shape)
+        inner = radius * shape * cfg["hollow"] * (1 + 0.16 * ridges)
+        depth_in = kit.smoothstep(0.0, 1.6, nearest_end)
+        rotten = kit.linear(ROTTEN) * np.clip(0.9 + 1.1 * ridges, 0.25, 1.8)[..., None]
+        surface.grid(place(along, cos * inner, sin * inner), np.stack([u, v], -1), 1.0, rotten, 0.35 + 0.65 * depth_in, flip=True)
 
-BURY = 0.25  # metres of stump and root plate below the ground
-
-
-def build_stump(buf, spec, share, rng, root_flare):
-    """An upright stump with a lobed root flare buried below the ground and a jagged, splintered break on top."""
-    height, radius = spec["height"], spec["radius"]
-    sides = max(6, round(spec["sides"] * share["sides"]))
-    sides -= sides % spec["repeats"]
-    rings = max(3, round(spec["rings"] * share["rings"]))
-    per = sides // spec["repeats"]
-    lean = Vector((rng.uniform(-0.04, 0.04), rng.uniform(-0.04, 0.04), 0))
-    phase = rng.uniform(0, math.tau)
-    # Continuous angular detail keeps the same broken edge when the sample count changes.
-    def break_height(a):
-        return (.22 + .13 * math.sin(2 * a) + .08 * math.cos(5 * a + phase)
-                + .47 * (.5 + .5 * math.cos(3 * a + phase)) ** 9
-                + .11 * (.5 + .5 * math.sin(17 * a)) ** 3)
-
-    grid = []
-    for i in range(rings + 1):
-        t = i / rings
-        z = -BURY + (height + BURY) * t
-        ring = []
-        for k in range(sides):
-            a = math.tau * k / sides
-            r = radius * root_flare(a, z, radius, spec["roots"], phase)
-            r *= 1 + .042 * math.sin(3 * a + phase + t) + .023 * math.sin(9 * a - t)
-            top = z + break_height(a) * spec["jag"] * radius * t ** 5
-            ring.append(buf.add(Vector((math.cos(a) * r, math.sin(a) * r, top)) + lean * (z + BURY)))
-        grid.append(ring)
-    top_z = height + spec["jag"] * radius
-    for i in range(rings):
-        for k in range(sides):
-            k2 = (k + 1) % sides
-            u0, u1 = (k % per) / per, (k % per + 1) / per
-            za, zb = [(buf.verts[grid[j][k]].z + BURY) / (top_z + BURY) for j in (i, i + 1)]
-            zc, zd = [(buf.verts[grid[j][k2]].z + BURY) / (top_z + BURY) for j in (i, i + 1)]
-            buf.face((grid[i][k], grid[i][k2], grid[i + 1][k2], grid[i + 1][k]),
-                     [cell_uv(spec["bark"], u0, za), cell_uv(spec["bark"], u1, zc), cell_uv(spec["bark"], u1, zd), cell_uv(spec["bark"], u0, zb)])
-    # Roll bark into a chipped lip and a shallow, recessed end-grain bowl.
-    centre = Vector((0, 0, height)) + lean * (height + BURY)
-    middle = buf.add(centre - Vector((0, 0, radius * .08)))
-    outer = grid[-1]
-    last = 1.0
-
-    def grain(k, scale):
-        a = math.tau * k / sides
-        return cell_uv("end-grain", .5 + .47 * scale * math.cos(a), .5 + .47 * scale * math.sin(a))
-
-    for scale, relief in ((.93, .97), (.82, .5), (.61, .15)):
-        inner = []
-        for index in grid[-1]:
-            delta = buf.verts[index] - centre
-            delta.xy *= scale
-            delta.z = delta.z * relief - radius * .06 * (1 - relief)
-            inner.append(buf.add(centre + delta))
-        for k in range(sides):
-            j = (k + 1) % sides
-            buf.face((outer[k], outer[j], inner[j], inner[k]),
-                     [grain(k, last), grain(j, last), grain(j, scale), grain(k, scale)])
-        outer, last = inner, scale
-    for k in range(sides):
-        j = (k + 1) % sides
-        buf.face((outer[k], outer[j], middle), [grain(k, last), grain(j, last), grain(0, 0)])
-    return grid
-
-
-def build_plate(buf, spec, share, rng):
-    """The upturned root plate: a lumpy disc of earth standing in the YZ plane, roots snapped off round its rim, and
-    the stub of the fallen trunk leaving towards +X."""
-    width, height, thick, bury = spec["width"], spec["height"], spec["thick"], spec["bury"]
-    sectors = max(8, round(spec["sectors"] * share["sides"]))
-    bands = max(2, round(spec["bands"] * share["rings"] * 2) // 2)
-    cy, cz = 0.0, height / 2 - bury
-    rim = [1 + 0.12 * math.sin(3 * math.tau * k / sectors + 1) + 0.08 * rng.uniform(-1, 1) for k in range(sectors)]
-
-    def point(face_sign, band, k):
-        a = math.tau * k / sectors
-        t = band / bands
-        jitter = 1 + (0.1 * rng.uniform(-1, 1) if 0 < band < bands else 0.0)
-        ry, rz = width / 2 * rim[k] * t * jitter, height / 2 * rim[k] * t * jitter
-        y, z = cy + math.cos(a) * ry, cz + math.sin(a) * rz
-        bulge = thick * (0.5 + 0.5 * (1 - t ** 2)) * (1 + 0.25 * rng.uniform(-1, 1))
-        return Vector((face_sign * bulge, y, max(-bury, z)))
-
-    def uv(p):
-        return cell_uv("soil", min(1, max(0, (p.y + width / 2) / width)), min(1, max(0, (p.z + bury) / height)))
-
-    rims_ = {}
-    for face_sign in (-1, 1):
-        centre = buf.add(point(face_sign, 0, 0))
-        grid = [[buf.add(point(face_sign, b, k)) for k in range(sectors)] for b in range(1, bands + 1)]
-        rims_[face_sign] = grid[-1]
-        for k in range(sectors):
-            k2 = (k + 1) % sectors
-            # ``k`` runs counter-clockwise about +X, so this order faces +X: reversed on the -X face.
-            tri = [centre, grid[0][k], grid[0][k2]]
-            if face_sign < 0:
-                tri = tri[::-1]
-            buf.face(tri, [uv(buf.verts[i]) for i in tri])
-            for b in range(bands - 1):
-                quad = [grid[b][k], grid[b + 1][k], grid[b + 1][k2], grid[b][k2]]
-                if face_sign < 0:
-                    quad = quad[::-1]
-                buf.face(quad, [uv(buf.verts[i]) for i in quad])
-    # The rim joins the two faces; the earth there is torn and ragged. The soil cell tiles across, so the rim runs
-    # along ``u`` by its own length, every face kept inside one repeat.
-    along = 0.0
-    for k in range(sectors):
-        k2 = (k + 1) % sectors
-        quad = [rims_[-1][k2], rims_[1][k2], rims_[1][k], rims_[-1][k]]
-        step = (buf.verts[rims_[1][k2]] - buf.verts[rims_[1][k]]).length / width
-        u0 = along - math.floor(along)
-        u1 = u0 + step
-        if u1 > 1.0:
-            u0, u1 = 1.0 - step, 1.0
-        along += step
-
-        def rim_uv(index, u):
-            p = buf.verts[index]
-            return cell_uv("soil", u, min(1, max(0, (p.z + bury) / height + p.x / height * 0.6)))
-        buf.face(quad, [rim_uv(quad[0], u1), rim_uv(quad[1], u1), rim_uv(quad[2], u0), rim_uv(quad[3], u0)])
-    # Roots: half sunk into either face, running out from near the middle, curving, past the rim where they snapped
-    # and droop. Faraway levels keep the thickest.
-    root_sides = max(3, round(5 * share["sides"]))
-    segs = max(2, round(5 * share["rings"]))
-    count = round(spec["roots"] * share["roots"])
-    made = 0
-    for j in range(spec["roots"]):
-        a = math.tau * (j + rng.uniform(-0.35, 0.35)) / spec["roots"]
-        face_sign = 1 if j % 3 == 0 else -1
-        r0 = rng.uniform(0.035, 0.085) * (1.3 if j < count // 2 else 1.0)
-        reach = rng.uniform(1.0, 1.3)
-        curl = rng.uniform(-0.5, 0.5)
-        start_t = rng.uniform(0.15, 0.4)
-        if made >= count or math.sin(a) * height / 2 * reach + cz < 0.1:
+    for which, kind, row in (("start", start, 0), ("end", end, -1)):
+        if kind == "open":
             continue
-        made += 1
-        pts, radii = [], []
-        for i in range(segs + 1):
-            t = start_t + (reach - start_t) * i / segs
-            aa = a + curl * (t - start_t)
-            y, z = cy + math.cos(aa) * width / 2 * t, cz + math.sin(aa) * height / 2 * t
-            beyond = max(0.0, t - 0.95)
-            bulge = thick * (0.5 + 0.5 * (1 - min(t, 1.0) ** 2))
-            pts.append(Vector((face_sign * (bulge + r0 * 0.1 - beyond * 0.6), y, z - beyond * 1.4)))
-            radii.append(r0 * (1 - 0.7 * i / segs))
-        lying_tube(buf, pts, radii, root_sides, "rotten", rng, caps=(None, "broken"))
-    # The trunk's stub: from inside the plate out towards +X, snapped where the trunk tore away.
-    trunk = spec["trunk"]
-    rings = max(2, round(4 * share["rings"]))
-    stub = [Vector((thick * 0.2 + trunk["length"] * i / rings, 0, cz - 0.15 - 0.15 * i / rings)) for i in range(rings + 1)]
-    radii = [trunk["radius"] * (1.25 - 0.25 * i / rings) for i in range(rings + 1)]
-    lying_tube(buf, stub, radii, max(6, round(14 * share["sides"])), "oak-log", rng, caps=(None, "broken"))
-    return (cy, cz, rim, sectors)
+        # From the rim to the middle (or the hollow's rim), on the torn surface.
+        edge, stop = outer[row], (inner[row] if inner is not None else np.zeros(columns + 1))
+        steps = max(4, math.ceil(float((edge - stop).max()) / cell))
+        s = np.linspace(0, 1, steps + 1)[:, None]
+        reach = edge + (stop - edge) * s
+        x, y = cos * reach, sin * reach
+        out, tone = torn[which](x * radius / np.maximum(edge, 1e-6), y * radius / np.maximum(edge, 1e-6))
+        rim_out, _ = torn[which](*across(1.0))
+        out = np.where(s == 0, rim_out, out)
+        if inner is not None:
+            out = out + (rim_out - out) * s  # the inside's rows end where the outside's do
+        at = -out if which == "start" else length + out
+        colour = end_grain(kit, x, y, radius, tone, seed + 51) if kind == "torn" else np.broadcast_to(kit.linear(ROTTEN), (*x.shape, 3))
+        surface.grid(place(at, x, y), np.stack([np.broadcast_to(u[row], x.shape), np.broadcast_to(s, x.shape)], -1), 1.0, colour, 0.0, flip=which == "start")
 
 
-def build_branches(buf, spec, share, rng, level):
-    """A pile (heaped, crossing) or a scatter (flat on the ground) of fallen branches with forked twigs."""
-    pile = spec["kind"] == "pile"
-    items = []
-    for _ in range(spec["count"]):
-        length = rng.uniform(*spec["length"])
-        radius = rng.uniform(*spec["radius"])
-        sx, sy = spec["spread"]
-        angle = rng.uniform(0, math.pi)
-        cx, cy = rng.uniform(-sx, sx) * 0.7, rng.uniform(-sy, sy) * 0.7
-        items.append((length, radius, angle, cx, cy, rng.random(), rng.random(), [rng.random() for _ in range(8)]))
-    # Thick branches first: they lie at the bottom of the pile.
-    items.sort(key=lambda item: -item[1])
-    if level == 2:
-        items = items[:max(3, len(items) * 2 // 5)]
-    for n, (length, radius, angle, cx, cy, tilt, pick, r) in enumerate(items):
-        local = random.Random(int(r[0] * 1e6))
-        d = Vector((math.cos(angle), math.sin(angle), 0))
-        centre = Vector((cx, cy, 0))
-        if pile:
-            # Higher in the middle of the heap and for later (thinner) branches; each tilts across it.
-            rise = spec["heap"] * (1 - min(1.0, centre.length / max(spec["spread"]))) * (0.3 + 0.7 * n / len(items))
-            a = centre - d * length / 2 + Vector((0, 0, rise * (0.4 + 0.6 * tilt)))
-            b = centre + d * length / 2 + Vector((0, 0, rise * (1.2 - 0.6 * tilt)))
-            a.z, b.z = max(a.z, radius), max(b.z, radius)
-        else:
-            a, b = centre - d * length / 2 + Vector((0, 0, radius)), centre + d * length / 2 + Vector((0, 0, radius))
-        segs = max(1, round(4 * share["rings"]))
-        pts = bowed_line(a, b, segs, length * 0.09, local)
-        radii = [radius * (1 - 0.5 * i / segs) for i in range(segs + 1)]
-        sides = max(3, round(6 * share["sides"]))
-        cell = "deadwood" if pick < 0.35 else "oak-log"
-        lying_tube(buf, pts, radii, sides, cell, local, caps=("broken", None) if level == 0 else (None, None))
-        if share["stubs"]:
-            for t in range(spec["twigs"]):
-                i = local.randint(1, max(1, segs - 1))
-                side = Vector((-d.y, d.x, 0)) * (1 if t % 2 else -1)
-                fork = (d * local.uniform(0.6, 1.0) + side * local.uniform(0.5, 0.9) + Vector((0, 0, 0.15 if pile else 0.0))).normalized()
-                tl = length * local.uniform(0.25, 0.45)
-                start = pts[i]
-                end = start + fork * tl
-                if not pile:
-                    end.z = radii[i] * 0.5
-                lying_tube(buf, [start, start.lerp(end, 0.5), end], [radii[i] * 0.55, radii[i] * 0.4, radii[i] * 0.2], 3, cell, local)
+def lying(cfg):
+    """A log's axis along X, bowed sideways, each point sunk an eighth of its radius into the ground."""
+    length, bend = cfg["length"], cfg["bend"]
+
+    def axis(t):
+        inside = np.clip(t, 0, 1)
+        radius = cfg["radius"] * (1 - (1 - cfg["taper"]) * inside)
+        centre = np.stack([(t - 0.5) * length, bend * np.sin(math.pi * inside) - bend / 2, radius * 0.86], -1)
+        return centre, np.array([0.0, 0.0, -1.0]), np.array([0.0, 1.0, 0.0])
+    return axis
 
 
-# ------------------------------------------------------------------------------------------------------------ collision
+def standing(cfg):
+    """A stump's axis: up from ``BURY`` below the ground, leaning a little."""
+    rng = random.Random(cfg["seed"])
+    lean = np.array([rng.uniform(-0.07, 0.07), rng.uniform(-0.07, 0.07), 1.0])
+
+    def axis(t):
+        return (t * cfg["length"])[..., None] * lean + (0, 0, -BURY), np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0])
+    return axis
 
 
-def tube_collision(centres, radii):
-    """A closed, outward-wound 8-sided tube through ``centres`` (Blender axes) as glTF vertices and triangles."""
-    verts, tris = [], []
-    for c, (d, n1, n2), r in zip(centres, frames(centres, Vector((0, 1, 0))), radii):
-        for k in range(COLLISION_SIDES):
-            a = math.tau * k / COLLISION_SIDES
-            verts.append(c + (n1 * math.cos(a) + n2 * math.sin(a)) * r)
-    for i in range(len(centres) - 1):
-        for k in range(COLLISION_SIDES):
-            a, b = i * COLLISION_SIDES + k, i * COLLISION_SIDES + (k + 1) % COLLISION_SIDES
-            c, d = a + COLLISION_SIDES, b + COLLISION_SIDES
-            tris += [[a, b, d], [a, d, c]]
-    first, last = len(verts), len(verts) + 1
-    verts += [centres[0].copy(), centres[-1].copy()]
-    end = (len(centres) - 1) * COLLISION_SIDES
-    for k in range(COLLISION_SIDES):
-        k2 = (k + 1) % COLLISION_SIDES
-        tris += [[first, k2, k], [last, end + k, end + k2]]
-    return verts, tris
+def between(path, radii):
+    """An axis through ``path``'s points (n, 3), with directions across that do not twist."""
+    path = np.asarray(path, dtype=float)
+    knots = np.linspace(0, 1, len(path))
+    tangent = np.gradient(path, axis=0)
+    tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
+    side = np.cross(tangent[0], (0.31, 0.17, 0.93))
+    sides = []
+    for d in tangent:
+        side = side - d * (side @ d)
+        side /= np.linalg.norm(side)
+        sides.append(side)
+    sides = np.array(sides)
+    others = np.cross(tangent, sides)
+
+    def axis(t):
+        read = lambda a: np.stack([np.interp(t, knots, a[:, k]) for k in range(3)], -1)
+        swell = np.interp(t, knots, radii)[..., None]
+        beyond = (t - np.clip(t, 0, 1))[..., None] * np.linalg.norm(np.diff(path, axis=0), axis=1).sum()
+        return read(path) + read(tangent) * beyond, read(sides) * swell, read(others) * swell
+    return axis
 
 
-def oriented(verts, tris):
-    """Flip every triangle if the closed mesh encloses negative volume (so it winds outward)."""
-    volume = sum(verts[a].dot(verts[b].cross(verts[c])) for a, b, c in tris)
-    return tris if volume > 0 else [[a, c, b] for a, b, c in tris]
+def sculpt_tube(kit, name, cfg):
+    """The hollow log's and the stumps' source."""
+    surface = Surface()
+    heights = Heights(kit.inputs[f"{cfg['bark']}Height"])
+    material = bark_material(kit, cfg["bark"])
+    if cfg.get("stands"):
+        full = {**cfg, "length": cfg["length"] + BURY}
+        phase = random.Random(cfg["seed"]).uniform(0, math.tau)
+        columns = max(24, math.ceil(math.tau * cfg["radius"] / CELL))
+        angles = np.linspace(0, math.tau, columns + 1)
+        angles[-1] = 0.0
 
-
-def gltf_mesh(parts):
-    verts, tris = [], []
-    for v, t in parts:
-        t = oriented(v, t)
-        base = len(verts)
-        verts += v
-        tris += [[a + base, b + base, c + base] for a, b, c in t]
-    return {"shape": "triangle-mesh", "vertices": [[round(p.x, 3), round(p.z, 3), round(-p.y, 3)] for p in verts], "triangles": tris}
-
-
-def sample(points, values, count):
-    """``count`` evenly spaced samples along a polyline (by index) and its per-point values."""
-    out_p, out_v = [], []
-    for i in range(count):
-        t = i / (count - 1) * (len(points) - 1)
-        j = min(int(t), len(points) - 2)
-        f = t - j
-        out_p.append(points[j].lerp(points[j + 1], f))
-        out_v.append(values[j] + (values[j + 1] - values[j]) * f)
-    return out_p, out_v
-
-
-def collision_for(spec, shape):
-    kind = spec["kind"]
-    if kind == "log":
-        pts, radii = shape
-        centres, rr = sample(pts, radii, COLLISION_RINGS)
-        # A little inside the bark, and flattened onto the ground at the bottom.
-        return gltf_mesh([tube_collision(centres, [r * 0.95 for r in rr])])
-    if kind == "stump":
-        height, radius = spec["height"], spec["radius"]
-        centres = [Vector((0, 0, -BURY)), Vector((0, 0, 0.1)), Vector((0, 0, height))]
-        return gltf_mesh([tube_collision(centres, [radius * 1.35, radius * 1.15, radius * 0.98])])
-    if kind == "plate":
-        cy, cz, rim, sectors = shape
-        width, height, thick, bury = spec["width"], spec["height"], spec["thick"], spec["bury"]
-        ring = []
-        for k in range(COLLISION_SIDES):
-            a = math.tau * k / COLLISION_SIDES
-            j = round(k * sectors / COLLISION_SIDES) % sectors
-            ring.append((cy + math.cos(a) * width / 2 * rim[j] * 0.92, max(-bury, cz + math.sin(a) * height / 2 * rim[j] * 0.92)))
-        verts = [Vector((x, y, z)) for x in (-thick * 0.75, thick * 0.75) for y, z in ring]
-        n = COLLISION_SIDES
-        tris = []
-        for k in range(n):
-            k2 = (k + 1) % n
-            tris += [[k, k2, n + k2], [k, n + k2, n + k]]
-        for k in range(1, n - 1):
-            tris += [[0, k + 1, k], [n, n + k, n + k + 1]]
-        trunk = spec["trunk"]
-        stub = tube_collision([Vector((0.0, 0, cz - 0.15)), Vector((thick * 0.2 + trunk["length"], 0, cz - 0.3))], [trunk["radius"] * 1.2, trunk["radius"]])
-        return gltf_mesh([(verts, tris), stub])
-    return None
-
-
-# -------------------------------------------------------------------------------------------------------------- build
-
-
-def shade(mesh, tone=1.0):
-    """``COLOR_0``: dark where the wood meets the ground and on undersides; greyscale, so the atlas keeps its colour."""
-    col = mesh.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
-    lo, reach = GROUND_DARK
-    for poly in mesh.polygons:
-        under = max(0.0, -poly.normal.z)
-        for li in poly.loop_indices:
-            z = mesh.vertices[mesh.loops[li].vertex_index].co.z
-            g = lo + (1 - lo) * min(1.0, max(0.0, z / reach)) ** 0.8
-            g *= tone * (1 - UNDERSIDE * under)
-            col.data[li].color = (g, g, g, 1.0)
-    return col
-
-
-def material(image):
-    mat = bpy.data.materials.new(MATERIAL)
-    mat.use_nodes = True
-    nodes, links = mat.node_tree.nodes, mat.node_tree.links
-    bsdf = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
-    tex = nodes.new("ShaderNodeTexImage")
-    tex.image = image
-    attr = nodes.new("ShaderNodeVertexColor")
-    attr.layer_name = "Col"
-    mul = nodes.new("ShaderNodeMix")
-    mul.data_type = "RGBA"
-    mul.blend_type = "MULTIPLY"
-    mul.inputs[0].default_value = 1.0
-    links.new(tex.outputs["Color"], mul.inputs[6])
-    links.new(attr.outputs["Color"], mul.inputs[7])
-    links.new(mul.outputs[2], bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.93
-    bsdf.inputs["Metallic"].default_value = 0.0
-    mat.use_backface_culling = True
-    return mat
-
-
-def triangles(obj):
-    obj.data.calc_loop_triangles()
-    return len(obj.data.loop_triangles)
-
-
-def build(piece, lod_level, collection, inputs, mat=None):
-    """Build one piece at one level into ``collection``; return its object and observations."""
-    spec = PIECES[piece]
-    share = LODS[lod_level]
-    rng = random.Random(spec["seed"])
-    buf = Buffers()
-    kind = spec["kind"]
-    if kind == "log":
-        shape = build_log(buf, spec, share, rng)
-    elif kind == "stump":
-        shape = build_stump(buf, spec, share, rng, runpy.run_path(inputs["trees"])["root_flare"])
-    elif kind == "plate":
-        shape = build_plate(buf, spec, share, rng)
+        def flare(t):
+            heights_up = t[:, 0] * full["length"] - BURY
+            shape = np.array([[kit.trees["root_flare"](a, h, cfg["radius"], cfg["roots"], phase) for a in angles[:-1]] for h in heights_up])
+            return np.concatenate([shape, shape[:, :1]], 1)
+        tube(kit, surface, full, standing(full), cfg["bark"], heights, start="flat", flare=flare)
     else:
-        shape = build_branches(buf, spec, share, rng, lod_level)
-    mesh = bpy.data.meshes.new(piece)
-    mesh.from_pydata([tuple(v) for v in buf.verts], [], buf.faces)
-    mesh.validate(clean_customdata=False)
-    uv = mesh.uv_layers.new(name="UVMap")
-    for poly, fuv in zip(mesh.polygons, buf.uvs):
-        poly.use_smooth = True
-        for li, puv in zip(poly.loop_indices, fuv):
-            uv.data[li].uv = puv
-    shade(mesh, spec.get("tone", TONE))
-    if mat is None:
-        trees, pines, moss = (runpy.run_path(inputs[name]) for name in ("trees", "pines", "moss"))
-        mat = material(atlas_image(trees, pines, moss, inputs))
-    mesh.materials.append(mat)
-    obj = bpy.data.objects.new(piece, mesh)
-    collection.objects.link(obj)
-    observations = {"recipe": RECIPE, "piece": piece, "level": lod_level, "seed": spec["seed"], "triangles": triangles(obj)}
-    if lod_level == 0:
-        collision = collision_for(spec, shape)
-        if collision:
-            observations["collisionMesh"] = collision
-    return obj, observations
+        axis = lying(cfg)
+        tube(kit, surface, cfg, axis, cfg["bark"], heights)
+        rng = random.Random(cfg["seed"])
+        for i in range(cfg["stubs"]):
+            # Snapped branches: short tubes from inside the log out of its upper half.
+            t, angle = rng.uniform(0.2, 0.8), rng.uniform(-1.0, 1.0)
+            centre, _, _ = axis(np.array([t]))
+            out = np.array([rng.uniform(0.2, 0.6), math.sin(angle), math.cos(angle)])
+            out /= np.linalg.norm(out)
+            reach = cfg["radius"] * rng.uniform(1.25, 1.6)
+            stub = {"seed": cfg["seed"] + 60 + i, "length": reach - cfg["radius"] * 0.8, "radius": cfg["radius"] * rng.uniform(0.17, 0.26), "taper": 0.8, "lump": 0.08,
+                    "bare": 0.45, "jag": 1.0}
+            path = [centre[0] + out * cfg["radius"] * 0.8, centre[0] + out * reach]
+            tube(kit, surface, stub, between(path, (1.25, 1.0)), cfg["bark"], heights, start="open")
+    return surface.object(name, material, kit.collection)
+
+
+def sculpt_plate(kit, name, cfg):
+    """The root plate's source: a lumpy disc of earth across X, roots over its faces and beyond its rim, the trunk's stub."""
+    rng = random.Random(cfg["seed"])
+    seed, width, height, thick = cfg["seed"], cfg["width"], cfg["height"], cfg["thick"]
+    middle = height / 2 - BURY
+    columns, rows = 420, 300
+    around = np.linspace(0, math.tau, columns + 1)
+    around[-1] = 0.0
+    over = np.linspace(0, math.pi, rows + 1)[:, None]
+    # A flat pebble: a sphere squashed along X, its rim ragged and its faces lumpy.
+    ball = np.stack(np.broadcast_arrays(np.cos(over), np.sin(over) * np.cos(around), np.sin(over) * np.sin(around)), -1)
+    flat = ball.reshape(-1, 3)
+    ragged = 0.94 + 0.3 * kit.fbm(flat, 1.6, 4, seed).reshape(ball.shape[:2]) + 0.14 * kit.fbm(flat, 6.0, 4, seed + 1).reshape(ball.shape[:2])
+    face = np.sign(ball[..., 0]) * np.abs(ball[..., 0]) ** 0.7
+    # Clods with cracks between them, and hollows where the earth has fallen out from between the roots.
+    first, second, _ = kit.relief["cells"](flat * (0.6, 1.3, 1.2) + 0.05 * np.stack([kit.fbm(flat, 5.0, 2, seed + 5 + k) for k in range(3)], -1), 0.36, seed + 3)
+    clods = kit.smoothstep(0.0, 0.1, second - first) - 1.2 * first
+    lumps = 1.1 + (0.75 * kit.fbm(flat * (1, 3, 3), 1.0, 4, seed + 2) + 0.2 * clods + 0.1 * kit.fbm(flat, 22.0, 3, seed + 4)).reshape(ball.shape[:2])
+    points = np.stack([face * thick * lumps, ball[..., 1] * width / 2 * ragged, middle + ball[..., 2] * height / 2 * ragged], -1)
+    points[..., 2] = np.maximum(points[..., 2], -BURY)
+    earth = Surface()
+    earth.grid(points, np.zeros((rows + 1, columns + 1, 2)), 0.0, np.zeros(3), 0.0, flip=True)
+    parts = [earth.object(f"{name}_earth", soil_material(kit), kit.collection)]
+
+    wood = Surface()
+    heights = Heights(kit.inputs["oakHeight"])
+    for i in range(cfg["roots"]):
+        angle = math.tau * (i + rng.uniform(-0.35, 0.35)) / cfg["roots"]
+        side = 1 if i % 4 == 0 else -1
+        thickness = rng.uniform(0.04, 0.075) * (1.5 if i % 3 == 0 else 0.8)
+        begin, reach, curl = rng.uniform(0.02, 0.2), rng.uniform(1.05, 1.45), rng.uniform(-0.9, 0.9)
+        path = []
+        for k in range(9):
+            t = begin + (reach - begin) * k / 8
+            a = angle + curl * (t - begin) + 0.08 * math.sin(k * 1.7 + i)
+            # Out of the earth near the middle, over the face, in and out of the clods, and free beyond the rim.
+            lift = thick * 1.12 * math.sqrt(max(0.0, 1 - min(t, 1.0) ** 2)) ** 0.7 * (0.35 + 0.65 * min(1.0, k / 2)) + 0.03 * math.sin(k * 2.1 + i * 1.3)
+            beyond = max(0.0, t - 0.95)
+            up = middle + math.sin(a) * height / 2 * t - 0.9 * beyond
+            path.append((side * (lift - 0.5 * beyond), math.cos(a) * width / 2 * t, max(up, -BURY)))
+        length = float(np.linalg.norm(np.diff(np.array(path), axis=0), axis=1).sum())
+        root = {"seed": seed + 70 + i, "length": length, "radius": thickness, "taper": 1.0, "lump": 0.12, "bare": 0.3, "jag": 1.2, "cell": 0.009}
+        tube(kit, wood, root, between(path, np.linspace(1.35, 0.35, 9)), "oak", heights, start="open")
+    trunk = cfg["trunk"]
+    stub = {"seed": seed + 99, "length": trunk["length"], "radius": trunk["radius"], "taper": 0.86, "lump": 0.06, "bare": 0.3, "jag": 0.8}
+    path = [(thick * 0.2, 0, middle - 0.1), (thick * 0.2 + trunk["length"] / 2, 0, middle - 0.18), (thick * 0.2 + trunk["length"], 0, middle - 0.3)]
+    tube(kit, wood, stub, between(path, (1.3, 1.05, 1.0)), "oak", heights, start="open")
+    parts.append(wood.object(f"{name}_wood", bark_material(kit, "oak"), kit.collection))
+    return parts
+
+
+# ------------------------------------------------------------------------------------------------------------- the scans
+
+
+def scans_for(kit, colour):
+    return kit.rs["Scans"](kit.inputs, kit.o, colour, {}, kit.collection)
+
+
+def scanned_log(kit, name, cfg):
+    """A scanned trunk as the piece's source: along X, rolled, scaled to its length and sunk into the ground."""
+    scans = scans_for(kit, cfg["colour"])
+    obj = scans.object(name, cfg["scan"], cfg["member"])
+    kit.rs["keep_largest"](obj)
+    kit.rs["place"](obj, tilt=tuple(math.radians(a) for a in cfg["tilt"]))
+    low, high = kit.rs["bounds_of"]([obj])
+    scale = cfg["length"] / float(high[0] - low[0])
+    kit.rs["place"](obj, scale=scale)
+    low, high = kit.rs["bounds_of"]([obj])
+    kit.rs["place"](obj, at=(-(low[0] + high[0]) / 2, -(low[1] + high[1]) / 2, -float(low[2]) - cfg["sink"]))
+    for material in obj.data.materials:
+        add_moss(kit, material)
+    return obj, scans.used()
+
+
+def laid_branches(kit, name, cfg):
+    """Scanned branches laid across each other in a heap, or flat on the ground, each cut to its share of the triangles."""
+    from mathutils import Euler, Matrix, Vector
+    rng = random.Random(cfg["seed"])
+    scans = scans_for(kit, BRANCH)
+    scan, members = BRANCHES
+    lengths = sorted((rng.uniform(*cfg["length"]) for _ in range(cfg["count"])), reverse=True)
+    # The forked branch only among the longest, and with twice the triangles, or its twigs collapse into blades.
+    picks = [0 if i % 4 == 0 and i < len(lengths) // 2 else 1 + i % 2 for i in range(len(lengths))]
+    weights = [length * (2.2 if pick == 0 else 1.0) for length, pick in zip(lengths, picks)]
+    share = cfg["triangles"] / sum(weights)
+    laid = []
+    for i, length in enumerate(lengths):
+        obj = scans.object(f"{name}_{i}", scan, members[picks[i]])
+        kit.rs["decimated"](obj, max(24, int(share * weights[i])))
+        points = kit.rs["points"]([obj])
+        centre = points.mean(0)
+        # Its own length along X: the scans lie at any angle.
+        _, _, directions = np.linalg.svd(points - centre, full_matrices=False)
+        if np.linalg.det(directions) < 0:
+            directions[2] *= -1
+        own = Matrix([[*row, 0] for row in directions.tolist()] + [[0, 0, 0, 1]])
+        spread = (points - centre) @ directions.T
+        size = length / float(np.ptp(spread[:, 0]))
+        x, y = (rng.uniform(-s, s) * 0.75 for s in cfg["spread"])
+        near = 1 - min(1.0, math.hypot(x, y) / max(cfg["spread"]))
+        rise = cfg["heap"] * near * i / len(lengths)
+        tilt = rng.uniform(-0.22, 0.22) if cfg["heap"] else rng.uniform(-0.03, 0.03)
+        turn = Euler((rng.uniform(0, math.tau) if cfg["heap"] else 0.0, tilt, rng.uniform(0, math.tau)), "XYZ").to_matrix().to_4x4()
+        obj.matrix_basis = turn @ Matrix.Scale(size, 4) @ own @ Matrix.Translation(-Vector(centre))
+        kit.rs["apply_transform"](obj)
+        low, _ = kit.rs["bounds_of"]([obj])
+        kit.rs["place"](obj, at=(x, y, rise - 0.015 - float(low[2])))
+        laid.append(obj)
+    joined = kit.rs["join"](laid, name)
+    material = joined.data.materials[0]
+    joined.data.materials.clear()
+    joined.data.materials.append(material)
+    return joined, scans.used()
+
+
+def branch_maps(kit, obj, name, edge):
+    """The branches' own maps at the cell's size, on the scan's UVs: the graded colour, the normal map and the roughness."""
+    scan, _ = BRANCHES
+    files = kit.rs["scan_inputs"](kit.inputs, scan)
+
+    def image(label, path, size, data):
+        source = bpy.data.images.load(path, check_existing=False)
+        source.colorspace_settings.is_data = data
+        source.scale(size, size)
+        pixels = np.empty(size * size * 4, dtype=np.float32)
+        source.pixels.foreach_get(pixels)
+        made = bpy.data.images.new(f"{name}_{label}", size, size, alpha=False)
+        made.colorspace_settings.is_data = data
+        return made, pixels.reshape(size, size, 4)
+
+    colour, pixels = image("colour", files["diff"], edge, False)
+    linear = kit.o["srgb_to_linear"](pixels[..., :3].astype(float))
+    inside = pixels[..., :3].max(-1) > kit.rs["EMPTY"]
+    linear = linear * kit.linear(BRANCH) / linear[inside].mean(0)
+    pixels[..., :3] = np.where(linear <= 0.0031308, linear * 12.92, 1.055 * np.maximum(linear, 1e-6) ** (1 / 2.4) - 0.055)
+    colour.pixels.foreach_set(np.clip(kit.bake["fill"](pixels, inside), 0, 1).ravel())
+    normal, pixels = image("normal", files["normal"], edge, True)
+    normal.pixels.foreach_set(pixels.ravel())
+    rough, pixels = image("rough", files["arm"], edge // 2, True)
+    rough.pixels.foreach_set(pixels.ravel())
+    return colour, normal, rough
+
+
+# ------------------------------------------------------------------------------------------------------------- the build
+
+
+def surface_material(name, colour, normal, rough):
+    """The game mesh's material: the piece's maps, roughness in green and metal (none) in blue."""
+    material = bpy.data.materials.new(name)
+    material.use_nodes = True
+    tree = material.node_tree
+    bsdf = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+
+    def texture(image):
+        node = tree.nodes.new("ShaderNodeTexImage")
+        node.image = image
+        return node
+    tree.links.new(texture(colour).outputs["Color"], bsdf.inputs["Base Color"])
+    channels = tree.nodes.new("ShaderNodeSeparateColor")
+    tree.links.new(texture(rough).outputs["Color"], channels.inputs["Color"])
+    tree.links.new(channels.outputs["Green"], bsdf.inputs["Roughness"])
+    tree.links.new(channels.outputs["Blue"], bsdf.inputs["Metallic"])
+    normal_map = tree.nodes.new("ShaderNodeNormalMap")
+    tree.links.new(texture(normal).outputs["Color"], normal_map.inputs["Color"])
+    tree.links.new(normal_map.outputs["Normal"], bsdf.inputs["Normal"])
+    return material
+
+
+def unwrap(obj, edge):
+    """Unique UVs for a long shape: each face projected along the axis it faces most, in charts of at most ``CHART`` metres
+    along the length, evened to one texel density and packed. (Smart UV Project keeps a five-metre side in one chart, and a
+    square cell then stays three quarters empty.)"""
+    mesh = obj.data
+    count = len(mesh.polygons)
+    normals, centres = np.empty(count * 3), np.empty(count * 3)
+    mesh.polygons.foreach_get("normal", normals)
+    mesh.polygons.foreach_get("center", centres)
+    normals, centres = normals.reshape(-1, 3), centres.reshape(-1, 3)
+    axes = np.concatenate([np.eye(3), -np.eye(3)])
+    facing = (normals @ axes.T)
+    # A face joins the chart most of its neighbours are in, unless it faces away from it: fewer, larger charts.
+    edges = {}
+    for polygon in mesh.polygons:
+        for key in polygon.edge_keys:
+            edges.setdefault(key, []).append(polygon.index)
+    neighbours = [[] for _ in range(count)]
+    for faces in edges.values():
+        for a in faces:
+            neighbours[a] += [b for b in faces if b != a]
+    chart = facing.argmax(1)
+    for _ in range(12):
+        votes = facing * 1.2
+        for face, beside in enumerate(neighbours):
+            for other in beside:
+                votes[face, chart[other]] += 0.7
+        votes[facing < 0.2] = -9
+        chart = votes.argmax(1)
+    low = centres.min(0)
+    longest = int(np.ptp(centres, axis=0).argmax())
+    pieces = max(1, math.ceil(float(np.ptp(centres[:, longest])) / CHART))
+    along = np.minimum((centres[:, longest] - low[longest]) / max(float(np.ptp(centres[:, longest])), 1e-6) * pieces, pieces - 1).astype(int)
+    corners = np.empty(len(mesh.loops), dtype=np.int64)
+    mesh.loops.foreach_get("vertex_index", corners)
+    points = np.empty(len(mesh.vertices) * 3)
+    mesh.vertices.foreach_get("co", points)
+    points = points.reshape(-1, 3)
+    sizes = np.empty(count, dtype=np.int64)
+    mesh.polygons.foreach_get("loop_total", sizes)
+    faces = np.repeat(np.arange(count), sizes)
+    axis = chart[faces] % 3
+    p = points[corners]
+    uv = np.stack([p[np.arange(len(p)), (axis + 1) % 3], p[np.arange(len(p)), (axis + 2) % 3]], -1)
+    uv[:, 0] *= np.where(chart[faces] < 3, 1, -1)  # seen from outside, so the charts are not mirrored
+    uv *= np.where(inside_of(obj)[corners] > 0.5, INSIDE, 1.0)[:, None] if "Mask" in mesh.color_attributes else 1.0
+    uv += np.stack([chart[faces] * 50.0, along[faces] * 50.0], -1)  # apart, so no two charts touch
+    while mesh.uv_layers:
+        mesh.uv_layers.remove(mesh.uv_layers[0])
+    mesh.uv_layers.new(name="UVMap").data.foreach_set("uv", uv.ravel())
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.pack_islands(margin_method="FRACTION", margin=MARGIN / edge, rotate=True, rotate_method="AXIS_ALIGNED", shape_method="CONCAVE")
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def baked(kit, source, name, cfg):
+    """The game mesh: the source cut to the budget, unwrapped, and the source baked onto it. A scan's flakes and the root
+    plate's crossing parts are first remeshed into one closed surface: cut as they are, they fold over."""
+    if cfg["kind"] == "tube":
+        low = kit.rs["copy"](source, f"{name}_low", kit.collection)
+    else:
+        low = kit.rs["body_mesh"]([source], f"{name}_low", REMESH, kit.collection)
+    kit.rs["decimated"](low, cfg["triangles"])
+    kit.limestone["drop_splinters"](low)
+    unwrap(low, cfg["edge"])
+    # The cut lies within centimetres of its source. Rays measured over the whole piece reach through its forks and cracks to
+    # the other side.
+    kit.bake["bake_level"].__globals__["reach"] = lambda *_: (CAGE, RAY)
+    low, images, observations = kit.bake["bake_level"]([low], [source], cfg["edge"], SAMPLES, MARGIN, occlusion=True, channel="keep")
+    # Occlusion goes into the colour: the atlas has no slot for it.
+    edge = cfg["edge"]
+    colour, orm = (np.empty(edge * edge * 4, dtype=np.float32) for _ in range(2))
+    images["colour"].pixels.foreach_get(colour)
+    images["orm"].pixels.foreach_get(orm)
+    colour, orm = colour.reshape(-1, 4), orm.reshape(-1, 4)
+    colour[:, :3] *= np.clip(orm[:, :1], OCCLUSION_LEAST, 1) ** (OCCLUSION / 2.2)
+    images["colour"].pixels.foreach_set(colour.ravel())
+    images["orm"].scale(edge // 2, edge // 2)
+    low.data.materials.clear()
+    low.data.materials.append(surface_material(name, images["colour"], images["normal"], images["orm"]))
+    return low, observations
+
+
+def tube_collision(cfg):
+    """A closed, outward-wound 8-sided tube through a hollow log (solid) or a stump, a little inside the wood."""
+    if cfg.get("stands"):
+        full = cfg["length"] + BURY
+        axis = standing({**cfg, "length": full})
+        steps, shares = np.array((0.0, BURY + 0.1, full)) / full, (1.35, 1.12, cfg["taper"] * 0.97)
+    else:
+        steps = np.linspace(0, 1, 5)
+        shares = 0.96 * (1 - (1 - cfg["taper"]) * steps)
+        axis = lying(cfg)
+    centre, one, two = axis(steps)
+    points = []
+    for c, share in zip(centre, shares):
+        for k in range(COLLISION_SIDES):
+            a = math.tau * k / COLLISION_SIDES
+            points.append(c + (one * math.cos(a) + two * math.sin(a)) * cfg["radius"] * share)
+    n, rings = COLLISION_SIDES, len(steps)
+    triangles = []
+    for i in range(rings - 1):
+        for k in range(n):
+            a, b = i * n + k, i * n + (k + 1) % n
+            triangles += [[a, b, b + n], [a, b + n, a + n]]
+    points += [centre[0], centre[-1]]
+    for k in range(n):
+        triangles += [[rings * n, (k + 1) % n, k], [rings * n + 1, (rings - 1) * n + k, (rings - 1) * n + (k + 1) % n]]
+    mesh = {"shape": "triangle-mesh", "vertices": [[round(float(x), 3), round(float(z), 3), round(float(-y), 3)] for x, y, z in points], "triangles": triangles}
+    return mesh
+
+
+def outward(kit, mesh):
+    if kit.rs["signed_volume"](mesh) < 0:
+        mesh["triangles"] = [[a, c, b] for a, b, c in mesh["triangles"]]
+    return mesh
+
+
+def build(kit, part):
+    """One piece: its game mesh with its maps, and what the build reports."""
+    cfg, name = CELLS[part], f"deadwood_{part}"
+    observations, scans, collision = {}, [], None
+    if cfg["kind"] == "branches":
+        low, scans = laid_branches(kit, name, cfg)
+        low.data.materials[0] = surface_material(name, *branch_maps(kit, low, name, cfg["edge"]))
+    else:
+        if cfg["kind"] == "scan":
+            source, scans = scanned_log(kit, f"{name}_source", cfg)
+            finish_source(kit, source, cfg["moss"], cfg["seed"])
+            collision = kit.rs["collision_mesh"]([source], name, COLLISION_TRIANGLES, kit.collection, 0.09)
+        elif cfg["kind"] == "tube":
+            source = sculpt_tube(kit, f"{name}_source", cfg)
+            finish_source(kit, source, cfg["moss"], cfg["seed"], inside_of(source))
+            collision = outward(kit, tube_collision(cfg))
+        else:
+            parts = sculpt_plate(kit, f"{name}_source", cfg)
+            for i, each in enumerate(parts):
+                finish_source(kit, each, cfg["moss"] - 0.12 * i, cfg["seed"], inside_of(each))
+            collision = kit.rs["collision_mesh"]([parts[0]], name, COLLISION_TRIANGLES, kit.collection, 0.12)
+            source = kit.rs["join"](parts, f"{name}_source")
+        low, observations = baked(kit, source, name, cfg)
+        bpy.data.objects.remove(source)
+    for attribute in list(low.data.color_attributes):
+        low.data.color_attributes.remove(attribute)
+    low.name = low.data.name = name
+    return low, {"recipe": RECIPE, "part": part, "seed": cfg["seed"], "bakeEdge": cfg["edge"], "bake": observations, "collisionMesh": collision, "scans": scans,
+                 "fit": {key: cfg[key] for key in ("length", "radius", "width", "height") if type(cfg.get(key)) is float},
+                 "bury": BURY if cfg["kind"] == "plate" or cfg.get("stands") else cfg.get("sink", 0.0)}
+
+
+def inside_of(obj):
+    """How deep inside the hollow each point lies: the ``Mask``'s G, which ``Surface`` wrote."""
+    values = np.empty(len(obj.data.vertices) * 4, dtype=np.float32)
+    obj.data.color_attributes["Mask"].data.foreach_get("color", values)
+    return values.reshape(-1, 4)[:, 1].astype(float)
 
 
 def generate(output_path, arguments, inputs):
     validate(arguments, inputs)
+    part = arguments["part"]
+    if part == ATLAS:
+        # generate_atlas packs the table it finds in its own module, so it is pointed at this kit's.
+        o = inputs.load_source("outcrop")
+        o["generate_atlas"].__globals__.update(OUTCROPS=BAKED, ATLAS_EDGE=ATLAS_EDGE, ATLAS_RECTS=ATLAS_RECTS)
+        return {**o["generate_atlas"](output_path, inputs), "recipe": RECIPE}
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
-    obj, observations = build(arguments["piece"], arguments["level"], bpy.context.scene.collection, inputs)
-    colours = obj.data.color_attributes
-    colours.active_color = colours["Col"]
-    colours.render_color_index = colours.active_color_index
+    kit = Kit(inputs, bpy.context.scene.collection)
+    low, observations = build(kit, part)
+    observations["triangles"] = kit.o["triangles"](low)
     bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
+    low.select_set(True)
     bpy.ops.export_scene.gltf(
         filepath=output_path, export_format="GLB", use_selection=True, export_yup=True,
-        export_texcoords=True, export_normals=True, export_tangents=False, export_vertex_color="ACTIVE",
-        export_all_vertex_colors=False, export_animations=False, export_skins=False, export_morph=False,
-        export_cameras=False, export_lights=False, export_extras=False)
+        export_texcoords=True, export_normals=True, export_tangents=False, export_vertex_color="NONE", export_image_format="AUTO",
+        export_animations=False, export_skins=False, export_morph=False, export_cameras=False, export_lights=False, export_extras=False)
     return observations
