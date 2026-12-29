@@ -255,7 +255,7 @@ async function writeDownloads(root: string, documents: readonly { key: string; v
     await writeFile(path.join(root, files[0]!), await io.writeBinary(small));
     for (const { name, asset } of attachments) { files.push(`${base}.${name}.json`); await writeFile(path.join(root, files.at(-1)!), await resolveAssetObject(root, asset)); }
     const bytes = (await Promise.all(files.map(async (file) => (await stat(path.join(root, file))).size))).reduce((a, b) => a + b, 0);
-    entries.push({ key, variant, files, textures: [], bytes, ...(clips.length ? { clips } : {}) });
+    entries.push({ key, variant, files, textures: [], bytes, ...(clips.length ? { animations: clips } : {}) });
   }
   log(`${entries.length} downloads, ${(entries.reduce((sum, { bytes }) => sum + bytes, 0) / 1e6).toFixed(1)} MB`);
   const index = {
