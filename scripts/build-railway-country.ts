@@ -37,7 +37,7 @@ type From = keyof typeof SOURCES;
 type Levels = readonly (readonly [cards: number, wood: number])[];
 type Plant = { from: From; piece: string; variant: string; edge: number; levels: Levels };
 const LEAFY: Levels = [[0.85, 0.08], [0.36, 0.02], [0.12, 0], [0.045, 0], [0.018, 0]], NEEDLES: Levels = [[0.8, 0.16], [0.32, 0.02], [0.11, 0], [0.04, 0], [0.018, 0]];
-const BUSH: Levels = [[0.6, 0.1], [0.22, 0], [0.08, 0], [0.035, 0]];
+const BUSH: Levels = [[0.6, 0.1], [0.22, 0], [0.085, 0], [0.028, 0]];
 const plant = (from: From, piece: string, levels: Levels, edge = 256, variant = "lod1"): Plant => ({ from, piece, variant, edge, levels });
 /** Every plant, by its key here. A railway's camera is 70 m away at the nearest, where a leaf is less than a pixel. */
 export const COUNTRY_PLANTS: Readonly<Record<string, Plant>> = {
@@ -79,7 +79,7 @@ function fitted(document: Document, bounds: { min: readonly number[]; max: reado
   const scale = [0, 1, 2].map((k) => Math.min(1, k === 1 ? bounds.max[1]! / own.max[1]! : (bounds.max[k]! - bounds.min[k]!) / (own.max[k]! - own.min[k]!)));
   for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
     const position = primitive.getAttribute("POSITION")!;
-    for (let i = 0; i < position.getCount(); i += 1) position.setElement(i, position.getElement(i, []).map((value, k) => to[k]! + (value - about[k]!) * scale[k]!));
+    for (let i = 0; i < position.getCount(); i += 1) position.setElement(i, position.getElement(i, []).map((value, k) => { const moved = to[k]! + (value - about[k]!) * scale[k]!; return k === 1 ? Math.max(bounds.min[1]!, moved) : moved; }));
   }
   return document;
 }

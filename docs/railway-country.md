@@ -23,7 +23,7 @@ Keys are `railway-country.<piece>`. Metres, +Y up.
 
 ## Levels
 
-A tree goes about 980, 370, 110, 44 and 16 triangles, a run of hedge 1,540, 550, 200 and 100. Every level is the source's `lod1` with fewer and larger leaf cards ([`src/thinned-tree.ts`](../src/thinned-tree.ts), as in the [siege field](siege-field.md)), so a wood keeps its ragged outline and its colours from the nearest tree to the horizon. The third level and those after it have no wood of their own.
+A tree goes about 980, 370, 110, 44 and 16 triangles, a run of hedge 1,540, 550, 215 and 70. Every level is the source's `lod1` with fewer and larger leaf cards ([`src/thinned-tree.ts`](../src/thinned-tree.ts), as in the [siege field](siege-field.md)), so a wood keeps its ragged outline and its colours from the nearest tree to the horizon. The third level and those after it have no wood of their own.
 
 Plants keep their colour map only, 256 px long: from 70 m no bark has relief. [`src/released-scenes.ts`](../src/released-scenes.ts) opens a live release and leaves out maps and mip levels; use it for another kit that is a farther view of a released one.
 
