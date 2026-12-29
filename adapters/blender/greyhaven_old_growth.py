@@ -960,6 +960,7 @@ def build_tree(piece, lod, collection, mods, archive, mats, means):
         objects.append(shell)
     if lod == 0:
         observations["collisionMesh"] = trees["collision_mesh"](branches)
+        observations["wood"] = trees["wood_axes"](branches + roots)
     return objects, observations
 
 

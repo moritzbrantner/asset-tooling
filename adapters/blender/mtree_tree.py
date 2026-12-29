@@ -448,13 +448,25 @@ def trunk_axis(data, slab=0.25):
     return {"points": points, "radii": radii, "level": 0}
 
 
-def limbs(data):
-    """Each first-order branch (``hierarchy_depth`` 1) as ``{"points": [pivot], "level": 1}``, by its ``stem_id``."""
+def limbs(data, slab=0.3):
+    """Each first-order branch (``hierarchy_depth`` 1) by its ``stem_id``, in greyhaven_trees.py's branch format: from
+    its pivot, its axis points and radii every ``slab`` metres out."""
     hd, stem, pivot = attribute(data, "hierarchy_depth"), attribute(data, "stem_id"), attribute(data, "pivot_position")
-    out = {}
-    for i in numpy.nonzero(hd == 1)[0]:
-        out.setdefault(int(stem[i]), Vector(pivot[i]))
-    return [{"points": [p], "level": 1} for _s, p in sorted(out.items())]
+    co, radius = attribute(data, "position"), attribute(data, "radius")
+    out = []
+    first = hd == 1
+    for s in numpy.unique(stem[first]):
+        own = numpy.nonzero(first & (stem == s))[0]
+        start = pivot[own[0]]
+        step = (numpy.linalg.norm(co[own] - start, axis=1) / slab).astype(int)
+        points, radii = [Vector(start)], []
+        for k in numpy.unique(step):
+            ring = own[step == k]
+            if k and len(ring) >= 3:
+                points.append(Vector(co[ring].mean(axis=0)))
+                radii.append(float(numpy.median(radius[ring])))
+        out.append({"points": points, "radii": [*radii[:1], *radii] or [0.0], "level": 1})
+    return out
 
 
 def displace_foot(data, foot, p, seed):

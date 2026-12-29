@@ -87,6 +87,8 @@ Every cell has a gutter, filled with the cell's own wrapped bark, its mean colou
 
 **Collision.** Each tree's descriptor entry carries `collisionMesh`, `{ "shape": "triangle-mesh", "vertices": [[x, y, z], ...], "triangles": [[a, b, c], ...] }` in the piece's frame: a closed, outward-wound eight-sided tube around the trunk from below the ground up to its first fork, at most 3 m (48 to 80 triangles). Crowns, whorls, the giants' limb stubs and their buttress roots are walk-through (the roots rise at most about half a metre at the trunk, less further out, so a character steps over them). `needle-litter` declares `collision: "none"`.
 
+`collisionPieces` beside it follows the bark along the trunk and the thick limbs ([kit standard](kit-standard.md#collision)): 1 to 29 convex solids a tree, the giants' buttress roots with them.
+
 **Trunk.** Where a tree's bark is one tapering trunk from the foot to 1.6 m, its entry declares `trunk` for the ivy's column wrap and the moss's foot ring, as the broadleaves do ([moss](moss.md#where-the-hosts-take-moss-and-ivy-1135)): the Scots pines, dead pines, poles and giants. The saplings, young spruces and spruces (whorls below 1.6 m) declare none.
 
 ## Edit

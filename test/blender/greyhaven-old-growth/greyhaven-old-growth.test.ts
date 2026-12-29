@@ -14,6 +14,7 @@ import { KHRTextureBasisu } from "@gltf-transform/extensions";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import { checkLodChain } from "../../../src/kit-lod-policy.js";
+import { assertCollisionFit, assertCollisionPieces, collisionFit } from "../../tree-collision-checks.ts";
 import {
   buildGreyhavenOldGrowth, OLD_GROWTH_BARK, OLD_GROWTH_COLLIDERS, OLD_GROWTH_DESCRIPTOR_ATTACHMENT, OLD_GROWTH_FOLIAGE, OLD_GROWTH_IMPOSTOR,
   OLD_GROWTH_PIECES, OLD_GROWTH_PROP_TRIANGLES, OLD_GROWTH_RELEASE, OLD_GROWTH_SCATTER, OLD_GROWTH_TREE_TRIANGLES, OLD_GROWTH_TREES,
@@ -87,6 +88,12 @@ test("the recipe builds a verified kit within its limits and the LOD policy", {
       if (asset.lodChain) assert.deepEqual(checkLodChain(asset.lodChain, { impostor: tree ? "required" : "forbidden" }), [], asset.key);
       else assert.equal(asset.maxDistance, 60, `${asset.key} is walk-through scatter`);
       if (!OLD_GROWTH_COLLIDERS.includes(asset.kind)) { assert.equal(asset.collision, "none"); continue; }
+      if (tree) {
+        // The pieces a body walks and jumps against: on the bark, along the trunk and the thick limbs.
+        assertCollisionPieces(asset.key, asset.collisionPieces);
+        const fit = collisionFit(await new NodeIO().read(path.join(outDir, "pieces", `${asset.kind}.default`, "default.glb")), built.lineage.observations[`${asset.key}#default`].wood, asset.collisionPieces);
+        assertCollisionFit(asset.key, fit);
+      } else assert.equal(asset.collisionPieces, undefined);
       // Collision: a closed, outward-wound triangle mesh of at most 240 triangles, every edge shared twice.
       const mesh = asset.collisionMesh;
       assert.ok(mesh.triangles.length <= 240, `${asset.key}: ${mesh.triangles.length} collision triangles`);

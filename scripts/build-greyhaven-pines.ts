@@ -23,6 +23,7 @@ import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { generationCacheStatistics } from "../src/core.js";
 import { sha256Bytes, sha256Text } from "../src/hash.js";
 import { IMPOSTOR_LEVEL_RULE, buildKitImpostor } from "../src/impostor.js";
+import { COLLISION_PIECES_RULE, treeCollisionPieces, type WoodAxis } from "./tree-collision.ts";
 import { cleanTrunkFit } from "./tree-trunk-fit.ts";
 import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, SCATTER_LOD_SELECTION, scatterLods, triangles, type KitPart } from "../src/kit-bundle.js";
 import type { AssetRef } from "../src/operations.js";
@@ -236,6 +237,7 @@ export async function buildGreyhavenPines({ outDir, log = () => {}, manifest: gi
     return {
       key: pineKey(piece, individual), kind: piece, individual, triangles: triangles(document), bounds, footprint,
       collisionMesh: observations.collisionMesh,
+      collisionPieces: treeCollisionPieces(document, observations.wood as WoodAxis[]),
       // Where ivy and moss fit round the trunk (#1135), where the bark is one clean tapering trunk.
       ...((trunk) => trunk ? { trunk } : {})(cleanTrunkFit(document)),
       ...(observations.crown ? { crown: observations.crown } : {}),
@@ -261,6 +263,7 @@ export async function buildGreyhavenPines({ outDir, log = () => {}, manifest: gi
     wind: "Every vertex carries the custom attribute _WIND (VEC4, normalized UNSIGNED_BYTE): x the branch weight (0 on the trunk, rising along each limb to 1 at its tip), y the leaf flutter (1 on needle cards, 0 else), z a phase in 0..1 (one per limb, shared by its needles), w 0; all zero on needle-litter and the impostor. COLOR_0 keeps the tint (render-engine WindWeights::Attribute).",
     collision: "Every tree carries `collisionMesh`, a closed, outward-wound tube around the trunk from below the ground to its first fork (at most 3 m). "
       + "Crowns, limb stubs and buttress roots are walk-through. needle-litter declares `collision: \"none\"`.",
+    collisionPieces: COLLISION_PIECES_RULE,
     crown: "A tree with foliage carries `crown`, the axis-aligned ellipsoid round its full-detail leaf or needle cards (2nd to 98th percentile on each axis): `center` and `radii` in metres in the piece's frame (+Y up), for runtime crown-volume shading (render-engine#342).",
     lodSelection: SCATTER_LOD_SELECTION,
     impostorRule: IMPOSTOR_LEVEL_RULE,

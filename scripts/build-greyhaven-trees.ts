@@ -24,6 +24,7 @@ import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { generationCacheStatistics } from "../src/core.js";
 import { MTREE_SOURCE, readMtreeArchive } from "../src/mtree.js";
 import { pinnedWorldSource } from "../src/pinned-world-source.js";
+import { COLLISION_PIECES_RULE, treeCollisionPieces, type WoodAxis } from "./tree-collision.ts";
 import { treeTrunkFit } from "./tree-trunk-fit.ts";
 import { sha256Bytes, sha256Text } from "../src/hash.js";
 import { IMPOSTOR_LEVEL_RULE, buildKitImpostor } from "../src/impostor.js";
@@ -248,6 +249,7 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
       key: treeKey(piece, individual), kind: piece, individual, triangles: triangles(document), bounds,
       footprint: { width: round(bounds.max[0] - bounds.min[0]), depth: round(bounds.max[2] - bounds.min[2]), height: round(bounds.max[1]) },
       collisionMesh: observations.collisionMesh,
+      collisionPieces: treeCollisionPieces(document, observations.wood as WoodAxis[]),
       ...(observations.crown ? { growth: { generator: "MTree", ...mtree, seed: observations.seed } } : {}),
       // Omit a wrap site when the sampling bands would cut through the crown.
       ...(observations.crown && observations.crown.center[1] - observations.crown.radii[1] > 1.6 ? { trunk: treeTrunkFit(document) } : {}),
@@ -266,6 +268,7 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
     schema: TREES_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", handedness: "right", origin: "trunk-foot",
     placement: `The origin is the trunk's foot on the ground; the root flare runs 0.3 m below it, so a placement on uneven ground stays rooted. Turn and scale each placement; the game owns where trees stand.`,
     collision: "Every piece carries `collisionMesh`, a closed, convex hexagonal prism around the trunk from below the ground to the first fork above shoulder height (at most 3 m). Crowns are walk-through.",
+    collisionPieces: COLLISION_PIECES_RULE,
     crown: "A tree with foliage carries `crown`, the axis-aligned ellipsoid round its full-detail leaf or needle cards (2nd to 98th percentile on each axis): `center` and `radii` in metres in the piece's frame (+Y up), for runtime crown-volume shading (render-engine#342).",
     individuals: `Every species ('kind') has ${TREE_INDIVIDUALS} individuals with their own silhouettes: 'individual' 1 keeps the species' key, the others are '<key>-<n>'. Mix them, and turn and scale each placement, so no silhouette repeats.`,
     wind: "Every vertex carries the custom attribute _WIND (VEC4, normalized UNSIGNED_BYTE): x the branch weight (0 on the trunk, 1 at the outermost tips), y the leaf flutter (1 on leaf cards, 0 else), z a phase in 0..1 (one per limb), w 0; all zero on the impostor. COLOR_0 keeps the tint (render-engine WindWeights::Attribute).",

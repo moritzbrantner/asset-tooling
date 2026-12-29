@@ -87,6 +87,8 @@ The tree floors are the policy's cut-out 0.65; the oak's far hulls are its weake
 
 Trees carry `collisionMesh`: `greyhaven_trees.py`'s closed, outward-wound eight-sided tube round the trunk from below the ground to its first fork, at most 3 m. `boulder-mossy` carries the convex hull of its support points in 48 evenly spread directions (at most 92 triangles, as the nature rocks' proxies). Crowns, buttresses, roots, the small stones, pebbles, branches and ferns declare `collision: "none"`: they rise at most about a third of a metre (the roots over the boulder follow its hull), so a character steps over them.
 
+The three trees also carry `collisionPieces`, convex solids along the bark of the trunk, the thick limbs and the buttresses that stand out of the flare ([kit standard](kit-standard.md#collision)): 9 for the beech, 88 for the oak and 164 for the yew, whose thick limbs fork low.
+
 ## Materials and cost
 
 Three materials:
