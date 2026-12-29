@@ -1,0 +1,14 @@
+{
+  "note": "Four soldiers for battles of thousands, a mounted knight among them, each with three levels and its own movements (docs/battle-army.md).",
+  "script": "scripts/build-battle-army.ts",
+  "blender": true,
+  "lfs": true,
+  "ktx": true,
+  "budget": {
+    "materials": 5,
+    "textureMemoryMB": 18,
+    "downloadMB": 7,
+    "maxTriangles": 3100,
+    "maxDrawCalls": 9
+  }
+}
