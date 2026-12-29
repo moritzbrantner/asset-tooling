@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { catalogueProblems } from "../../../src/animation-catalogue.js";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
@@ -44,6 +44,8 @@ test("the whole kit builds and its people, clips and downloads fit together", { 
     for (const skeleton of TOY_SKELETONS) assert.deepEqual(catalogueProblems(built.figures[skeleton].catalogue), []);
     // A game's whole share is small: the zoo's people near and far, the clips of three skeletons, the tools and the atlas.
     const share = built.downloads.listed.filter(({ key, variant }) => (/person\.(visitor|keeper|janitor|mechanic|vendor)-/.test(key) && variant !== "default") || (/clips\./.test(key) && variant !== "raid") || (/props/.test(key) && variant === "lod1"));
+    const beside = new Set(await readdir(outDir));
+    for (const file of built.downloads.sizes.keys()) assert.ok(beside.has(file), `${file} lies beside the tar, where the release takes it from`);
     const bytes = [...new Set(share.flatMap(({ files, textures }) => [...files, ...textures]))].reduce((sum: number, file: string) => sum + built.downloads.sizes.get(file)!, 0);
     assert.ok(bytes > 1e6 && bytes < 4e6, `the zoo loads ${(bytes / 1e6).toFixed(1)} MB`);
   } finally { await rm(outDir, { recursive: true, force: true }); }

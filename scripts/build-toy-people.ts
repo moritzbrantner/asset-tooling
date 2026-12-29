@@ -5,7 +5,7 @@
 // their three skeletons. Every clip is measured on the finished figure: a foot that slides or a loop that does not close fails the build.
 import os from "node:os";
 import path from "node:path";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { Logger, NodeIO, type Document } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
@@ -265,10 +265,9 @@ export async function layToyPeople(root: string, log: (line: string) => void = (
 /** One meshopt GLB per entry beside the tar and the one atlas they share, with the index a browser game picks from. */
 async function writeDownloads(root: string, entries: readonly { key: string; variant: string; asset: AssetRef; attachments: { name: string; asset: AssetRef }[] }[], log: (line: string) => void) {
   await MeshoptEncoder.ready;
-  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder }), out = path.join(root, "downloads"), listed: Json[] = [], sizes = new Map<string, number>();
-  await rm(out, { recursive: true, force: true });
-  await mkdir(out, { recursive: true });
-  const put = async (file: string, bytes: Uint8Array) => { await writeFile(path.join(out, file), bytes); sizes.set(file, bytes.byteLength); return file; };
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder }), listed: Json[] = [], sizes = new Map<string, number>();
+  // Beside the tar: the release takes the top-level files of the build.
+  const put = async (file: string, bytes: Uint8Array) => { await writeFile(path.join(root, file), bytes); sizes.set(file, bytes.byteLength); return file; };
   for (const { key, variant, asset, attachments } of entries) {
     const document = (await io.readBinary(new Uint8Array(await resolveAssetObject(root, asset)))).setLogger(new Logger(Logger.Verbosity.WARN)), animations = document.getRoot().listAnimations(), base = `${key}.${variant}`;
     const clips = animations.map((animation) => ({ name: animation.getName(), durationSeconds: round(clipDuration(animation)) })), textures: string[] = [];
@@ -289,7 +288,7 @@ async function writeDownloads(root: string, entries: readonly { key: string; var
     schema: DOWNLOAD_INDEX_SCHEMA, release: TOY_RELEASE,
     decoders: { mesh: "EXT_meshopt_compression and KHR_mesh_quantization (three.js: GLTFLoader.setMeshoptDecoder(MeshoptDecoder))", textures: "KHR_texture_basisu (three.js: GLTFLoader.setKTX2Loader(...)); every GLB names the same file beside it" }, entries: listed,
   } as never)}\n`));
-  return { out, listed, sizes };
+  return { listed, sizes };
 }
 
 /** `glb` with its images named as files beside it instead of held inside. */
