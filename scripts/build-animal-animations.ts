@@ -33,7 +33,7 @@ export const ANIMAL_DESCRIPTOR_SCHEMA = "animal-animations-descriptor-v1";
 export const ANIMAL_DESCRIPTOR_ATTACHMENT = "animal-animations-descriptor";
 export const ANIMAL_DESCRIPTOR_FILE = "animal-animations.descriptor.json";
 const RECIPE = { script: "animal_animations.py", rig: "animal_rig.py", clips: "animal_clips.py", bodies: "animal_bodies.py", birds: "animal_birds.py", skins: "animal_skins.py", species: "animal_species.py", bake: "skinned_bake.py" } as const;
-const GAITS = "animal-gaits.json";
+const GAITS = "adapters/blender/animal-gaits.json";
 
 const UAA = (name: string) => `quaternius.ultimate-animated-animals-${name}-glb`;
 /** Every animal, its CC0 source (null: original) and its texture size (docs/kit-standard.md#creatures-and-characters). */
@@ -65,8 +65,8 @@ const POLICY = { allowedValidatorWarnings: [...GLTF_RESOURCES_BUNDLE_ALLOWED_VAL
 /** The kit's recipe files with their hashes, as every animal's run declares them. */
 export async function animalRecipe() {
   const modules = Object.fromEntries(await Promise.all(Object.entries(RECIPE).map(async ([input, file]) => [input, { file, ...(await readBlenderRecipeSource(file)) }] as const)));
-  const gaits = await readFile(path.join(ROOT, "adapters/blender", GAITS));
-  return { modules, gaits: { file: GAITS, bytes: gaits, sha256: sha256Bytes(gaits) }, blenderVersion: modules.script!.blenderVersion };
+  const gaits = await readFile(path.join(ROOT, GAITS));
+  return { modules, gaits: { file: path.basename(GAITS), bytes: gaits, sha256: sha256Bytes(gaits) }, blenderVersion: modules.script!.blenderVersion };
 }
 type Recipe = Awaited<ReturnType<typeof animalRecipe>>;
 
