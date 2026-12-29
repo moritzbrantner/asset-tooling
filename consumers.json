@@ -428,6 +428,18 @@
     },
     {
       "repo": "moenarch-games/raid-defense",
+      "release": "raid-settlement",
+      "updates": "renovate",
+      "pinFile": "visualization/assets/raid-settlement.pin.json"
+    },
+    {
+      "repo": "moenarch-games/raid-defense",
+      "release": "toy-people",
+      "updates": "renovate",
+      "pinFile": "visualization/assets/toy-people.pin.json"
+    },
+    {
+      "repo": "moenarch-games/raid-defense",
       "release": "raid-forest",
       "note": "visualization/scripts/stage-raid-forest.ts checks the rolling tar against the pin; update its assetToolingPullRequest by hand",
       "pins": [
