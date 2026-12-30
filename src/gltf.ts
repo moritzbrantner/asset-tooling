@@ -4,3 +4,5 @@ export * from "@gltf-transform/core";
 export * from "@gltf-transform/extensions";
 export * from "@gltf-transform/functions";
 export { getBounds, type Transform } from "@gltf-transform/core";
+// The coder that `EXT_meshopt_compression` needs, for the same reason.
+export { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
