@@ -23,4 +23,4 @@ Before [#1381](https://github.com/moritzbrantner/asset-tooling/issues/1381) the 
 
 These make loose pieces of wood and grow no tree, so MTree has no part in them: the logs, stumps and branch piles of [`greyhaven-deadwood`](greyhaven-deadwood.md) (from scans, #1495), and, drawn as bent tubes, the surface roots and fallen branches of `greyhaven-old-growth`, and the dead stubs and buttress roots of the giant pines (`bent_limb` in `greyhaven_trees.py`).
 
-Two other recipes put new crowns on the Quaternius trunks of the [`greyhaven-nature` bundle](greyhaven-nature-bundle.md) (`broadleaf_crown.py`, `conifer_crown.py`), and the toy trees of `zoo-scenery` and [`raid-forest`](raid-forest.md) are lathed shapes in another style. Neither grows a skeleton.
+Two other recipes put new crowns on the Quaternius trunks of the [`greyhaven-nature` bundle](greyhaven-nature-bundle.md) (`broadleaf_crown.py`, `conifer_crown.py`), and the toy trees of `zoo-scenery` and [`raid-forest`](https://github.com/moenarch-games/raid-defense/blob/main/kits/raid-forest.md) are lathed shapes in another style. Neither grows a skeleton.

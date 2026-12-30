@@ -32,6 +32,7 @@ The script is an ordinary kit builder ([kit standard](kit-standard.md)) with the
 - It imports from `asset-tooling/…`, and glTF-Transform from `asset-tooling/gltf.ts`. Its own lookup would load a second copy, whose documents the functions here do not know.
 - It reads recipes with `readKitRecipe(folder, name)` ([`src/game-kit.ts`](../src/game-kit.ts)). A recipe that is not in the game's folder is taken from `adapters/blender/`, so shared ones such as `kit_common.py` are not copied.
 - What it takes from another kit of the same game comes from `finishedKit(repository, name)`, from a shared kit still from `releasedKit`. The catalogue and the canonical sources are under `TOOLING`.
+- A flipbook or sound recipe names its own file: `recipeSource` with `recipeRoot`, the game's root.
 - A recipe that it borrows from another game's kit is copied along, so that the two games can change theirs without each other.
 - It ends in `runGameKit({ repository, name, budget, build })`, which holds the kit against its budget and writes the finished models. A game that loads single files, such as one compressed `.glb`, names them in `files` and gets those instead of the bundle; `files: (built) => downloadFiles(built.downloads)` takes what `packDownloads` wrote for a page, with its index.
 - What it needs from `scripts/` here comes from `asset-tooling/scripts/…`.
@@ -44,3 +45,16 @@ CI does not build kits: the finished models are committed and the game's own tes
 2. Switch the game from the download to `assets/kits/<name>` and merge that.
 3. Then remove the kit here: script, recipes, docs, test, review pictures, `releases/<name>.json` and its `consumers.json` entries. A recipe that another kit here still takes tools from stays until that kit moves as well.
 4. Leave the published release alone. Old versions of the game download it, and deleting a release is the owner's decision.
+
+## Moved
+
+| Game | Kits |
+| --- | --- |
+| [railhead](https://github.com/moenarch-games/railhead/tree/main/kits) | `railway`, `railway-country`, `railway-people` |
+| [siege](https://github.com/moenarch-games/siege/tree/main/kits) | `siege-field`, `siege-garrison`, `siege-tower` |
+| [raid-defense](https://github.com/moenarch-games/raid-defense/tree/main/kits) | `raid-settlement`, `raid-forest`, `raid-effects` |
+| [dustline](https://github.com/moenarch-games/dustline/tree/main/kits) | `wasteland-kit`, `wasteland-field` |
+| [medieval](https://github.com/moritzbrantner/medieval/tree/main/kits) | `battle-army` |
+| [crusader](https://github.com/moritzbrantner/crusader/tree/main/kits) | `levant-mounts` |
+
+`railway_kit.py` and `railway_atlas.py` are still here for `street-kit` and `road-vehicles`, and `raid_settlement_shapes.py` for `toy-farm`.

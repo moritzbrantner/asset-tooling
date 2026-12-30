@@ -1,6 +1,0 @@
-{
-  "note": "The field round Siege's castles: one Blender run that bakes its atlas from a catalogued scan, and the KTX2 textures. Needs the network for the released kits.",
-  "timeout": 25,
-  "ktx": true,
-  "lfs": ["assets/canonical/poly-haven.old-planks-02-diff-*/**"]
-}

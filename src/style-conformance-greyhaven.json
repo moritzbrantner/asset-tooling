@@ -13,8 +13,7 @@
       "zoo-ambience": "audio only",
       "zoo-hud": "the zoo's flat icons and HUD frames, no meshes",
       "zoo-sounds": "audio only",
-      "shooter-sounds": "audio only",
-      "raid-effects": "raid-defense's sprites"
+      "shooter-sounds": "audio only"
     },
     "skip": "[./](collision|clips|wear-masks|impostor-[a-z0-9-]+)$",
     "geometryOnly": {

@@ -149,7 +149,7 @@ The woman's clips in the release are made exactly so. Doing only step 1, as most
 
 Strategy games draw people as a dozen stiff limbs that turn about their joints. The rigid clips have fifteen parts: `pelvis`, `chest`, `head`, and `upperarm`, `lowerarm`, `hand`, `thigh`, `calf`, `foot` with `_l` and `_r`. **Every part rests unturned** with the figure standing straight and its arms hanging, so a limb modelled hanging takes a clip's turn as it is.
 
-A figure without hands or feet of its own, like the people of the [siege](siege-garrison.md) and [wasteland](wasteland-kit.md) kits, leaves them out: the shin carries the foot, and the body is raised or lowered so the lowest sole touches the ground. `--names limbs --facing 90` is their naming and their front. For hundreds of figures, bake the few clips you need into a table of poses at 15 frames a second.
+A figure without hands or feet of its own, like the people of the [siege](https://github.com/moenarch-games/siege/blob/main/kits/siege-garrison.md) and [wasteland](https://github.com/moenarch-games/dustline/blob/main/kits/wasteland-kit.md) kits, leaves them out: the shin carries the foot, and the body is raised or lowered so the lowest sole touches the ground. `--names limbs --facing 90` is their naming and their front. For hundreds of figures, bake the few clips you need into a table of poses at 15 frames a second.
 
 ## The page
 

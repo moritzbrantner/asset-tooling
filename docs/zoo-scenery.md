@@ -149,7 +149,7 @@ The plaza pieces ([#1302](https://github.com/moritzbrantner/asset-tooling/issues
 - Plain colours only, one `zoo-<name>` material per colour: `trunk`, `leaf`, `leaf-light`, `pine`, `pine-light`, `bush`, `bush-light`, `berry`, `rock`, `rock-light`, `acacia`, `acacia-light`, and for the park pieces `wood`, `wood-dark`, `steel`, `iron` (the bench frames), `hedge`, `board`, `sign-yellow`, `reed` and `cattail`; the stone parts reuse `rock` and `rock-light`. The visitor plaza adds `plaza-wall`, `plaza-trim`, `plaza-roof`, `plaza-green`, `plaza-gold`, `glass` (opaque), `soil` and `flower-pink`. The palette follows Zoo's code-built scenery in `apps/web/src/park-scene.ts`, a touch brighter. There are no textures and no vertex colours; every material is opaque and factor-only.
 - Each piece is one mesh node, `zoo.<kind>.<variant>.mesh`, under an empty root `zoo.<kind>.<variant>`.
 - **Determinism:** there is no randomness; the geometry is built in a fixed order.
-- **Shared with Raid Defense:** the [`raid-forest`](raid-forest.md) kit loads this recipe as its declared input `zoo` and places its `round` and `pine` trees on its forest tiles, so a change to the tree builders or their colours changes those tiles too.
+- **Shared with Raid Defense:** the [`raid-forest`](https://github.com/moenarch-games/raid-defense/blob/main/kits/raid-forest.md) kit has its own copy of this recipe and places its `round` and `pine` trees on its forest tiles, so a change here does not reach those tiles.
 
 ## Conventions
 

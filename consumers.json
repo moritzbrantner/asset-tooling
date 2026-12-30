@@ -377,24 +377,6 @@
       ]
     },
     {
-      "repo": "moenarch-games/dustline",
-      "release": "wasteland-field",
-      "note": "scripts/fetch-kit.sh checks the rolling tar and its manifest against the pin",
-      "pins": [
-        { "type": "tar-sha256", "path": "assets/wasteland-field.pin.json", "after": "\"sha256\": \"" },
-        { "type": "manifest-sha256", "path": "assets/wasteland-field.pin.json", "after": "\"manifestSha256\": \"" }
-      ]
-    },
-    {
-      "repo": "moenarch-games/dustline",
-      "release": "wasteland-kit",
-      "note": "scripts/fetch-kit.sh checks the rolling tar and its manifest against the pin",
-      "pins": [
-        { "type": "tar-sha256", "path": "assets/wasteland-kit.pin.json", "after": "\"sha256\": \"" },
-        { "type": "manifest-sha256", "path": "assets/wasteland-kit.pin.json", "after": "\"manifestSha256\": \"" }
-      ]
-    },
-    {
       "repo": "moenarch-games/siege",
       "release": "siege-castle",
       "note": "scripts/fetch-kits.sh checks the rolling tar against the pin; run scripts/gen-parts.py after moving it",
@@ -404,61 +386,10 @@
       ]
     },
     {
-      "repo": "moenarch-games/siege",
-      "release": "siege-garrison",
-      "note": "scripts/fetch-kits.sh checks the rolling tar against the pin",
-      "pins": [
-        { "type": "tar-sha256", "path": "assets/siege-garrison.pin.json", "after": "\"sha256\": \"" },
-        { "type": "manifest-sha256", "path": "assets/siege-garrison.pin.json", "after": "\"manifestSha256\": \"" }
-      ]
-    },
-    {
-      "repo": "moenarch-games/siege",
-      "release": "siege-tower",
-      "note": "scripts/fetch-kits.sh checks the rolling tar against the pin",
-      "pins": [
-        { "type": "tar-sha256", "path": "assets/siege-tower.pin.json", "after": "\"sha256\": \"" },
-        { "type": "manifest-sha256", "path": "assets/siege-tower.pin.json", "after": "\"manifestSha256\": \"" }
-      ]
-    },
-    {
-      "repo": "moenarch-games/siege",
-      "release": "siege-field",
-      "note": "scripts/fetch-kits.sh checks the rolling tar against the pin",
-      "pins": [
-        { "type": "tar-sha256", "path": "assets/siege-field.pin.json", "after": "\"sha256\": \"" },
-        { "type": "manifest-sha256", "path": "assets/siege-field.pin.json", "after": "\"manifestSha256\": \"" }
-      ]
-    },
-    {
       "repo": "moenarch-games/race-master",
       "release": "stunt-track-kit",
       "updates": "renovate",
       "pinFile": "assets/stunt-track-kit.pin.json"
-    },
-    {
-      "repo": "moenarch-games/railhead",
-      "release": "railway-kit",
-      "note": "scripts/fetch-kits.sh checks the rolling tar against the pin",
-      "pins": [
-        { "type": "tar-sha256", "path": "assets/railway-kit.pin.json", "after": "\"sha256\": \"" }
-      ]
-    },
-    {
-      "repo": "moenarch-games/railhead",
-      "release": "railway-country",
-      "note": "scripts/fetch-kits.sh checks the rolling tar against the pin",
-      "pins": [
-        { "type": "tar-sha256", "path": "assets/railway-country.pin.json", "after": "\"sha256\": \"" }
-      ]
-    },
-    {
-      "repo": "moenarch-games/railhead",
-      "release": "railway-people",
-      "note": "scripts/fetch-kits.sh checks the rolling tar against the pin",
-      "pins": [
-        { "type": "tar-sha256", "path": "assets/railway-people.pin.json", "after": "\"sha256\": \"" }
-      ]
     },
     {
       "repo": "moenarch-games/shade",
@@ -474,23 +405,9 @@
     },
     {
       "repo": "moenarch-games/raid-defense",
-      "release": "raid-settlement",
-      "updates": "renovate",
-      "pinFile": "visualization/assets/raid-settlement.pin.json"
-    },
-    {
-      "repo": "moenarch-games/raid-defense",
       "release": "toy-people",
       "updates": "renovate",
       "pinFile": "visualization/assets/toy-people.pin.json"
-    },
-    {
-      "repo": "moenarch-games/raid-defense",
-      "release": "raid-forest",
-      "note": "visualization/scripts/stage-raid-forest.ts checks the rolling tar against the pin; update its assetToolingPullRequest by hand",
-      "pins": [
-        { "type": "tar-sha256", "path": "visualization/assets/raid-forest.pin.json", "after": "\"tarSha256\": \"" }
-      ]
     },
     {
       "repo": "moritzbrantner/medieval",
@@ -541,14 +458,6 @@
       ]
     },
     {
-      "repo": "moritzbrantner/medieval",
-      "release": "battle-army",
-      "note": "scripts/stage-battle-kits.mjs fetches the live tar, checks it against the pin and stages the scenes the battle draws; look at a battle before merging the new pin",
-      "pins": [
-        { "type": "tar-sha256", "path": "scripts/battle-kits.json", "after": "\"tar\": \"battle-army.kit.tar\",\n      \"sha256\": \"" }
-      ]
-    },
-    {
       "repo": "moritzbrantner/crusader",
       "release": "greyhaven-trees",
       "pinned": false,
@@ -571,12 +480,6 @@
       "release": "sandstone-kit",
       "pinned": false,
       "note": "scripts/fetch-kits.sh unpacks the live tar, checked against its .sha256 sidecar, once into crates/crusader-client/assets/kits, or copies a local worldgen checkout's kit"
-    },
-    {
-      "repo": "moritzbrantner/crusader",
-      "release": "levant-mounts",
-      "pinned": false,
-      "note": "scripts/fetch-kits.sh unpacks the live tar, checked against its .sha256 sidecar, once into crates/crusader-client/assets/kits; crusader-client reads the dromedary, its gait speeds and seat from it"
     },
     {
       "repo": "moritzbrantner/crusader",

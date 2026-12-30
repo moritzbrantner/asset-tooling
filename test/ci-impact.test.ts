@@ -175,7 +175,7 @@ test("a review script runs its own kit's suite, or none, and nothing else reads 
   const scripts = readdirSync("adapters/blender").filter((name) => name.endsWith("_review.py")).map((name) => `adapters/blender/${name}`);
   const unread = scripts.filter((script) => !reached.has(script));
   // The whole suite, by the kit's name with or without "kit".
-  for (const [script, suite] of [["siege_garrison", "siege-garrison"], ["stunt_track", "stunt-track-kit"], ["wasteland_kit", "wasteland-kit"]] as const) {
+  for (const [script, suite] of [["siege_castle", "siege-castle"], ["stunt_track", "stunt-track-kit"], ["household_kit", "household-kit"]] as const) {
     expect(unread).toContain(`adapters/blender/${script}_review.py`);
     expect(blenderPlan([`adapters/blender/${script}_review.py`], undefined, SOURCES())).toEqual(blenderPlan([`test/blender/${suite}/suite.json`], undefined, SOURCES()));
   }
@@ -184,7 +184,7 @@ test("a review script runs its own kit's suite, or none, and nothing else reads 
   expect(blenderTests(["adapters/blender/grip_review.py"])).toHaveProperty("anatomical-humans");
   // Only a job its change picks has it in its digest, so a new review picture leaves the other jobs' passes alone.
   const digests = (file: string) => blenderPlan("all").filter((job) => inputFiles(job, undefined, new Map([[file, "100644 0"]]), SOURCES()).length > 0).map((job) => job.name);
-  expect(digests("adapters/blender/siege_garrison_review.py")).toEqual(["siege-garrison"]);
+  expect(digests("adapters/blender/siege_castle_review.py")).toEqual(["siege-castle"]);
   // The rule holds because no recipe and no release build loads one.
   const builds = sourceClosure(ROLLING_RELEASES.map((release) => release.script), resolve("."));
   expect(unread.filter((script) => builds.includes(script))).toEqual([]);
