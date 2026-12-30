@@ -28,12 +28,16 @@ test("a finished kit replaces the one before and says what is new", () => tempor
   await writeFile(path.join(bundle, "manifest.json"), "{}");
   await writeFile(ref, "{}");
   for (const name of ["a.bin", "b.bin"]) await writeFile(path.join(bundle, "resources", name), name);
-  assert.deepEqual(await writeFinishedKit({ bundleDir: bundle, exportRefPath: ref, lineage: { from: "here" } }, finished), { files: 2, changed: 2 });
+  assert.deepEqual(await writeFinishedKit({ bundleDir: bundle, exportRefPath: ref, lineage: { from: "here" } }, finished), { files: 4, changed: 4 });
   await rm(path.join(bundle, "resources/a.bin"));
   await writeFile(path.join(bundle, "resources/c.bin"), "c");
-  assert.deepEqual(await writeFinishedKit({ bundleDir: bundle, exportRefPath: ref, lineage: { from: "here" } }, finished), { files: 2, changed: 1 });
+  assert.deepEqual(await writeFinishedKit({ bundleDir: bundle, exportRefPath: ref, lineage: { from: "elsewhere" } }, finished), { files: 4, changed: 1 });
   assert.deepEqual((await readdir(path.join(finished, "resources"))).sort(), ["b.bin", "c.bin"]);
   assert.ok((await stat(path.join(finished, "export.ref.json"))).isFile());
+  // A game that loads single files gets those, and nothing of the bundle.
+  await writeFile(path.join(folder, "huts.glb"), "huts");
+  assert.deepEqual(await writeFinishedKit({ bundleDir: bundle, exportRefPath: ref, lineage: {} }, finished, ["huts.glb"]), { files: 1, changed: 1 });
+  assert.deepEqual((await readdir(finished)).sort(), ["huts.glb", "lineage.json"]);
 }));
 
 test("other repositories get this repository's copy of glTF-Transform", () => {

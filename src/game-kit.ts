@@ -30,26 +30,41 @@ export async function readKitRecipe(folder: string, filename: string): ReturnTyp
   return bytes ? { bytes, sha256: sha256Bytes(bytes), blenderVersion: await configuredBlenderVersion() } : readBlenderRecipeSource(filename);
 }
 
-/** Replaces `finished` with the bundle and what it was made from (`lineage.json`). The bundle's files are named by their contents, so what has not changed stays the same file. */
-export async function writeFinishedKit({ bundleDir, exportRefPath, lineage }: { bundleDir: string; exportRefPath: string; lineage: object }, finished: string) {
-  const resources = (folder: string) => readdir(path.join(folder, "resources")).catch(() => [] as string[]);
-  const before = new Set(await resources(finished));
+const LINEAGE = "lineage.json";
+const checksums = async (folder: string) => new Map(await Promise.all((await readdir(folder, { recursive: true, withFileTypes: true }).catch(() => []))
+  .filter((entry) => entry.isFile() && entry.name !== LINEAGE)
+  .map(async (entry) => { const file = path.join(entry.parentPath, entry.name); return [path.relative(folder, file), sha256Bytes(await readFile(file))] as const; })));
+
+type Built = { bundleDir: string; exportRefPath: string; lineage: object };
+
+/**
+ * Replaces `finished` with the bundle and what it was made from (`lineage.json`), or, for a game that loads single files,
+ * with those of `files` that the build wrote beside the bundle. A bundle names its files by their contents, so what has not
+ * changed stays the same file.
+ */
+export async function writeFinishedKit({ bundleDir, exportRefPath, lineage }: Built, finished: string, files?: readonly string[]) {
+  const before = await checksums(finished);
   await rm(finished, { recursive: true, force: true });
-  await mkdir(path.dirname(finished), { recursive: true });
-  await cp(bundleDir, finished, { recursive: true });
-  await cp(exportRefPath, path.join(finished, ASSET_BUNDLE_REF_FILE));
-  await writeFile(path.join(finished, "lineage.json"), `${JSON.stringify(lineage, null, 2)}\n`);
-  const after = await resources(finished);
-  return { files: after.length, changed: after.filter((name) => !before.has(name)).length };
+  await mkdir(finished, { recursive: true });
+  if (files) {
+    for (const file of files) await cp(path.join(path.dirname(bundleDir), file), path.join(finished, file));
+  } else {
+    await cp(bundleDir, finished, { recursive: true });
+    await cp(exportRefPath, path.join(finished, ASSET_BUNDLE_REF_FILE));
+  }
+  await writeFile(path.join(finished, LINEAGE), `${JSON.stringify(lineage, null, 2)}\n`);
+  const after = await checksums(finished);
+  return { files: after.size, changed: [...after].filter(([name, sum]) => before.get(name) !== sum).length };
 }
 
 /**
  * The command line of a kit's build script in another repository, `[--textures full|half]`: builds in
- * `<repository>/target/kits/<name>`, holds the kit against `budget`, and writes it to `<repository>/assets/kits/<name>`.
+ * `<repository>/target/kits/<name>`, holds the kit against its `budget`, if it has one, and writes it to
+ * `<repository>/assets/kits/<name>`: the whole bundle, or only `files` (see `writeFinishedKit`).
  */
-export async function runGameKit({ repository, name, budget, build }: {
-  repository: string; name: string; budget: ReleaseBudgetData;
-  build: (options: { outDir: string; log: (line: string) => void }) => Promise<{ bundleDir: string; exportRefPath: string; tarByteLength: number; lineage: object }>;
+export async function runGameKit({ repository, name, budget, files: wanted, build }: {
+  repository: string; name: string; budget?: ReleaseBudgetData; files?: readonly string[];
+  build: (options: { outDir: string; log: (line: string) => void }) => Promise<Built & { tarByteLength: number }>;
 }) {
   const textures = takeKitTextureMode(process.argv);
   if (process.argv.length > 2) {
@@ -58,10 +73,10 @@ export async function runGameKit({ repository, name, budget, build }: {
   }
   const log = (line: string) => console.error(`[${name}] ${line}`);
   const built = await build({ outDir: path.join(repository, "target/kits", name), log });
-  const over = kitBudgetViolations(await kitCost(built.bundleDir), kitBudget(budget));
+  const over = budget ? kitBudgetViolations(await kitCost(built.bundleDir), kitBudget(budget)) : [];
   if (over.length) throw new Error(`${name} is over its budget: ${over.join("; ")}`);
   if (textures !== "full") return log(`${textures} textures: left in ${built.bundleDir}, not written to the repository`);
   const finished = path.join(repository, "assets/kits", name);
-  const { files, changed } = await writeFinishedKit(built, finished);
-  log(`${(built.tarByteLength / 1e6).toFixed(1)} MB, ${changed} of ${files} resources new, in ${path.relative(process.cwd(), finished)}`);
+  const { files, changed } = await writeFinishedKit(built, finished, wanted);
+  log(`${changed} of ${files} files new, in ${path.relative(process.cwd(), finished)}`);
 }
