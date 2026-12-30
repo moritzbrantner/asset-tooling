@@ -744,6 +744,12 @@
       "release": "maps-shortbread",
       "pinned": false,
       "note": "scripts/fetch-atlas-tiles.ts downloads the two digest-named .pmtiles archives demo/atlas-source.ts lists; a publish with new archives removes the old ones, so update that list by hand"
+    },
+    {
+      "repo": "moritzbrantner/card-board-hybrid",
+      "release": "arcania-board",
+      "updates": "renovate",
+      "pinFile": "frontend/src/arcania/board/arcania-board.pin.json"
     }
   ]
 }
