@@ -1,5 +1,6 @@
 import { bay, quarter, storey, timberJetty } from "./details.ts";
 import type { Plan } from "./pitched.ts";
+import { attic, pitchOf } from "./attic.ts";
 import { type Rect, around, centred, slabOver, staircase } from "./stairs.ts";
 import {
   type Part,
@@ -45,6 +46,19 @@ export function stairsOf(plan: Shape & Pick<Plan, "floors">) {
   return plan.floors > 1 ? staircase(width, length, storey) : undefined;
 }
 
+/** The room under the roof of a house, with the ladder that leads to it from the top storey. */
+export function atticOf(plan: Shape & Pick<Plan, "floors">) {
+  if (plan.style === "terrace") return undefined;
+  const { width, length } = room(plan, plan.floors - 1);
+  // The ladder ends in front of the rail round the stairwell, and leads towards the back.
+  const back = stairsOf(plan)?.hole.front ?? 0.35;
+  return attic({ width, length, depth: plan.depth }, pitchOf(plan.bays * bay, plan.style === "alpine"), {
+    floor: finished - storey,
+    ceiling: ceiling - storey,
+    back: back - 0.13,
+  });
+}
+
 // Work in the same facade coordinates as the exterior, with the finish towards +Y.
 function fittings(paint: number) {
   const door = fit(
@@ -83,7 +97,8 @@ export function houseAssembly(plan: Plan, view: View, exterior: Part, solids: Pa
   const terrace = style === "terrace";
   const paint = style === "alpine" ? wine : teal;
   const { door, window, shallow } = fittings(paint);
-  const stairs = stairsOf(plan);
+  const stairs = stairsOf(plan),
+    loft = atticOf(plan);
   for (let level = 0; level < floors; level++) {
     const { w, d, width, length } = room(plan, level),
       z = storey * level;
@@ -100,7 +115,8 @@ export function houseAssembly(plan: Plan, view: View, exterior: Part, solids: Pa
       undefined,
       2.1,
     );
-    if (rising) shell = faceless(shell, [0, 0, 1]);
+    const above = level === floors - 1 ? loft : undefined;
+    if (rising || above) shell = faceless(shell, [0, 0, 1]);
     if (arriving) shell = faceless(shell, [0, 0, -1]);
     // `stairs` is the part of a wall that the stairwell runs along. The steps would cut through a window
     // behind them, so the wall stays closed there while a flight leaves this storey.
@@ -151,19 +167,40 @@ export function houseAssembly(plan: Plan, view: View, exterior: Part, solids: Pa
     const joists = 2 * bays + 1,
       spacing = (width - 0.22) / (2 * bays),
       firstJoist = 0.11 - width / 2;
-    // Joists that would cross the stairwell stop at its front edge.
-    const whole = well ? Math.min(joists, Math.ceil((well.left - 0.068 - firstJoist) / spacing)) : joists;
-    function joistRow(first: number, count: number, back: number) {
+    // Joists that would cross the stairwell or a hatch and its frame stop at the edge.
+    const gap = above && {
+      left: above.hole.left - 0.07,
+      right: above.hole.right + 0.07,
+      front: above.hole.front - 0.07,
+      back: above.hole.back + 0.07,
+    };
+    const opening = well ?? gap;
+    function joistRow(first: number, count: number, start: number, end: number) {
       return row(
         box(
           "Ceiling joist",
-          [0.136, back + length / 2, 0.154],
-          [firstJoist + first * spacing, (back - length / 2) / 2, ceiling - 0.073],
+          [0.136, end - start, 0.154],
+          [firstJoist + first * spacing, (start + end) / 2, ceiling - 0.073],
           walnut,
         ),
         count,
         [spacing, 0, 0],
       );
+    }
+    const crossing = Array.from({ length: joists }, (_, i) => firstJoist + i * spacing).map(
+      (x) => !!opening && x + 0.068 > opening.left && x - 0.068 < opening.right,
+    );
+    const beams: Part[] = [];
+    for (let i = 0; i < joists; ) {
+      const next = crossing.indexOf(!crossing[i], i),
+        count = (next < 0 ? joists : next) - i;
+      if (opening && crossing[i]) {
+        beams.push(joistRow(i, count, -length / 2, opening.front));
+        if (length / 2 - opening.back > 0.3) beams.push(joistRow(i, count, opening.back, length / 2));
+      } else {
+        beams.push(joistRow(i, count, -length / 2, length / 2));
+      }
+      i += count;
     }
     const pieces = [
       sides(shell, "inside"),
@@ -172,9 +209,8 @@ export function houseAssembly(plan: Plan, view: View, exterior: Part, solids: Pa
       place(shaft ? wall(d, sideBays, false, [shaft.front, shaft.back]) : side, [width / 2, 0, 0], quarter),
       place(side, [-width / 2, 0, 0], -quarter),
       ...boards,
-      joistRow(0, whole, length / 2),
+      ...beams,
     ];
-    if (well && whole < joists) pieces.push(joistRow(whole, joists - whole, well.front));
     // Two layers fill the space between a ceiling and the next floor and line the stairwell. Each one
     // stays inside the walls of its own storey, so nothing shows under a jetty.
     const plate = centred(w - 0.12, d - 0.12);
@@ -182,10 +218,18 @@ export function houseAssembly(plan: Plan, view: View, exterior: Part, solids: Pa
     if (arriving) pieces.push(...around(plate, arriving.hole).map((r) => slabOver(r, 0, floor, "Floor layer", finish)));
 
     const full = centred(w, d);
-    contacts.push(
-      ...around(full, arriving?.hole).map((r) => slabOver(r, z, z + finished, "Floor slab", stone)),
-      ...around(full, well).map((r) => slabOver(r, z + ceiling, z + storey, "Ceiling slab", stone)),
-    );
+    contacts.push(...around(full, arriving?.hole).map((r) => slabOver(r, z, z + finished, "Floor slab", stone)));
+    if (above) {
+      // The attic floor closes the top storey. Its boards take the last 24 mm.
+      const layer = around(plate, above.hole).map((r) =>
+        slabOver(r, ceiling, storey + above.top - 0.024, "Ceiling layer", finish),
+      );
+      pieces.push(...layer, place(above.ladder(), [0, 0, storey]));
+      contacts.push(...above.solids().map((part) => lifted(part, z + storey)));
+      rooms.push(place(above.room(finish, view === "both"), [0, 0, z + storey]));
+    } else {
+      contacts.push(...around(full, well).map((r) => slabOver(r, z + ceiling, z + storey, "Ceiling slab", stone)));
+    }
     if (rising) {
       const { display, solids } = rising.climb(level === 0, ceiling - finished);
       pieces.push(place(display, [0, 0, finished]));

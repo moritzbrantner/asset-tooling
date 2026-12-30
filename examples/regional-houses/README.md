@@ -45,13 +45,13 @@ Select one view per output directory. Plan IDs and origins stay the same so the 
 | `inside` | One inward-facing room per main storey, with fitted windows, floor courses, door, ceiling beams and the stairs between them | Four walls, floor and ceiling per room, each step, the landings and the rails |
 | `both` | Exterior and the same finished rooms | Room and stair boxes plus loggia columns where present |
 
-For a room check, place the eye at glTF `[-0.9, 1.6 + level * 2.85, 0]`, starting with level zero. The stairs take up the back of the room on the right. Turn toward positive Z for the entrance. Leave backface culling on. An outside orbit of the interior alone shows the far wall and the backs of some solid fittings. Inspect it from inside. Doors and panes are closed decorative surfaces. The tower on a terrace and the attic have no rooms, and no stairs lead to them. Contact boxes are authoring proxies.
+For a room check, place the eye at glTF `[-0.9, 1.6 + level * 2.85, 0]`, starting with level zero. The stairs take up the back of the room on the right. Turn toward positive Z for the entrance. Leave backface culling on. An outside orbit of the interior alone shows the far wall and the backs of some solid fittings. Inspect it from inside. Doors and panes are closed decorative surfaces. The tower on a terrace has no room, and no stairs lead to the terrace. Contact boxes are authoring proxies.
 
 The combined graph connects the exterior and the finished rooms to [Surface Sides](../../docs/geometry-nodes.md#surface-sides). Each room reverses only its wall shell. Trim keeps its ordinary winding. On pitched houses the lower faces of the gable core would cross the upstairs ceiling, so the combined graph removes those faces. It also leaves out the wall ends, floor bands and jetty joists that would cross the stairwell. Adjust the room dimensions and finishes in [interior.ts](interior.ts). Keep the clear ceiling below the jetty joists.
 
 ### Stairs between the storeys
 
-![The weaver's house and the guild hall before and after, from the same cameras](../../review/regional-houses/stairs.jpg)
+![The weaver's house and the guild hall before and after the stairs, from the same cameras and still without attics](../../review/regional-houses/stairs.jpg)
 
 Every plan with two or three floors gets stairs. There is nothing to set. [stairs.ts](stairs.ts) places two flights and a half landing in the back right corner, away from the door. It works from the clear size of a room and the height of a storey, so another building can call `staircase(width, length, rise)` too.
 
@@ -63,6 +63,19 @@ Every plan with two or three floors gets stairs. There is nothing to set. [stair
 A step is 17.8 cm high and 30 cm deep. That depth keeps the head of a person 1.8 m tall clear of the ceiling's edge. The stairs need 1.2 m of floor beside and in front of them, and a smaller room is refused. The smallest plan has 1.23 m in front. A room leaves out a window that a flight would cut through. The street side keeps it. On the top storey, windows above the stairs get a shallow sill that a head on the upper flight clears.
 
 `bun test ./test/regional-houses.test.ts` moves a box, 56 cm square and 1.8 m tall, up and down through the contact boxes of all 44 plans with more than one floor. The walk must fail with a closed ceiling, a missing step, a missing landing or a barrier, and the rails must close the opening on the top floor. A Rapier character then walks the four such houses in houses.json with a step limit of 21 cm. Rapier's controller can freeze at a riser, even on a bare flight of steps. If a character stops halfway up, check whether it moves on after a small change of direction before you change the stairs.
+
+### Attics
+
+![The loft ladder, the open hatch from below, the attic and a cut through the weaver's house](../../review/regional-houses/attic.jpg)
+
+A house with a pitched roof gets an attic where a person 1.8 m tall can stand under the ridge. That is every timber plan and the alpine ones with four bays. A lower roof keeps its closed ceiling, and nothing else in the house changes. [attic.ts](attic.ts) works from the room below, the roof's span, rise and angle, and the place where the ladder ends.
+
+- The ladder stands below the ridge, because only there is enough room to climb out. Its flat treads are 19 cm apart and 5 cm deep in the climb, so a controller that steps up 20 cm walks up it like stairs. It needs no climbing animation or ladder trigger to work. A game that has them can use `route`.
+- The open leaf closes one side of the hatch, and rails close two more.
+- The attic has no windows. The purlins and the chimney pass through it. Beside the ridge a person has to stoop.
+- The contact boxes follow the slopes in steps, on the inside of the boards. Contacts of the `outside` view are unchanged.
+
+The same test file walks into all 32 attics and back down. The climb must fail with a closed hatch, a missing tread or a low roof.
 
 Use the generated finish profile for the selected view. The combined authoring limit is 30,000 triangles, while the other views keep the 22,000 limit. Inspect the full-detail GLB first. Exterior silhouette checks alone cannot validate a reduced room.
 

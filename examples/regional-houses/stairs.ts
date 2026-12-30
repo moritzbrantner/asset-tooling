@@ -36,6 +36,20 @@ export function slabOver({ left, right, front, back }: Rect, low: number, high: 
   );
 }
 
+/** A rail along X on a level floor, centred on its origin. */
+export function levelRail(span: number) {
+  const posts = Math.max(1, Math.round(span / 0.25));
+  return fit(
+    "Landing rail",
+    box("Handrail", [span, 0.086, 0.066], [0, 0, rail - 0.033], walnut),
+    row(
+      box("Baluster", [0.044, 0.044, rail - 0.03], [(span / posts - span) / 2, 0, (rail - 0.03) / 2], oak),
+      posts,
+      [span / posts, 0, 0],
+    ),
+  );
+}
+
 /**
  * Two flights with a half landing in the back right corner of a room. The upper flight ends above
  * the start of the lower one, so the same stairs can stand on every storey.
@@ -95,18 +109,6 @@ export function staircase(width: number, length: number, rise: number) {
   function returning(part: Part, x: number) {
     return place(part, [x, landing, half], Math.PI);
   }
-  function level(span: number) {
-    const posts = Math.max(1, Math.round(span / 0.25));
-    return fit(
-      "Landing rail",
-      box("Handrail", [span, 0.086, 0.066], [0, 0, rail - 0.033], walnut),
-      row(
-        box("Baluster", [0.044, 0.044, rail - 0.03], [(span / posts - span) / 2, 0, (rail - 0.03) / 2], oak),
-        posts,
-        [span / posts, 0, 0],
-      ),
-    );
-  }
   function newel(x: number, y: number, low: number, high: number) {
     return box("Newel", [0.105, 0.105, high - low], [x, y, (low + high) / 2], walnut);
   }
@@ -123,7 +125,7 @@ export function staircase(width: number, length: number, rise: number) {
       slabOver({ ...hole, front: landing }, half - 0.2, half, "Half landing", oak),
       place(banister, [cheek, front, 0]),
       returning(banister, spine),
-      place(level(turn - 0.05), [cheek, landing + (turn + 0.05) / 2, half], Math.PI / 2),
+      place(levelRail(turn - 0.05), [cheek, landing + (turn + 0.05) / 2, half], Math.PI / 2),
       row(board(cheek, landing + turn / 6, 0, half, turn / 3), 3, [0, turn / 3, 0]),
       newel(cheek, front + 0.053, 0, step + rail + 0.09),
       newel(cheek, landing + 0.053, 0, clear),
@@ -174,8 +176,8 @@ export function staircase(width: number, length: number, rise: number) {
     return {
       display: fit(
         "Stairwell rail",
-        place(level(across - 0.105), [up, front - 0.053, 0]),
-        place(level(deep + 0.053 - 0.07), [cheek, (front + length / 2 + 0.017) / 2, 0], Math.PI / 2),
+        place(levelRail(across - 0.105), [up, front - 0.053, 0]),
+        place(levelRail(deep + 0.053 - 0.07), [cheek, (front + length / 2 + 0.017) / 2, 0], Math.PI / 2),
         newel(cheek, front - 0.053, 0, rail + 0.09),
       ),
       solids: [
