@@ -11216,6 +11216,398 @@
         "vehicle"
       ],
       "title": "LowPoly Public Transport"
+    },
+    {
+      "id": "poly-haven.aerial-beach-01-diff-1k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/aerial_beach_01",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "purpose": "Color map of a ground of the wasteland field (Dustline)",
+        "resolution": "1K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 115382,
+        "path": "aerial_beach_01_diff_1k.jpg",
+        "revision": "1k-jpg-diff",
+        "sha256": "5b849983d08fda1c6d28b95b55851c2227697598721b25ff2b85e57cf8b04fc4",
+        "upstreamId": "aerial_beach_01",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_beach_01/aerial_beach_01_diff_1k.jpg"
+      },
+      "tags": [
+        "texture",
+        "wasteland-field"
+      ],
+      "title": "Aerial Beach 01 — 1K Color"
+    },
+    {
+      "id": "poly-haven.aerial-beach-01-nor-gl-1k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/aerial_beach_01",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "purpose": "Normal (OpenGL) map of a ground of the wasteland field (Dustline)",
+        "resolution": "1K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 262878,
+        "path": "aerial_beach_01_nor_gl_1k.jpg",
+        "revision": "1k-jpg-nor-gl",
+        "sha256": "0133712fbe5de7389948150a6900a687707b93df4e6652b531b6e317b49737b3",
+        "upstreamId": "aerial_beach_01",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_beach_01/aerial_beach_01_nor_gl_1k.jpg"
+      },
+      "tags": [
+        "texture",
+        "wasteland-field"
+      ],
+      "title": "Aerial Beach 01 — 1K Normal (OpenGL)"
+    },
+    {
+      "id": "poly-haven.mud-cracked-dry-03-diff-1k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/mud_cracked_dry_03",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "purpose": "Color map of a ground of the wasteland field (Dustline)",
+        "resolution": "1K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 974865,
+        "path": "mud_cracked_dry_03_diff_1k.jpg",
+        "revision": "1k-jpg-diff",
+        "sha256": "b49e3d76bbb142c30ce938327f42ffdfd465429dd694fb5c2b731de08d7f6310",
+        "upstreamId": "mud_cracked_dry_03",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mud_cracked_dry_03/mud_cracked_dry_03_diff_1k.jpg"
+      },
+      "tags": [
+        "texture",
+        "wasteland-field"
+      ],
+      "title": "Mud Cracked Dry 03 — 1K Color"
+    },
+    {
+      "id": "poly-haven.mud-cracked-dry-03-nor-gl-1k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/mud_cracked_dry_03",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "purpose": "Normal (OpenGL) map of a ground of the wasteland field (Dustline)",
+        "resolution": "1K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1292317,
+        "path": "mud_cracked_dry_03_nor_gl_1k.jpg",
+        "revision": "1k-jpg-nor-gl",
+        "sha256": "f9fc5aa9b9e9c5d67cc77f9f6e95bdddcc6abe97400300603721f1dff4171e69",
+        "upstreamId": "mud_cracked_dry_03",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mud_cracked_dry_03/mud_cracked_dry_03_nor_gl_1k.jpg"
+      },
+      "tags": [
+        "texture",
+        "wasteland-field"
+      ],
+      "title": "Mud Cracked Dry 03 — 1K Normal (OpenGL)"
+    },
+    {
+      "id": "poly-haven.dry-ground-rocks-diff-1k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dry_ground_rocks",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "purpose": "Color map of a ground of the wasteland field (Dustline)",
+        "resolution": "1K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 826834,
+        "path": "dry_ground_rocks_diff_1k.jpg",
+        "revision": "1k-jpg-diff",
+        "sha256": "491ac5be54859171730c620ad768a615f600b81ce00d83bbeab8a7aed7b199d8",
+        "upstreamId": "dry_ground_rocks",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dry_ground_rocks/dry_ground_rocks_diff_1k.jpg"
+      },
+      "tags": [
+        "texture",
+        "wasteland-field"
+      ],
+      "title": "Dry Ground Rocks — 1K Color"
+    },
+    {
+      "id": "poly-haven.dry-ground-rocks-nor-gl-1k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dry_ground_rocks",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "purpose": "Normal (OpenGL) map of a ground of the wasteland field (Dustline)",
+        "resolution": "1K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1263934,
+        "path": "dry_ground_rocks_nor_gl_1k.jpg",
+        "revision": "1k-jpg-nor-gl",
+        "sha256": "0bba49a710d0d1f7497ac7c72db2f0ed622ed07397539ce2d5ba756bf5fb3051",
+        "upstreamId": "dry_ground_rocks",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dry_ground_rocks/dry_ground_rocks_nor_gl_1k.jpg"
+      },
+      "tags": [
+        "texture",
+        "wasteland-field"
+      ],
+      "title": "Dry Ground Rocks — 1K Normal (OpenGL)"
+    },
+    {
+      "id": "poly-haven.dirt-aerial-03-diff-1k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dirt_aerial_03",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "purpose": "Color map of a ground of the wasteland field (Dustline)",
+        "resolution": "1K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 284273,
+        "path": "dirt_aerial_03_diff_1k.jpg",
+        "revision": "1k-jpg-diff",
+        "sha256": "963ae022dcc8af3e2c3c7ba0e055b761e3855ecd7a224e0bbd9434bc22532b58",
+        "upstreamId": "dirt_aerial_03",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dirt_aerial_03/dirt_aerial_03_diff_1k.jpg"
+      },
+      "tags": [
+        "texture",
+        "wasteland-field"
+      ],
+      "title": "Dirt Aerial 03 — 1K Color"
+    },
+    {
+      "id": "poly-haven.dirt-aerial-03-nor-gl-1k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/dirt_aerial_03",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "purpose": "Normal (OpenGL) map of a ground of the wasteland field (Dustline)",
+        "resolution": "1K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 295302,
+        "path": "dirt_aerial_03_nor_gl_1k.jpg",
+        "revision": "1k-jpg-nor-gl",
+        "sha256": "eba2aec73ace64160fe51f23b299fed7d619e600d1c0241c42d464dffb010c86",
+        "upstreamId": "dirt_aerial_03",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dirt_aerial_03/dirt_aerial_03_nor_gl_1k.jpg"
+      },
+      "tags": [
+        "texture",
+        "wasteland-field"
+      ],
+      "title": "Dirt Aerial 03 — 1K Normal (OpenGL)"
+    },
+    {
+      "id": "poly-haven.asphalt-02-diff-1k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/asphalt_02",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "purpose": "Color map of a ground of the wasteland field (Dustline)",
+        "resolution": "1K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 731707,
+        "path": "asphalt_02_diff_1k.jpg",
+        "revision": "1k-jpg-diff",
+        "sha256": "1aa5ce99f58a625c71d48cfc3e68b65ca85ccb00f39e045c0a928608a0ea25ed",
+        "upstreamId": "asphalt_02",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_diff_1k.jpg"
+      },
+      "tags": [
+        "texture",
+        "wasteland-field"
+      ],
+      "title": "Asphalt 02 — 1K Color"
+    },
+    {
+      "id": "poly-haven.asphalt-02-nor-gl-1k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/asphalt_02",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "purpose": "Normal (OpenGL) map of a ground of the wasteland field (Dustline)",
+        "resolution": "1K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1240122,
+        "path": "asphalt_02_nor_gl_1k.jpg",
+        "revision": "1k-jpg-nor-gl",
+        "sha256": "42a1c381b53204e83a982db2864479a30bc127bbdeebb1006f8ee51bff099df3",
+        "upstreamId": "asphalt_02",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_nor_gl_1k.jpg"
+      },
+      "tags": [
+        "texture",
+        "wasteland-field"
+      ],
+      "title": "Asphalt 02 — 1K Normal (OpenGL)"
+    },
+    {
+      "id": "poly-haven.burned-ground-01-diff-1k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/burned_ground_01",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "purpose": "Color map of a ground of the wasteland field (Dustline)",
+        "resolution": "1K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1033112,
+        "path": "burned_ground_01_diff_1k.jpg",
+        "revision": "1k-jpg-diff",
+        "sha256": "be83310cad64d23539e628f14525af651a03646f5a1cc6029bd19a9446ea72f9",
+        "upstreamId": "burned_ground_01",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/burned_ground_01/burned_ground_01_diff_1k.jpg"
+      },
+      "tags": [
+        "texture",
+        "wasteland-field"
+      ],
+      "title": "Burned Ground 01 — 1K Color"
+    },
+    {
+      "id": "poly-haven.burned-ground-01-nor-gl-1k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/burned_ground_01",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "purpose": "Normal (OpenGL) map of a ground of the wasteland field (Dustline)",
+        "resolution": "1K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 366727,
+        "path": "burned_ground_01_nor_gl_1k.jpg",
+        "revision": "1k-jpg-nor-gl",
+        "sha256": "86125af02b64b05b0079dd6fa08ffae11878a3f9f50326a265e94c7a64cba865",
+        "upstreamId": "burned_ground_01",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/burned_ground_01/burned_ground_01_nor_gl_1k.jpg"
+      },
+      "tags": [
+        "texture",
+        "wasteland-field"
+      ],
+      "title": "Burned Ground 01 — 1K Normal (OpenGL)"
+    },
+    {
+      "id": "poly-haven.rock-boulder-cracked-diff-1k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/rock_boulder_cracked",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "purpose": "Color map of a ground of the wasteland field (Dustline)",
+        "resolution": "1K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 998110,
+        "path": "rock_boulder_cracked_diff_1k.jpg",
+        "revision": "1k-jpg-diff",
+        "sha256": "e88c9e50109c7f610bc380a00b9bdac5954c392bb02134dedeea3358da57276a",
+        "upstreamId": "rock_boulder_cracked",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_cracked/rock_boulder_cracked_diff_1k.jpg"
+      },
+      "tags": [
+        "texture",
+        "wasteland-field"
+      ],
+      "title": "Rock Boulder Cracked — 1K Color"
+    },
+    {
+      "id": "poly-haven.rock-boulder-cracked-nor-gl-1k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/rock_boulder_cracked",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "purpose": "Normal (OpenGL) map of a ground of the wasteland field (Dustline)",
+        "resolution": "1K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1079683,
+        "path": "rock_boulder_cracked_nor_gl_1k.jpg",
+        "revision": "1k-jpg-nor-gl",
+        "sha256": "022000a37cb91457de2e0c738baebbc1b0b8eb864ba99321d07c248d5c0741bc",
+        "upstreamId": "rock_boulder_cracked",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_cracked/rock_boulder_cracked_nor_gl_1k.jpg"
+      },
+      "tags": [
+        "texture",
+        "wasteland-field"
+      ],
+      "title": "Rock Boulder Cracked — 1K Normal (OpenGL)"
     }
   ]
 }
