@@ -68,6 +68,8 @@ export type SoundBundleRecipe = {
   release: string;
   /** The recipe's own path, recorded with its hash in the lineage. */
   recipeSource: string;
+  /** Where `recipeSource` is found, when not in this repository. */
+  recipeRoot?: string;
   descriptorSchema: string;
   rules: SoundRules;
   /** The manifest's distance fade for spatial cues, in the consumer's metres; game-audio's default when absent. */
