@@ -439,7 +439,7 @@
     {
       "repo": "moenarch-games/railhead",
       "release": "railway-kit",
-      "note": "scripts/fetch-kits.sh checks the rolling tar against the pin",
+      "note": "scripts/fetch-kits.sh checks the tar against the pin and downloads it from moenarch-games/kit-places, which copies this release every hour: after a publish, run that repository's mirror.yml before landing the re-pin",
       "pins": [
         { "type": "tar-sha256", "path": "assets/railway-kit.pin.json", "after": "\"sha256\": \"" }
       ]
