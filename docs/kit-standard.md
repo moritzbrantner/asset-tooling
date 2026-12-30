@@ -4,6 +4,7 @@ How to build an asset kit with independently usable build, test and release boun
 
 ## Kit scope and consumer ownership
 
+- **A new kit is not committed here** (Decision 9.1.3). One game's kit goes into that game's repository, a shared one into a `moenarch-games/kit-*` repository, each with its recipe; [`AGENTS.md`](../AGENTS.md#purpose) says which. This standard holds there too. The paths under `adapters/`, `scripts/` and `assets/authored/` below are templates to learn from, and the home of the kits that have not moved yet.
 - Use [the kit issue template](../.github/ISSUE_TEMPLATE/kit.md) to describe the affected kits. Keep each kit independently buildable and publishable; related changes can share an issue, branch and PR.
 - **A kit doesn't place itself in a game.** Don't change a consumer repository, and don't add the kit to `consumers.json` until a consumer really uses it. Note what a consumer would need on the issue instead. Placement and gameplay belong to the game (mmorpg#683).
 - **A new kit can merge once CI passes**, because nothing uses it yet. Review images go in the PR, and the owner reviews them in their own time and asks for replacements (Decision 7.1.4). If the issue's `Review` field says `mockup first`, stop after the mockup and ask.
