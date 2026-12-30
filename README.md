@@ -291,6 +291,8 @@ The [household kit](docs/household-kit.md) is a house, its furniture and garden,
 
 The [Tidefall kit](docs/tidefall-kit.md) is two heroes, two lane soldiers, towers and cores that break and fall, an island and spell effects, each in the colours of two teams, for Tidefall.
 
+The [Arcania board](docs/arcania-board.md) is a tabletop for Arcania: painted miniatures in parts, eighteen beasts and engines with their movements, buildings, wells and a terrace over a gorge, all in colour slots the game paints itself.
+
 The [Levant mounts](docs/levant-mounts.md) are a riding dromedary with an archer's tack and sockets for its rider, for Crusader.
 
 The [undead of the crypt](docs/crypt-undead.md) are three skeletons, an executioner and a hulk with their movements, put together from the figure, garment and arms releases, for ARPG.
