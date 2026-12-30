@@ -33,7 +33,7 @@ The script is an ordinary kit builder ([kit standard](kit-standard.md)) with the
 - It reads recipes with `readKitRecipe(folder, name)` ([`src/game-kit.ts`](../src/game-kit.ts)). A recipe that is not in the game's folder is taken from `adapters/blender/`, so shared ones such as `kit_common.py` are not copied.
 - What it takes from another kit of the same game comes from `finishedKit(repository, name)`, from a shared kit still from `releasedKit`. The catalogue and the canonical sources are under `TOOLING`.
 - A recipe that it borrows from another game's kit is copied along, so that the two games can change theirs without each other.
-- It ends in `runGameKit({ repository, name, budget, build })`, which holds the kit against its budget and writes the finished models. A game that loads single files, such as one compressed `.glb`, names them in `files` and gets those instead of the bundle.
+- It ends in `runGameKit({ repository, name, budget, build })`, which holds the kit against its budget and writes the finished models. A game that loads single files, such as one compressed `.glb`, names them in `files` and gets those instead of the bundle; `files: (built) => downloadFiles(built.downloads)` takes what `packDownloads` wrote for a page, with its index.
 - What it needs from `scripts/` here comes from `asset-tooling/scripts/…`.
 
 CI does not build kits: the finished models are committed and the game's own tests load them. Do not commit pictures of the models or the `target/kits` folder.
