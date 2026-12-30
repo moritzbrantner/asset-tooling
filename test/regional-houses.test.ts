@@ -2,7 +2,7 @@ import { expect, setDefaultTimeout, test } from "bun:test";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { houses } from "../examples/regional-houses/build.ts";
 import spec from "../examples/regional-houses/houses.json";
-import { room, stairsOf } from "../examples/regional-houses/interior.ts";
+import { atticOf, room, stairsOf } from "../examples/regional-houses/interior.ts";
 import type { Plan } from "../examples/regional-houses/pitched.ts";
 import { traverse } from "../scripts/stock-walk.ts";
 
@@ -215,13 +215,18 @@ function contactsOf(shape: (typeof multi)[number], view: string): Box[] {
 
 /** From the front left corner of the ground floor to the same corner of the top floor. */
 function climb(shape: Pick<Plan, "style" | "bays" | "depth" | "floors">): Point[] {
-  const { width, length } = room(shape, 0);
-  const corner = (level: number): Point => [0.5 - width / 2, level * storey, length / 2 - 0.5];
-  const path = [corner(0)];
+  const path = [along(shape, 0, 0.5 - room(shape, 0).width / 2)];
   for (let level = 0; level < shape.floors - 1; level++) {
-    path.push(...stairsOf(shape)!.route.map(([x, y, z]): Point => [x, z + level * storey, -y]), corner(level + 1));
+    path.push(...stairsOf(shape)!.route.map(([x, y, z]): Point => [x, z + level * storey, -y]));
+    // Round the foot of the loft ladder, which stands in the middle of the top floor.
+    path.push(along(shape, level + 1, path.at(-1)![0]), along(shape, level + 1, 0.5 - room(shape, 0).width / 2));
   }
   return path;
+}
+
+/** A point beside the front wall of a storey. */
+function along(shape: Pick<Plan, "style" | "bays" | "depth">, level: number, x: number): Point {
+  return [x, level * storey, room(shape, level).length / 2 - 0.33];
 }
 
 /**
@@ -300,17 +305,21 @@ test("a closed ceiling, a missing step, a missing landing and a rail across the 
 
 test("rails close every edge of the stairwell on the top floor", () => {
   for (const shape of multi) {
-    const boxes = contactsOf(shape, "both"),
+    // In a narrow house the loft ladder stands in front of the rail and would stop the walk first.
+    const boxes = contactsOf(shape, "both").filter((b) => b.label !== "Ladder tread"),
       up = climb(shape);
     const { hole, route } = stairsOf(shape)!;
     const top = (shape.floors - 1) * storey,
       lane = route[0]![0],
-      beside = hole.left - 0.5;
-    const start: Point = [lane, top, 0.5 - hole.front];
+      beside = -0.65;
     const over = (z: number): Point => [lane, top, z - hole.front];
     for (const path of [
-      [start, over(-0.6)],
-      ...[-0.4, -1.2, -2.2].map((z): Point[] => [[beside, top, 0.5 - hole.front], [beside, top, z - hole.front], over(z)]),
+      [along(shape, shape.floors - 1, lane), over(-0.6)],
+      ...[-0.4, -1.2, -2.2].map((z): Point[] => [
+        along(shape, shape.floors - 1, beside),
+        [beside, top, z - hole.front],
+        over(z),
+      ]),
     ]) {
       expect(() => sweep(boxes, [...up, ...path])).toThrow("Blocked by Stair guard");
       const open = boxes.filter((b) => b.label !== "Stair guard" || b.max[1] < top + 0.8);
@@ -362,10 +371,99 @@ test("nothing in the display crosses the stairwell between two floors", () => {
           [cx, cy] = settings.centre as Point;
         return Math.abs(x - cx) < w / 2 && Math.abs(y - cy) < d / 2;
       });
-      // The whole boards of the ground floor and the whole ceiling of the top floor remain.
-      expect(across.every((n) => ["Floor course", "Ceiling joist"].includes(n.label))).toBe(true);
+      // The whole boards of the ground floor and the whole ceiling of the top floor remain. The layer
+      // below an attic ends lower than one between two storeys.
+      const loft = (n: (typeof nodes)[number]) =>
+        n.label === "Ceiling layer" && (n.settings.centre as Point)[2] + (n.settings.size as Point)[2] / 2 < storey - 0.01;
+      expect(across.every((n) => ["Floor course", "Ceiling joist"].includes(n.label) || loft(n))).toBe(true);
       const open = nodes.filter((n) => n.label === "Room" && n.group === "Remove Hidden Faces");
-      expect(open).toHaveLength(2 * (shape.floors - 1));
+      expect(open).toHaveLength(2 * (shape.floors - 1) + (atticOf(shape) ? 1 : 0));
+    }
+  }
+});
+
+const every = [
+  ...multi,
+  ...[2, 3, 4].flatMap((bays) => [5, 6, 7, 8].map((depth) => ({ style: "alpine" as const, bays, depth, floors: 1 }))),
+];
+const attics = every.filter((shape) => atticOf(shape));
+
+/** From the ground floor up the loft ladder and along the ridge to the back gable. */
+function toAttic(shape: (typeof every)[number]): Point[] {
+  const top = shape.floors - 1,
+    up = shape.floors > 1 ? climb(shape) : [along(shape, 0, 0.5 - room(shape, 0).width / 2)];
+  const ladder = atticOf(shape)!.route.map(([x, y, z]): Point => [x, z + storey * (top + 1) - finished, -y]);
+  return [...up, along(shape, top, 0), ...ladder, [0, ladder[1]![1], 0.31 - room(shape, top).length / 2]];
+}
+
+test("a person can climb into every attic with standing room and back down", () => {
+  // All timber plans, and the alpine ones whose low roof is wide enough.
+  expect(attics.map(({ style, bays }) => style + bays).filter((v, i, all) => all.indexOf(v) === i)).toEqual([
+    "timber2",
+    "timber3",
+    "timber4",
+    "alpine4",
+  ]);
+  expect(attics).toHaveLength(32);
+  for (const shape of attics) {
+    expect(atticOf(shape)!.head).toBeGreaterThanOrEqual(1.8);
+    const up = toAttic(shape);
+    for (const view of ["inside", "both"]) {
+      sweep(contactsOf(shape, view), [...up, ...up.toReversed()]);
+    }
+  }
+});
+
+test("a closed hatch, a missing tread and a low roof each stop the climb into an attic", () => {
+  for (const shape of attics) {
+    const boxes = contactsOf(shape, "both"),
+      up = toAttic(shape),
+      { hole, top, head } = atticOf(shape)!;
+    const roof = shape.floors * storey - finished;
+    const hatch: Box = {
+      label: "Closed hatch",
+      min: [hole.left, roof + top - 0.04, -hole.back],
+      max: [hole.right, roof + top, -hole.front],
+    };
+    const sixth = boxes.filter((b) => b.label === "Ladder tread").sort((a, b) => a.min[1] - b.min[1])[5]!;
+    const low: Box = { label: "Low roof", min: [-1, roof + top + head - 0.4, -9], max: [1, roof + top + head, 9] };
+    expect(() => sweep([...boxes, hatch], up)).toThrow("Blocked by Closed hatch");
+    expect(() => sweep(boxes.filter((b) => b !== sixth), up)).toThrow(/No floor|Blocked by Ladder tread/);
+    if (head < 2.1) expect(() => sweep([...boxes, low], up)).toThrow("Blocked by Low roof");
+  }
+});
+
+test("a physics character climbs into the delivered attics and comes back down", async () => {
+  await RAPIER.init();
+  const delivered = spec.houses.filter(({ id }) => ["weaver", "guildhall", "lodge"].includes(id));
+  for (const { style, bays, depth, floors } of delivered as (typeof multi)[number][]) {
+    const shape = { style, bays, depth, floors },
+      up = toAttic(shape);
+    for (const view of ["inside", "both"]) {
+      expect(traverse(contactsOf(shape, view), [...up, ...up.toReversed()])).toBeGreaterThan(0);
+    }
+  }
+});
+
+test("rails and the open leaf keep a person in the attic out of the hatch", () => {
+  for (const shape of attics) {
+    const boxes = contactsOf(shape, "both"),
+      up = toAttic(shape),
+      { hole } = atticOf(shape)!;
+    const y = up.at(-1)![1],
+      middle = -(hole.front + hole.back) / 2;
+    for (const side of [-1, 1]) {
+      const path: Point[] = [
+        [0, y, -hole.back - 0.4],
+        [side * 0.75, y, -hole.back - 0.4],
+        [side * 0.75, y, middle],
+        [0, y, middle],
+      ];
+      // Beside the hatch a person has to stoop under the slope. Check the rails with the roof away.
+      const open = boxes.filter((b) => b.label !== "Slope" && b.label !== "Chimney breast");
+      expect(() => sweep(open, [...up, ...path])).toThrow(side < 0 ? "Blocked by Hatch leaf" : "Blocked by Hatch rail");
+      const bare = open.filter((b) => !/^Hatch (rail|leaf)$/.test(b.label));
+      expect(() => sweep(bare, [...up, ...path])).toThrow(/No floor|Arrived/);
     }
   }
 });

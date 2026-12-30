@@ -1,4 +1,5 @@
-import { houseAssembly, room } from "./interior.ts";
+import { chimneyAt, pitchOf, purlin } from "./attic.ts";
+import { atticOf, houseAssembly, room } from "./interior.ts";
 import { bay, brace, casement, chimney, entrance, lantern, quarter, quoins, storey, timberJetty } from "./details.ts";
 import {
   type Part,
@@ -39,9 +40,9 @@ export type Plan = {
 function roof(width: number, depth: number, alpine: boolean, seed: number, lined: boolean) {
   const half = width / 2,
     over = alpine ? 0.9 : 0.4;
-  const rise = half * (alpine ? 0.52 : 1.12);
-  const angle = Math.atan2(rise, half),
-    length = (half + over) / Math.cos(angle);
+  const pitched = pitchOf(width, alpine),
+    { rise, angle } = pitched;
+  const length = (half + over) / Math.cos(angle);
   const span = depth + 2 * (alpine ? 1.3 : 0.51);
   // A scaled diamond closes both gables. Its lower half is buried in the wall.
   const gable = place(
@@ -89,11 +90,11 @@ function roof(width: number, depth: number, alpine: boolean, seed: number, lined
     slates(0, Math.ceil((courses - 1) / 2)),
     slates(1, Math.floor((courses - 1) / 2)),
     slates(courses - 1, 1, true),
-    row(dressed(0.024, "Purlin", [span + 0.25, 0.166, 0.196], [0, 0.28, -0.158], walnut), purlins, [
-      0,
-      (length - 0.56) / (purlins - 1),
-      0,
-    ]),
+    row(
+      dressed(0.024, "Purlin", [span + 0.25, purlin.high, purlin.thick], [0, purlin.first, -purlin.under], walnut),
+      purlins,
+      [0, (length - 2 * purlin.first) / (purlins - 1), 0],
+    ),
     row(dressed(0.022, "Bargeboard", [0.148, length + 0.16, 0.223], [-span / 2, 0.5 * length, -0.023], oak), 2, [
       span,
       0,
@@ -136,7 +137,7 @@ function roof(width: number, depth: number, alpine: boolean, seed: number, lined
       [0, span, 0],
     ),
     row(place(truss, [0, -depth / 2, 0]), 2, [0, depth, 0]),
-    place(chimney(), [half * 0.54, depth * 0.23, Math.max(lined ? -0.19 : -1.1, rise * 0.46 - 1.1)]),
+    place(chimney(), chimneyAt(pitched, depth, lined)),
   );
 }
 
@@ -231,10 +232,11 @@ export function pitched(plan: Plan, view: View) {
     }
     const wall = box("Storey", [w, d, storey], [0, 0, z + storey / 2], material, undefined, 2.1);
     solids.push(wall);
-    // The stairs pass through every floor but the lowest one. Keep the exterior to the outside of the
-    // rooms there: the walls have no ends, and the band runs round the rooms instead of through them.
+    // The stairs pass through every floor but the lowest one, and a hatch leads into an attic. Keep the
+    // exterior to the outside of the rooms there: the walls have no ends, and the band runs round the
+    // rooms instead of through them.
     let walls = wall;
-    if (lined && level < floors - 1) walls = faceless(walls, [0, 0, 1]);
+    if (lined && (level < floors - 1 || atticOf(plan))) walls = faceless(walls, [0, 0, 1]);
     if (lined && level > 0) walls = faceless(walls, [0, 0, -1]);
     parts.push(walls);
     if (lined && level > 0) {
