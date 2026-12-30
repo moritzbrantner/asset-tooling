@@ -30,7 +30,7 @@ export type EffectFlipbookPart = {
 };
 
 export async function buildEffectFlipbookRelease(options: {
-  outDir: string; release: string; recipeSource: string; descriptorFile: string;
+  outDir: string; release: string; recipeSource: string; /** Where `recipeSource` is found, when not here. */ recipeRoot?: string; descriptorFile: string;
   /** The whole descriptor, given the effect entries in part order. */
   descriptor: (effects: Json[]) => Json;
   parts: readonly EffectFlipbookPart[];
@@ -39,7 +39,7 @@ export async function buildEffectFlipbookRelease(options: {
   const { release, recipeSource, parts, log = () => {} } = options;
   const root = path.resolve(options.outDir);
   await mkdir(path.join(root, "review"), { recursive: true });
-  const recipeBytes = await readFile(path.join(REPOSITORY_ROOT, recipeSource));
+  const recipeBytes = await readFile(path.join(options.recipeRoot ?? REPOSITORY_ROOT, recipeSource));
   const stored = new Map<string, { asset: AssetRef; png: Buffer }>();
   for (const part of parts) {
     const png = encodeRgbaPng(part.layout.width, part.layout.height, part.pixels);

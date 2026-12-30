@@ -203,6 +203,8 @@ Generated surfaces should follow how the real thing is made. Weird proportions a
 
 ## Wiring it in
 
+A new kit is wired into the repository it lives in: see [kits in games](kits-in-games.md). The steps below are for the kits that are still here.
+
 1. **Build script:** `scripts/build-<kit>.ts` using `src/kit-bundle.ts` and `runKitCli`.
 2. **Release:** add `releases/<release>.json` with its `script` and the `blender`, `lfs` and `ktx` flags it needs, plus its `budget`. Don't edit `scripts/publish-release.ts` or `scripts/report-kit-costs.ts`: they read every file there, and CI then plans only this kit's tests and release (#574).
 3. **Test:** under `test/blender/kits`, building the kit and checking the bundle, grid, openings, collision, LODs and cost limit. A slow kit, or one needing canonical LFS payloads, gets its own suite: a `test/blender/<suite>/` directory with a `suite.json` naming its `lfs` globs, `timeout` in minutes, `ktx` and, where its tests run a pinned outside tool, `worldSources` (`mtree`, `all` or `infinigen`). Don't edit `scripts/ci-plan.ts`; a change there reruns every suite.
