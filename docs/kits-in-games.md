@@ -1,0 +1,43 @@
+# Kits in games
+
+A kit lives with the game that uses it, or in a `moenarch-games/kit-*` repository when several games share it (Decision 9.1.3). This repository is the tool that builds it. [railhead's `kits/`](https://github.com/moenarch-games/railhead/tree/main/kits) is the example to copy.
+
+| In the game | What it is |
+| --- | --- |
+| `kits/<name>.ts` | the build script |
+| `kits/recipes/*.py` | the Blender recipes |
+| `kits/README.md`, `kits/<name>.md` | what the models are, how they are placed and how to edit them |
+| `kits/tsconfig.json` | where asset-tooling is |
+| `assets/kits/<name>/` | the finished models and `lineage.json`, what they were made from; committed; every resource is named by its contents, so a changed piece adds only itself |
+
+A checkout of asset-tooling lies beside the game, with `bun install` done. The build needs Blender (`mise run setup:blender` here) and KTX-Software's `ktx`:
+
+```sh
+ASSET_TOOLING_BLENDER=<blender> bun kits/<name>.ts                  # builds in target/kits, writes assets/kits/<name>
+ASSET_TOOLING_BLENDER=<blender> bun kits/<name>.ts --textures half  # a quick look, stays in target/kits
+```
+
+`kits/tsconfig.json` lets the script import this repository's modules by name:
+
+```json
+{
+  "extends": "../../asset-tooling/tsconfig.json",
+  "compilerOptions": { "paths": { "asset-tooling/*": ["../../asset-tooling/src/*"], "*": ["../../asset-tooling/node_modules/@types/*"] } },
+  "include": ["*.ts"]
+}
+```
+
+The script is an ordinary kit builder ([kit standard](kit-standard.md)) with three differences:
+
+- It imports from `asset-tooling/…`, and glTF-Transform from `asset-tooling/gltf.ts`. Its own lookup would load a second copy, whose documents the functions here do not know.
+- It reads recipes with `readKitRecipe(folder, name)` ([`src/game-kit.ts`](../src/game-kit.ts)). A recipe that is not in the game's folder is taken from `adapters/blender/`, so shared ones such as `kit_common.py` are not copied.
+- It ends in `runGameKit({ repository, name, budget, build })`, which holds the kit against its budget and writes the finished models.
+
+CI does not build kits: the finished models are committed and the game's own tests load them. Do not commit pictures of the models or the `target/kits` folder.
+
+## Moving a kit out of this repository
+
+1. Copy its script, recipes, docs and test to the game, and commit the models that the game uses now, unchanged. Build once to see that the script works there.
+2. Switch the game from the download to `assets/kits/<name>` and merge that.
+3. Then remove the kit here: script, recipes, docs, test, review pictures, `releases/<name>.json` and its `consumers.json` entries. A recipe that another kit here still takes tools from stays until that kit moves as well.
+4. Leave the published release alone. Old versions of the game download it, and deleting a release is the owner's decision.
