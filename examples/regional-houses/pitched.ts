@@ -1,4 +1,4 @@
-import { houseAssembly } from "./interior.ts";
+import { houseAssembly, room } from "./interior.ts";
 import { bay, brace, casement, chimney, entrance, lantern, quarter, quoins, storey, timberJetty } from "./details.ts";
 import {
   type Part,
@@ -8,6 +8,7 @@ import {
   box,
   cream,
   dressed,
+  faceless,
   fit,
   granite,
   oak,
@@ -22,6 +23,7 @@ import {
   walnut,
   wine,
 } from "./stock.ts";
+import { around, centred, slabOver } from "./stairs.ts";
 
 export type Plan = {
   id: string;
@@ -112,14 +114,7 @@ function roof(width: number, depth: number, alpine: boolean, seed: number, lined
   return fit(
     "Roof",
     // The buried lower slopes of the diamond would cut through the upper room.
-    lined
-      ? {
-          label: "Gable",
-          group: "Remove Hidden Faces",
-          settings: { direction: [0, 0, -1], tolerance: 85 },
-          inputs: { part: gable },
-        }
-      : gable,
+    lined ? { ...faceless(gable, [0, 0, -1], 85), label: "Gable" } : gable,
     slope(-1),
     slope(1),
     row(
@@ -219,6 +214,7 @@ export function pitched(plan: Plan, view: View) {
   const width = bays * bay,
     solids: Part[] = [],
     parts: Part[] = [];
+  const lined = view === "both";
   const light = casement(paint, true, alpine),
     dark = casement(paint, false, alpine);
   const jetty = alpine ? 0 : timberJetty;
@@ -235,9 +231,21 @@ export function pitched(plan: Plan, view: View) {
     }
     const wall = box("Storey", [w, d, storey], [0, 0, z + storey / 2], material, undefined, 2.1);
     solids.push(wall);
-    parts.push(wall, box("Floor band", [w + 0.29, d + 0.29, 0.213], [0, 0, z + 0.128], walnut));
+    // The stairs pass through every floor but the lowest one. Keep the exterior to the outside of the
+    // rooms there: the walls have no ends, and the band runs round the rooms instead of through them.
+    let walls = wall;
+    if (lined && level < floors - 1) walls = faceless(walls, [0, 0, 1]);
+    if (lined && level > 0) walls = faceless(walls, [0, 0, -1]);
+    parts.push(walls);
+    if (lined && level > 0) {
+      const inner = room(plan, 0);
+      const band = around(centred(w + 0.29, d + 0.29), centred(inner.width + 0.02, inner.length + 0.02));
+      parts.push(...band.map((r) => slabOver(r, z + 0.0215, z + 0.2345, "Floor band", walnut)));
+    } else {
+      parts.push(box("Floor band", [w + 0.29, d + 0.29, 0.213], [0, 0, z + 0.128], walnut));
+    }
     if (material === stone) {
-      parts.push(quoins(w, d, view === "both"));
+      parts.push(quoins(w, d, lined));
     }
     const sideBays = Math.round(d / bay);
     function facade(length: number, count: number, front: boolean) {
@@ -253,7 +261,7 @@ export function pitched(plan: Plan, view: View) {
         } else {
           const sash = (i + level) % 3 === 0 ? light : dark;
           if (front && level === 1 && !alpine && i === 0) {
-            members.push(place(oriel(sash, view === "both"), [x, 0, 0]));
+            members.push(place(oriel(sash, lined), [x, 0, 0]));
           } else {
             members.push(place(sash, [x, -0.012, 1.554]));
           }
@@ -290,16 +298,21 @@ export function pitched(plan: Plan, view: View) {
       parts.push(place(balcony(w - 0.29, paint), [0, -d / 2, z]));
     }
     if (!alpine && level === 1) {
-      parts.push(
-        row(box("Jetty joist", [0.139, depth + 0.46, 0.163], [-w / 2, 0, z - 0.072], walnut), 4 * bays + 1, [
-          bay / 4,
-          0,
-          0,
-        ]),
-      );
+      const count = 4 * bays + 1,
+        reach = depth + 0.46;
+      const joist = (length: number, x: number, y: number) =>
+        box("Jetty joist", [0.139, length, 0.163], [x, y, z - 0.072], walnut);
+      if (lined) {
+        // Only the ends show below the jetty. The two outer joists follow the side walls.
+        const end = 0.23 + jetty + 0.12;
+        const ends = row(joist(end, bay / 4 - w / 2, (end - reach) / 2), count - 2, [bay / 4, 0, 0]);
+        parts.push(row(joist(reach, -w / 2, 0), 2, [w, 0, 0]), row(ends, 2, [0, reach - end, 0]));
+      } else {
+        parts.push(row(joist(reach, -w / 2, 0), count, [bay / 4, 0, 0]));
+      }
     }
   }
   const plinth = box("Footing", [width - 2 * jetty + 0.32, depth - 2 * jetty + 0.32, 0.258], [0, 0, 0.129], granite);
-  parts.push(plinth, place(roof(width, depth, alpine, seed, view === "both"), [0, 0, floors * storey]));
+  parts.push(plinth, place(roof(width, depth, alpine, seed, lined), [0, 0, floors * storey]));
   return houseAssembly(plan, view, fit(name, ...parts), [plinth, ...solids]);
 }

@@ -146,3 +146,8 @@ export function sides(part: Part, view: View, lining?: Part): Part {
     inputs: lining ? { part, lining } : { part },
   };
 }
+
+/** Remove the faces of an outward part that point along `direction`, within `tolerance` degrees. */
+export function faceless(part: Part, direction: Vec, tolerance = 5): Part {
+  return { label: part.label, group: "Remove Hidden Faces", settings: { direction, tolerance }, inputs: { part } };
+}
