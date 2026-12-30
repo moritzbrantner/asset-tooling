@@ -299,6 +299,8 @@ The [halls of the crypt](docs/crypt-halls.md) are the stones, slabs, gate, fires
 
 The [field round a siege](docs/siege-field.md) is Siege's country in one small download: Greyhaven's trees, bushes, rocks, reeds and ground at the size a camera above them needs, a camp, a causeway of brushwood and planks, and 32 movements for its people.
 
+The [workings of Greyhaven](docs/greyhaven-workings.md) are what moves, breaks, hurts or is raised by magic in mmorpg's Greyhaven, and its camps, quarry, stockade and watchtowers.
+
 The [battle army](docs/battle-army.md) is a levy, a spearman, an archer and a mounted knight with their movements, light enough for battles of thousands, for Medieval.
 
 The [country round a railway](docs/railway-country.md) is the land of Railhead: Greyhaven's trees, bushes, reeds and ground thinned for a camera 70 m and farther away, hedges, crops and what stands on a farm.
