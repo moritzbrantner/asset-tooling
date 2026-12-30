@@ -558,3 +558,11 @@ Every offsite mirror or external offsite backup of retained source/master blobs 
 Recovery keys remain under the owner's local control and **outside Git, GitHub Releases, backup payloads, and public services**. Provide an independently recoverable offline key-copy procedure so loss of the main computer does not make the offsite backup permanently unreadable. A clean-directory restore test must prove decryption, hash-verification and reconstruction of retained revisions/manifests. No provider, subscription, migration, destructive pruning, or new production service is approved by this decision.
 
 Public, legally redistributable **GitHub Releases remain a separate distribution channel**, not an encrypted recovery backup; preserve licensing and the existing rolling-release workflow.
+
+#### Decision 9.1.3 — Models live with their games or in kit repositories, not here
+
+**Approved by owner:** 2026-12-30 (live session on household): "I think we shouldn't commit models to asset-tooling anymore, because it will bloat the repo. We should let the models be in household or create special kits and push them to moenarch-games, if we are dealing with shared assets."
+
+A model that one game uses is committed in that game's repository, together with the recipe that builds it. A model that several games share is committed, with its recipe, in one of the public repositories `moenarch-games/kit-characters`, `kit-nature`, `kit-places` or `kit-effects`. asset-tooling remains the tool: build steps, processing, checks and packaging that any kit can use. No new kits, authored models or `releases/<release>.json` are added here.
+
+The kits already here, their rolling releases (Decision 7.1.5) and `assets/canonical/` stay as they are until each is moved. Moving them is separate work, one group at a time, together with the games that download them.
