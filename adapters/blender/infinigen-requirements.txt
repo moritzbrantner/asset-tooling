@@ -1,4 +1,4 @@
-anyio==4.16.0
+anyio==4.17.0
 bpy==4.2.0
 certifi==2026.11.20
 charset-normalizer==3.5.3
