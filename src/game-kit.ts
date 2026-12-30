@@ -11,6 +11,15 @@ import { takeKitTextureMode } from "./kit-bundle.js";
 
 export { kitBudget, kitBudgetViolations, kitCost };
 
+/** Where this repository is, for a script that reads its catalogue or its canonical sources. */
+export const TOOLING = path.resolve(import.meta.dirname, "..");
+
+/** A finished kit of `repository` as the input of another one, in the form `releasedKit` gives a released one. */
+export async function finishedKit(repository: string, name: string): Promise<{ directory: string; sha256: string }> {
+  const directory = path.join(repository, "assets/kits", name);
+  return { directory, sha256: sha256Bytes(await readFile(path.join(directory, "manifest.json"))) };
+}
+
 /** Reads a recipe from `folder`, or, when it is not there, the one of this repository that kits share. */
 export async function readKitRecipe(folder: string, filename: string): ReturnType<typeof readBlenderRecipeSource> {
   if (!/^[a-z_]+\.py$/.test(filename)) throw new Error("a kit's recipe must be a Python basename");

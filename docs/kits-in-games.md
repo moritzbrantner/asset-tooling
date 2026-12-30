@@ -27,10 +27,12 @@ ASSET_TOOLING_BLENDER=<blender> bun kits/<name>.ts --textures half  # a quick lo
 }
 ```
 
-The script is an ordinary kit builder ([kit standard](kit-standard.md)) with three differences:
+The script is an ordinary kit builder ([kit standard](kit-standard.md)) with these differences:
 
 - It imports from `asset-tooling/…`, and glTF-Transform from `asset-tooling/gltf.ts`. Its own lookup would load a second copy, whose documents the functions here do not know.
 - It reads recipes with `readKitRecipe(folder, name)` ([`src/game-kit.ts`](../src/game-kit.ts)). A recipe that is not in the game's folder is taken from `adapters/blender/`, so shared ones such as `kit_common.py` are not copied.
+- What it takes from another kit of the same game comes from `finishedKit(repository, name)`, from a shared kit still from `releasedKit`. The catalogue and the canonical sources are under `TOOLING`.
+- A recipe that it borrows from another game's kit is copied along, so that the two games can change theirs without each other.
 - It ends in `runGameKit({ repository, name, budget, build })`, which holds the kit against its budget and writes the finished models.
 
 CI does not build kits: the finished models are committed and the game's own tests load them. Do not commit pictures of the models or the `target/kits` folder.
