@@ -1,0 +1,11 @@
+{
+  "note": "The workings of Greyhaven: one Blender run that bakes two atlases from five catalogued scans, and the KTX2 textures.",
+  "timeout": 60,
+  "ktx": true,
+  "lfs": [
+    "assets/canonical/poly-haven.old-planks-02-diff-*/**",
+    "assets/canonical/poly-haven.bark-brown-02-diff-*/**",
+    "assets/canonical/poly-haven.rock-boulder-dry-d*/**",
+    "assets/canonical/poly-haven.brown-mud-02-diff-*/**"
+  ]
+}

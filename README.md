@@ -301,6 +301,8 @@ The [halls of the crypt](docs/crypt-halls.md) are the stones, slabs, gate, fires
 
 The [field round a siege](docs/siege-field.md) is Siege's country in one small download: Greyhaven's trees, bushes, rocks, reeds and ground at the size a camera above them needs, a camp, a causeway of brushwood and planks, and 32 movements for its people.
 
+The [workings of Greyhaven](docs/greyhaven-workings.md) are what moves, breaks, hurts or is raised by magic in mmorpg's Greyhaven, and its camps, quarry, stockade and watchtowers.
+
 The [battle army](docs/battle-army.md) is a levy, a spearman, an archer and a mounted knight with their movements, light enough for battles of thousands, for Medieval.
 
 The [wasteland field](docs/wasteland-field.md) is the land round the wasteland kit's camps: the layers of its ground, what grows and lies about, how its people move, a crow and a dog, for Dustline.
