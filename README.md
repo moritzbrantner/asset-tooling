@@ -58,7 +58,7 @@ It never uploads. Once the release is replaced, the coordinator runs the land li
 
 A consumer can avoid re-pins entirely (Atlas Decision 7.1.8). Its `consumers.json` entry says `"updates": "renovate"` and names its `pinFile`, and nothing else. For such a release, every publish whose tar, or any other file by the rule above, differs from the newest version also creates an immutable `<release>-v<N>` release with the same files (`--latest=false`). A dispatch whose build is already live creates the first version if none exists. Publishing never waits for these consumers. Retention deletes versions this workflow made past the newest five unless a consumer's pin file on its default branch still downloads them; when a pin file cannot be read, nothing is deleted.
 
-The consumer pins one version in its `<release>.pin.json`, with these three keys in this order:
+The consumer pins one version in its `assets/kits/<release>.pin.json` and fetches it with its copy of [`consumers/fetch-kits.sh`](consumers/fetch-kits.sh) ([the guide](docs/kits-in-games.md#a-game-that-uses-a-shared-kit)). The pin has these three keys in this order:
 
 ```json
 {
