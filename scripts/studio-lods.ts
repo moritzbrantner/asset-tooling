@@ -1,6 +1,6 @@
 import { repairStockUVs } from "./stock-uv.ts";
 // Derive a separate render-engine kit from the static meshes in a Studio bake.
-import { getBounds, NodeIO, type Document, type Primitive } from "@gltf-transform/core";
+import { getBounds, Node, NodeIO, type Document, type Mesh, type Primitive } from "@gltf-transform/core";
 import { joinPrimitives, compactPrimitive, simplifyPrimitive, prune } from "@gltf-transform/functions";
 import { measureFoliageCoverage, thinLeaves, thinTubes, together, twoSided } from "./foliage-lods.ts";
 import { coverageScore, facadeFaces } from "./stock-fit.ts";
@@ -263,12 +263,41 @@ async function bushLevel(work: string, key: string, bytes: Buffer, level: "lod1"
   return resolveAssetObject(work, result.glb);
 }
 
+// What a metre of height costs when a sheet is thinned. The flat plan costs nothing inside the border, so this only
+// weighs the relief against the line between two materials.
+const HEIGHT_WEIGHT = .1;
+// The share of its height a sheet keeps in that net. Without any, three points in one line pass for a face that looks up
+// and leave an upright sliver. At .03 faces turn over again.
+const NET_HEIGHT = .005;
+// The least a sheet's face looks up, as the cosine of its slope: an upright face has no area from above.
+const LOOKS_UP = 1e-3;
+
+/** How high each vertex stands along `up`, if every face looks up: the mesh is then a sheet over its plan. */
+function sheetHeights(vertices: number[], indices: number[], up: readonly number[]) {
+  const along = (x: number, y: number, z: number) => x * up[0]! + y * up[1]! + z * up[2]!;
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [indices[i]! * 3, indices[i + 1]! * 3, indices[i + 2]! * 3] as const;
+    const from = (corner: number) => [0, 1, 2].map(k => vertices[corner + k]! - vertices[a + k]!) as [number, number, number];
+    const [ux, uy, uz] = from(b), [vx, vy, vz] = from(c);
+    const normal = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx] as const;
+    if (along(...normal) <= LOOKS_UP * Math.hypot(...normal)) return;
+  }
+  return Array.from({ length: vertices.length / 3 }, (_, i) => along(vertices[i * 3]!, vertices[i * 3 + 1]!, vertices[i * 3 + 2]!));
+}
+
+/** The scene's up in a mesh's own frame, where a single node shows the mesh. */
+function upOf(mesh: Mesh) {
+  const nodes = mesh.listParents().filter((parent): parent is Node => parent instanceof Node);
+  if (nodes.length !== 1) return;
+  const matrix = nodes[0]!.getWorldMatrix(), up = [matrix[1]!, matrix[5]!, matrix[9]!], length = Math.hypot(...up);
+  return up.map(part => part / length);
+}
+
 // A material split is not a terrain border. Follow meshoptimizer's multi-material
 // guidance: split vertices by material, simplify all faces together, then recover
 // each triangle's material from its surviving corners. Studio GLBs share attributes.
 type Fit = { axes: number[]; flags: SimplifierFlags[]; weight: number };
-function reduceTerrain(primitives: Primitive[], ratio: number, lock = true, fit?: Fit) {
-  if (primitives.length < 2 && !fit) return false;
+function reduceTerrain(primitives: Primitive[], ratio: number, lock = true, fit?: Fit, up?: readonly number[]) {
   const first = primitives[0]!;
   const positions = first.getAttribute("POSITION")?.getArray();
   const semantics = first.listSemantics();
@@ -293,9 +322,15 @@ function reduceTerrain(primitives: Primitive[], ratio: number, lock = true, fit?
       indices.push(vertex);
     }
   }
+  const heights = lock && up ? sheetHeights(vertices, indices, up) : undefined;
+  if (primitives.length < 2 && !fit && !heights) return false;
   if (fit) for (let i=0; i<vertices.length; i++) vertices[i] = vertices[i]! * fit.axes[i%3]!;
+  // From above, a sheet is a flat net. It is thinned as that net, with its heights as an attribute, and then no triangle
+  // turns over: in space one may tip a little further with every collapse until it looks down (#1447).
+  if (heights) for (let i = 0; i < vertices.length; i++) vertices[i] = vertices[i]! - (1 - NET_HEIGHT) * heights[Math.floor(i / 3)]! * up![i % 3]!;
+  const attributes = heights ? slots.flatMap((slot, i) => [slot, heights[i]!]) : slots;
   const [cut] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(indices), new Float32Array(vertices), 3,
-    new Float32Array(slots), 1, [fit?.weight ?? .02], null, 3 * Math.max(1, Math.floor(indices.length * ratio / 3)), 1,
+    new Float32Array(attributes), heights ? 2 : 1, [fit?.weight ?? .02, ...(heights ? [HEIGHT_WEIGHT] : [])], null, 3 * Math.max(1, Math.floor(indices.length * ratio / 3)), 1,
     lock ? ["Permissive", "LockBorder"] : fit?.flags ?? ["Permissive", "Prune"]);
   const faces = primitives.map((): number[] => []);
   for (let i = 0; i < cut.length; i += 3) {
@@ -413,12 +448,12 @@ export async function fitStock(bytes: Uint8Array, original: Document, budget: nu
   return {...best, quality};
 }
 
-async function materialReduction(bytes: Uint8Array, ratio: number, lockBorder = false, forBake = false) {
+export async function materialReduction(bytes: Uint8Array, ratio: number, lockBorder = false, forBake = false) {
   const document = await io.readBinary(bytes);
   await MeshoptSimplifier.ready;
   const remaining = document.getRoot().listMeshes().flatMap(mesh => {
     const parts = mesh.listPrimitives();
-    return lockBorder && reduceTerrain(parts, ratio) ? [] : parts;
+    return lockBorder && reduceTerrain(parts, ratio, true, undefined, upOf(mesh)) ? [] : parts;
   });
   for (const primitive of remaining) {
     compactPrimitive(primitive);

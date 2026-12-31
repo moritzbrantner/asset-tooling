@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TorusGeometry, Vector3 } from "three";
+import { Matrix4, TorusGeometry, Vector3 } from "three";
 import { Document, NodeIO } from "@gltf-transform/core";
 import { measureFoliageCoverage, thinLeaves, thinTubes } from "../../../scripts/foliage-lods.ts";
-import { buildStudioLods, facesAway, GROUP_PROFILES, groupProfile, packLevel } from "../../../scripts/studio-lods.ts";
+import { buildStudioLods, facesAway, GROUP_PROFILES, groupProfile, materialReduction, packLevel } from "../../../scripts/studio-lods.ts";
 import { listGeometryOperations, runGeometryNodeGroup } from "../../../src/geometry-nodes.ts";
 import { sha256Bytes } from "../../../src/hash.js";
 import { LOD_SILHOUETTE, type LodChain } from "../../../src/kit-lod-policy.js";
@@ -275,6 +275,46 @@ function outline(document: Document) {
     materials: parts.map(part => part.getMaterial()!.getName()).sort(),
   };
 }
+
+/** The triangles of a scene whose front does not look up. */
+function lookingDown(document: Document) {
+  let count = 0;
+  for (const node of document.getRoot().listNodes()) {
+    const matrix = new Matrix4().fromArray(node.getWorldMatrix());
+    for (const part of node.getMesh()?.listPrimitives() ?? []) {
+      const positions = part.getAttribute("POSITION")!, indices = part.getIndices()!.getArray()!;
+      for (let i = 0; i < indices.length; i += 3) {
+        const [a, b, c] = [0, 1, 2].map(corner => new Vector3().fromArray(positions.getElement(indices[i + corner]!, [])).applyMatrix4(matrix)) as [Vector3, Vector3, Vector3];
+        if (b.sub(a).cross(c.sub(a)).y <= 0) count++;
+      }
+    }
+  }
+  return count;
+}
+
+test("a sheet's levels keep every face looking up, its border and its materials, however it is laid (#1447)", async () => {
+  const io = new NodeIO();
+  // Steep faces cut by gullies with fine relief on them: thinned in space, triangles of these turn over.
+  const relief = (x: number, z: number) => .5 * Math.sin(x * 2.9 + z) * Math.cos(z * 3.7 - x) + .25 * Math.sin(x * 7.1) * Math.sin(z * 6.3);
+  const rough = (x: number, z: number) => 8 * step(within((-z + 2 * Math.sin(x * .8)) / 3 + .5)) + relief(x, z);
+  const plain = await sheet(63, rough), split = await sheet(63, rough, heights => Math.min(...heights) > 4 ? "Top" : "Foot");
+  // The same sheet with its points turned on their side and its node turning them back.
+  const laid = await io.readBinary(plain);
+  for (const node of laid.getRoot().listNodes()) {
+    const position = node.getMesh()!.listPrimitives()[0]!.getAttribute("POSITION")!, points = position.getArray()!;
+    for (let i = 0; i < points.length; i += 3) [points[i + 1], points[i + 2]] = [-points[i + 2]!, points[i + 1]!];
+    node.setRotation([-Math.SQRT1_2, 0, 0, Math.SQRT1_2]);
+  }
+  for (const [name, bytes] of Object.entries({ plain, split, laid: await io.writeBinary(laid) })) {
+    const source = await io.readBinary(bytes), before = outline(source);
+    assert.equal(lookingDown(source), 0, `${name} looks up as built`);
+    for (const ratio of [.498, .248, .123]) {
+      const { document } = await materialReduction(bytes, ratio, true), after = outline(document);
+      assert.equal(lookingDown(document), 0, `${name} at ${ratio}`);
+      assert.deepEqual([after.border, after.materials], [before.border, before.materials], `${name} at ${ratio} keeps its border and materials`);
+    }
+  }
+});
 
 test("a run that names our groups builds the levels of a run that names the tools': a sheet's whole border, a flower's cutout floor", {
   skip: blender, timeout: 900000,
