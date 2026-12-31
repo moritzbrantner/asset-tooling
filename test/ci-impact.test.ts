@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { basename, delimiter, join, resolve } from "node:path";
 import {
-  BLENDER_SUITES, blenderPlan, blenderSources, blenderSuites, catalogChange, checkJobs, ciPlan, HAND_TOOLS, inputFiles, osPlan, readCatalog, groupKind, narrowNodeLibrary, nodeFamilyGroups,
+  BLENDER_SUITES, blenderPlan, blenderSources, blenderSuites, catalogChange, checkJobs, ciPlan, HAND_TOOLS, inputFiles, namedByExports, osPlan, readCatalog, groupKind, narrowNodeLibrary, nodeFamilyGroups,
   releaseInputFiles, trackedBlobs, withInputs, withReleaseInputs, WORLD_SOURCES, type BlenderJob, type CatalogTexts,
 } from "../scripts/ci-plan.ts";
 import { planEntry, releaseSources, ROLLING_RELEASES, rollingRelease } from "../scripts/publish-release.ts";
@@ -686,4 +686,20 @@ test("a push that adds one catalog entry plans from the entry, and from the whol
   };
   expect(pushed(before)).toBe(0);
   expect(pushed({ [STORAGE]: "not a manifest", [SOURCES_FILE]: before[SOURCES_FILE] })).toBeGreaterThan(15);
+});
+
+test("a change of package.json's exports alone counts as the files they name (#1453)", () => {
+  const manifest = (exports: object, rest = {}) => JSON.stringify({ name: "asset-tooling", exports, ...rest });
+  const before = manifest({ "./a": "./src/a.ts" }), changed = ["package.json", "docs/a.md"];
+  expect(namedByExports(changed, before, manifest({ "./a": "./src/a.ts", "./b": "./src/b.ts" }))).toEqual(["docs/a.md", "src/b.ts"]);
+  expect(namedByExports(changed, before, manifest({ "./a": "./src/c.ts" }))).toEqual(["docs/a.md", "src/a.ts", "src/c.ts"]);
+  // Any other edit, or an old manifest that could not be read, stays a change of the whole manifest.
+  expect(namedByExports(changed, before, manifest({ "./b": "./src/b.ts" }, { version: "2.0.0" }))).toEqual(changed);
+  expect(namedByExports(changed, undefined, before)).toEqual(changed);
+});
+
+test("a change of one of the Boulder's or the Tree's measuring scripts runs that comparison (#1347)", () => {
+  const picks = (file: string) => blenderPlan([file]).flatMap((job) => job.tests.split(" "));
+  for (const script of ["boulder_measure.py", "boulder_oracle.py"]) expect(picks(`test/blender/oracles/${script}`).join()).toContain("oracles/boulder.test.ts");
+  for (const script of ["tree_limbs_oracle.py", "tree_bark_oracle.py"]) expect(picks(`test/blender/oracles/${script}`).join()).toContain("oracles/tree.test.ts");
 });

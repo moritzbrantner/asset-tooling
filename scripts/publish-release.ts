@@ -182,13 +182,39 @@ function withoutTypecheckDevDependencies(value: unknown): JsonObject {
 }
 
 function releaseManifest(text: string): JsonObject {
-  const manifest = object(JSON.parse(text));
+  // Nothing here imports itself by name: what `exports` entries name counts as changed files instead (exportedFiles).
+  const { exports: _exports, ...manifest } = object(JSON.parse(text));
   if ("scripts" in manifest) {
     // The repository's typecheck task is only called by validation.
     const { typecheck: _typecheck, ...scripts } = object(manifest.scripts);
     return { ...manifest, scripts };
   }
   return manifest;
+}
+
+/**
+ * The files that the added, changed and removed `exports` entries of package.json name, and whether anything else of
+ * the manifest changed. Undefined for a manifest or an entry of another shape.
+ */
+export function exportedFiles(beforeManifest: string, afterManifest: string): { files: string[]; only: boolean } | undefined {
+  try {
+    const { exports: old, ...before } = object(JSON.parse(beforeManifest)), { exports: now, ...after } = object(JSON.parse(afterManifest));
+    const [previous, next] = [object(old ?? {}), object(now ?? {})], files = new Set<string>();
+    for (const name of new Set([...Object.keys(previous), ...Object.keys(next)])) {
+      if (Bun.deepEquals(previous[name], next[name], true)) {
+        continue;
+      }
+      for (const file of [previous[name], next[name]]) {
+        if (file !== undefined) {
+          if (typeof file !== "string") throw new Error("unsupported exports entry");
+          files.add(path.posix.normalize(file));
+        }
+      }
+    }
+    return { files: [...files].sort(), only: Bun.deepEquals(before, after, true) };
+  } catch {
+    return undefined;
+  }
 }
 
 function releaseDependencyState(manifestText: string, lockText: string): unknown {
@@ -317,6 +343,11 @@ function dependencyFallback(changed: string[], root: string, reason: DependencyF
 
 /** Use the same closure for ordinary builds, shared checks and external package usage. */
 function selectDependencyChanges(changed: string[], beforeManifest: string, beforeLock: string, afterManifest: string, afterLock: string, root: string): ExplainedPlanEntry[] {
+  const exported = exportedFiles(beforeManifest, afterManifest);
+  if (!exported) {
+    return dependencyFallback(changed, root, "unclassified-dependency-diff");
+  }
+  changed = [...changed, ...exported.files];
   const withoutDependencies = changed.filter(file => !isDependencyPath(file));
   if (typecheckOnlyDependencyChange(beforeManifest, beforeLock, afterManifest, afterLock)) {
     return selectPlan(withoutDependencies, root);

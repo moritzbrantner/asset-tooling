@@ -183,6 +183,11 @@ export class WarmBlender {
 
   constructor(options: WarmBlenderOptions = {}) {
     this.executable = options.executable ?? blenderExecutable();
+    // The wrapper takes the machine's GPU lease for each Blender. A warm one would hold it for the whole session, and
+    // the cold runs it is compared with would wait for it without end.
+    if (path.basename(this.executable) === "blender-heavy.sh") {
+      throw new Error(`a warm Blender cannot run through ${this.executable}: set ASSET_TOOLING_BLENDER to Blender itself, and put the whole command under \`heavy\`, or \`heavy --gpu\` when a step bakes or renders`);
+    }
     this.size = options.workers ?? 2;
     this.recycleAfter = options.recycleAfter ?? 200;
     this.startTimeout = options.startTimeout ?? 120;

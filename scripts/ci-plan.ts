@@ -14,7 +14,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { sourceClosure, touches } from "./source-closure.ts";
-import { plan as releasePlan, releaseSources, rollingRelease, SHARED_SOURCES, type PlanEntry } from "./publish-release.ts";
+import { exportedFiles, plan as releasePlan, releaseSources, rollingRelease, SHARED_SOURCES, type PlanEntry } from "./publish-release.ts";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 
@@ -519,6 +519,13 @@ function everything(root: string): CiPlan {
   };
 }
 
+/** `changed` with package.json replaced by the files its `exports` entries name, when nothing else in it changed (#1453). */
+export function namedByExports(changed: string[], before: string | undefined, after: string): string[] {
+  const exported = before !== undefined && changed.includes("package.json") ? exportedFiles(before, after) : undefined;
+  if (!exported?.only || exported.files.length === 0) return changed;
+  return [...new Set([...changed.filter((file) => file !== "package.json"), ...exported.files])];
+}
+
 /** The jobs `changed` can affect, or every job when the change set is unknown. */
 export function ciPlan(changed: string[] | "all", root = ROOT, sources?: BlenderSources, catalog?: Map<string, string[]>): CiPlan {
   if (unknown(changed)) return everything(root);
@@ -585,16 +592,18 @@ if (import.meta.main) {
   const branch = args[0] === "--branch";
   if (branch) args.shift();
   // The manifests as they were before the change, as far as the caller could get them (scripts/ci-impact.sh).
-  let before: CatalogTexts = {};
+  let before: CatalogTexts = {}, manifestBefore: string | undefined;
   if (args[0] === "--catalog-before" && args[1]) {
     before = readCatalog(path.resolve(args[1]));
+    try { manifestBefore = readFileSync(path.join(args[1], "package.json"), "utf8"); } catch {}
     args.splice(0, 2);
   }
   let changed: string[] | "all";
   if (args.length === 1 && args[0] === "--all") changed = "all";
   else if (args.length === 2 && args[0] === "--changed") {
-    changed = (await Bun.file(args[1]!).text()).split("\n").map((line) => line.trim()).filter(Boolean);
-  } else throw new Error("usage: bun scripts/ci-plan.ts [--branch] [--catalog-before <root holding the old catalog/>] --all | --changed <file>");
+    const listed = (await Bun.file(args[1]!).text()).split("\n").map((line) => line.trim()).filter(Boolean);
+    changed = namedByExports(listed, manifestBefore, readFileSync(path.join(ROOT, "package.json"), "utf8"));
+  } else throw new Error("usage: bun scripts/ci-plan.ts [--branch] [--catalog-before <root holding the old catalog/ and package.json>] --all | --changed <file>");
   const sources = blenderSources();
   const blobs = trackedBlobs();
   const after = readCatalog();

@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { NodeIO } from "@gltf-transform/core";
 import { listGeometryNodeGroups, parseGeometrySidecar, runGeometryNodeGroup, withWarmGeometryNodes, type GeometryNodesRequest, type GeometryNodeValue } from "../../../src/geometry-nodes.ts";
@@ -167,7 +168,7 @@ const THIN = 0.012;
  */
 async function oracleLimbs(size: Size) {
   const file = path.join(await work(), `oracle-limbs-${size.Height}.json`), root = path.resolve(import.meta.dirname, "../../..");
-  await promisify(execFile)(process.env.ASSET_TOOLING_BLENDER!, ["-b", "--factory-startup", "--python-exit-code", "1", "--python", path.join(import.meta.dirname, "tree_limbs_oracle.py"), "--", root, file, ...[size.Height, size.Spread, size.Density, ...size.seeds].map(String)], { maxBuffer: 1 << 26 });
+  await promisify(execFile)(process.env.ASSET_TOOLING_BLENDER!, ["-b", "--factory-startup", "--python-exit-code", "1", "--python", fileURLToPath(new URL("./tree_limbs_oracle.py", import.meta.url)), "--", root, file, ...[size.Height, size.Spread, size.Density, ...size.seeds].map(String)], { maxBuffer: 1 << 26 });
   return JSON.parse(await readFile(file, "utf8")) as Rings[][];
 }
 
@@ -342,7 +343,7 @@ const stretches = (barks: Bark[]) => STRETCHES.map((times) => barks.map((bark) =
  */
 async function oracleBarks(size: Size, seeds: number[]) {
   const file = path.join(await work(), `oracle-bark-${size.Height}.json`), root = path.resolve(import.meta.dirname, "../../..");
-  await promisify(execFile)(process.env.ASSET_TOOLING_BLENDER!, ["-b", "--factory-startup", "--python-exit-code", "1", "--python", path.join(import.meta.dirname, "tree_bark_oracle.py"), "--", root, file, ...[size.Height, size.Spread, size.Density, ...seeds].map(String)], { maxBuffer: 1 << 26 });
+  await promisify(execFile)(process.env.ASSET_TOOLING_BLENDER!, ["-b", "--factory-startup", "--python-exit-code", "1", "--python", fileURLToPath(new URL("./tree_bark_oracle.py", import.meta.url)), "--", root, file, ...[size.Height, size.Spread, size.Density, ...seeds].map(String)], { maxBuffer: 1 << 26 });
   return JSON.parse(await readFile(file, "utf8")) as OracleBark[];
 }
 

@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { NodeIO } from "@gltf-transform/core";
@@ -41,8 +42,10 @@ const settings = (index: number) => {
   const [Width, Depth, Height] = SIZES[index % SIZES.length]!;
   return { Seed: FIRST_SEED + index, Width, Depth, Height, Detail: Width / 100 };
 };
-const python = async (script: string, ...args: string[]) =>
-  (await promisify(execFile)(PYTHON, ["-I", path.join(import.meta.dirname, script), ...args], { maxBuffer: 1 << 26 })).stdout;
+// Relative URLs, which scripts/source-closure.ts follows: a change to one of them runs this test.
+const MEASURE = new URL("./boulder_measure.py", import.meta.url), ORACLE = new URL("./boulder_oracle.py", import.meta.url);
+const python = async (script: URL, ...args: string[]) =>
+  (await promisify(execFile)(PYTHON, ["-I", fileURLToPath(script), ...args], { maxBuffer: 1 << 26 })).stdout;
 
 /** How far two samples' distributions are apart: the mean distance between their quantiles (Wasserstein). */
 function apart(a: number[], b: number[]) {
@@ -118,10 +121,10 @@ test("boulders are as Infinigen's own: proportions, volume, roughness by scale a
   await writeFile(file("oracle.json"), JSON.stringify(oracle));
   const own = (label: string, count: number, extra: Record<string, number> = {}) => Promise.all(Array.from({ length: count }, async (_, i) =>
     ({ name: `${label}-${i}`, mesh: (await boulder({ ...settings(i), ...extra })).glb.path })));
-  const [ours, smooth] = await Promise.all([own("ours", SEEDS), own("smooth", 6, { Roughness: 0 }), python("boulder_oracle.py", SOURCES, file("oracle.json"), directory)]);
+  const [ours, smooth] = await Promise.all([own("ours", SEEDS), own("smooth", 6, { Roughness: 0 }), python(ORACLE, SOURCES, file("oracle.json"), directory)]);
   const controls = ["sphere", "box"].flatMap((control) => SIZES.map((dimensions, i) => ({ name: `${control}-${i}`, control, dimensions })));
   await writeFile(file("measure.json"), JSON.stringify([...oracle.map(({ name }) => ({ name, mesh: file(`${name}.npz`) })), ...ours, ...smooth, ...controls]));
-  const measured = JSON.parse(await python("boulder_measure.py", file("measure.json"))) as Record<string, Measured>;
+  const measured = JSON.parse(await python(MEASURE, file("measure.json"))) as Record<string, Measured>;
   const of = (label: string) => Object.entries(measured).filter(([name]) => name.startsWith(`${label}-`)).map(([, value]) => value);
 
   for (const [name, { openEdges, parts, outward, dimensions, bottom }] of Object.entries(measured)) {
