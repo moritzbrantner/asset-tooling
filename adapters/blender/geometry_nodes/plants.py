@@ -136,7 +136,8 @@ PETAL_ALONG, PETAL_ACROSS, CENTRE_RINGS, GRAIN_SIDES, CURVE_PARTS = 5, 16, 8, 6,
 
 def build(c):
     paints = lambda slots: {name: material(name, rgb) for name, rgb in slots.items()}
-    return {PLANT: plant(c, paints(SLOTS)), FLOWER: flower(c, paints(FLOWER_SLOTS))}
+    green, coloured = paints(SLOTS), paints(FLOWER_SLOTS)
+    return {PLANT: lambda: plant(c, green), FLOWER: lambda: flower(c, coloured)}
 
 
 class Draws:

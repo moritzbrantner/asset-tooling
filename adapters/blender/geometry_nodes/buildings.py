@@ -18,6 +18,7 @@ of its rules are written anew here, each said where it stands: how frames and fl
 a window stands on its floor, that windows go by the metre of wall and keep their size where a wall leans, and how the
 ridge is made. test/blender/oracles/town-house.test.ts measures Town House against it.
 """
+import functools
 import math
 
 import bpy
@@ -382,9 +383,9 @@ class Kit:
 
 def build(c):
     kit = Kit(c)
-    built = {name: make(kit.part) for name, make in PARTS}
-    built[HOUSE] = town_house(kit.part, built)
-    return {name: built[name] for name in GROUPS}
+    makers = {name: functools.cache(functools.partial(make, kit.part)) for name, make in PARTS}
+    makers[HOUSE] = lambda: town_house(kit.part, {name: makers[name]() for name, _ in PARTS})
+    return {name: makers[name] for name in GROUPS}
 
 
 def fold_tree(kit):

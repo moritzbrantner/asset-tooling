@@ -308,13 +308,10 @@ def build_instance_on_points():
 
 
 def build(core):
-    """Add the starter groups to the session (the core's blocks first); returns them by name, in GROUPS order."""
+    """What builds each starter group in the session (the core's blocks first), by name, in GROUPS order."""
     global c
     c = core
-    trees = {tree.name: tree for tree in (
-        build_scatter_on_surface(), build_curve_to_mesh(), build_boolean_cut(), build_spiral(), build_points_to_curve(),
-        build_instance_on_points(),
-    )}
-    if tuple(trees) != GROUPS:
-        raise RuntimeError(f"the starter family built {tuple(trees)}, expected {GROUPS}")
-    return trees
+    return dict(zip(GROUPS, (
+        build_scatter_on_surface, build_curve_to_mesh, build_boolean_cut, build_spiral, build_points_to_curve,
+        build_instance_on_points,
+    )))
