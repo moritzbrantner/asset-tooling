@@ -177,10 +177,10 @@ Walk-through pieces such as grass and flowers declare that they have none. Leave
 
 ### Cost limits
 
-Give the kit's `releases/<release>.json` a `budget` (`materials`, `textureMemoryMB`, `downloadMB`), set just above the measured cost. `KIT_BUDGETS` in `scripts/report-kit-costs.ts` reads it, and CI refuses to publish a kit over its limit. Check with:
+Give the kit a `budget` (`materials`, `textureMemoryMB`, `downloadMB`), set just above the measured cost. A kit in a game or in a kit repository hands it to `runGameKit`, whose build fails over the limit. A kit still built here has it in its `releases/<release>.json`: `KIT_BUDGETS` in `scripts/report-kit-costs.ts` reads it, and CI refuses to publish a kit over its limit. Check with:
 
 ```sh
-bun scripts/report-kit-costs.ts --bundle <dir>/bundle --budget <release>
+bun scripts/report-kit-costs.ts --bundle <dir>/bundle [--budget <release>]
 ```
 
 ### Make it look built
