@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { AUDIO_BUNDLE_PROFILE, exportAssetBundle } from "./asset-bundle.js";
 import { ASSET_BUNDLE_REF_FILE, readAssetBundleTar } from "./asset-bundle-pack.js";
 import { resolveAssetObject, storeAssetObject } from "./asset-store.js";
-import { decodePcmWav } from "./audio.js";
+import { createCanonicalAudioMetadata, decodePcmWav, encodeCanonicalPcm16Wav } from "./audio.js";
 import { executeAudioDecodeOperation } from "./audio-codec-operations.js";
 import { executeAudioFadeOperation, executeAudioGainOperation, executeAudioMixOperation, executeAudioTrimOperation } from "./audio-operations.js";
 import { canonicalJson } from "./canonical.js";
@@ -20,7 +20,7 @@ import { extractZipMember } from "./catalog-zip.js";
 import { sha256Bytes } from "./hash.js";
 import type { AssetOperationResult, AssetRef } from "./operations.js";
 import {
-  cueTag, fadeFrames, loopWindow, loudness, msToFrames, normaliseGain, peakOf, recipeSources, trimWindow,
+  cueTag, decodeRate, fadeFrames, loopWindow, loudness, msToFrames, normaliseGain, peakOf, recipeSources, trimWindow,
   type SoundBundleRecipe, type SoundClip, type SoundCue, type SoundLayer, type SoundLoopWindow,
 } from "./sound-bundle.ts";
 import { fetchRecording, recordingMediaType } from "./sound-recordings.ts";
@@ -69,20 +69,36 @@ export async function buildSoundBundle(recipe: SoundBundleRecipe, { outDir, log 
   }
 
   log(`decode ${used.length} sources to ${rules.sampleRate} Hz mono (audio.decode@1)`);
-  const decoded = new Map<string, AssetRef>();
+  const originals = new Map<string, AssetRef>(), decoded = new Map<string, AssetRef>();
   for (const { id, archive, path: member } of used) {
     const origin = archive ?? id, recording = recipe.recordings?.[origin];
-    let source: AssetRef;
     if (recording) {
-      const { title, author, page, url, sha256 } = recording, fetched = await fetchRecording(origin, recording), bytes = archive ? extractZipMember(fetched, member) : fetched;
-      const record = { title, license: { spdx: "CC0-1.0", evidenceUrl: page }, metadata: { author } };
+      const { title, author, page, url, sha256, licenseNote } = recording, fetched = await fetchRecording(origin, recording), bytes = archive ? extractZipMember(fetched, member) : fetched;
+      const record = { title, license: { spdx: "CC0-1.0", evidenceUrl: page }, metadata: { author, licenseNote } };
       records.set(origin, { ...record, id: origin, source: { url, sha256, byteLength: fetched.byteLength } });
       if (archive) records.set(id, { ...record, id, title: `${title}: ${path.basename(member)}`, archiveMember: { archive, path: member }, source: { sha256: sha256Bytes(bytes), byteLength: bytes.byteLength } });
-      source = (await storeAssetObject(root, { bytes, kind: "audio", mediaType: recordingMediaType(archive ? member : url) })).asset;
+      originals.set(id, (await storeAssetObject(root, { bytes, kind: "audio", mediaType: recordingMediaType(archive ? member : url) })).asset);
     } else {
-      source = (await importAssetCatalogStorageSource({ catalog, storage, sourceId: id, storageRoot: REPOSITORY_ROOT, objectStoreRoot: root })).asset as AssetRef;
+      originals.set(id, (await importAssetCatalogStorageSource({ catalog, storage, sourceId: id, storageRoot: REPOSITORY_ROOT, objectStoreRoot: root })).asset as AssetRef);
     }
-    decoded.set(id, output(await executeAudioDecodeOperation(root, { parameters: { sampleRate: rules.sampleRate, channels: 1 }, inputs: { source } })));
+  }
+
+  /** A source as mono PCM at the rules' rate. One that runs at another speed is decoded at `decodeRate` and relabelled. */
+  async function decode(id: string, rate: number) {
+    const key = `${id}@${rate}`, known = decoded.get(key);
+    if (known) return known;
+    const sampleRate = decodeRate(rate, rules.sampleRate);
+    let pcm = output(await executeAudioDecodeOperation(root, { parameters: { sampleRate, channels: 1 }, inputs: { source: originals.get(id)! } }));
+    if (sampleRate !== rules.sampleRate) {
+      const { bytes, frameCount } = encodeCanonicalPcm16Wav({ sampleRate: rules.sampleRate, channels: 1, samples: await samplesOf(root, pcm) });
+      const metadata = createCanonicalAudioMetadata({
+        sampleRate: rules.sampleRate, channels: 1, frameCount,
+        operation: { id: "sound-bundle.rate", version: "1" }, inputs: [{ port: "source", sha256: pcm.sha256 }],
+      });
+      pcm = (await storeAssetObject(root, { bytes, kind: "audio", mediaType: "audio/wav", metadata })).asset;
+    }
+    decoded.set(key, pcm);
+    return pcm;
   }
 
   const provenance = (id: string) => {
@@ -97,9 +113,9 @@ export async function buildSoundBundle(recipe: SoundBundleRecipe, { outDir, log 
   };
 
   async function layerPcm(layer: SoundLayer) {
-    const pcm = decoded.get(layer.source.id)!;
+    const rate = layer.rate ?? 1, pcm = await decode(layer.source.id, rate);
     if (!layer.regionMs) return pcm;
-    return trim(root, pcm, frames(layer.regionMs[0]), frames(layer.regionMs[1]));
+    return trim(root, pcm, frames(layer.regionMs[0] / rate), frames(layer.regionMs[1] / rate));
   }
 
   /** A one-shot: trimmed to its sound and faded at its edges. */
@@ -132,7 +148,7 @@ export async function buildSoundBundle(recipe: SoundBundleRecipe, { outDir, log 
         ...(clip.loop ? { loop: { startFrame: 0, endFrame: samples.length } } : {}),
         processing: { ...shaped.processing, gain },
         layers: clip.layers.map((layer) => ({
-          ...provenance(layer.source.id), ...(layer.regionMs ? { regionMs: layer.regionMs } : {}), offsetMs: layer.offsetMs ?? 0, gain: layer.gain ?? [1, 1],
+          ...provenance(layer.source.id), ...(layer.regionMs ? { regionMs: layer.regionMs } : {}), ...(layer.rate ? { rate: layer.rate } : {}), offsetMs: layer.offsetMs ?? 0, gain: layer.gain ?? [1, 1],
         })),
       },
     };
