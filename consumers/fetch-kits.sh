@@ -62,7 +62,8 @@ fetch() {
     [[ "$(sha256 "$work/SHA256SUMS")" == "$want" ]] ||
       { echo "$release: $files_url is $(sha256 "$work/SHA256SUMS"), and $pin names $want" >&2; return 1; }
     # The files of the pin's "files", or all of the list; each line of the list is "<sha256>  <name>".
-    jq -r '.files // [] | .[]' "$pin" >"$work/names"
+    # jq for Windows ends its lines with a carriage return as well.
+    jq -r '.files // [] | .[]' "$pin" | tr -d '\r' >"$work/names"
     if [[ -s "$work/names" ]]; then
       while IFS= read -r name; do
         awk -v name="$name" '$2 == name' "$work/SHA256SUMS" >>"$work/kit/.sha256sums"
