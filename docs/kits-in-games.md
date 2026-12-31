@@ -60,6 +60,7 @@ CI does not build kits: the finished models are committed and the game's own tes
 | [zoo](https://github.com/moenarch-games/zoo/tree/main/kits) | `zoo-animals`, `zoo-buildings`, `zoo-effects`, `zoo-sounds`, `zoo-ambience`, `zoo-hud` |
 | [arcania](https://github.com/moritzbrantner/arcania/tree/main/kits) | `arcania-board` |
 | [greenwave](https://github.com/moenarch-games/greenwave/tree/main/kits) | `road-vehicles`, `street-kit` |
+| [mmorpg](https://github.com/moenarch-games/mmorpg/tree/main/kits) | `greyhaven-workings` |
 | moba (not on GitHub) | `tidefall-kit` |
 
-Still here, although their kits have moved: `src/tidefall-clips.ts`, which the kits of moba, arpg and arcania import, `raid_settlement_shapes.py` for `toy-farm`, `crypt_halls.py` and `crypt_undead.py` for `greyhaven-workings`, `zoo_animals.py` for `animal-animations`, and `zoo_scenery.py`, whose kit is shared.
+Still here, although their kits have moved: `src/tidefall-clips.ts`, which the kits of moba, arpg and arcania import, `raid_settlement_shapes.py` for `toy-farm`, `crypt_halls.py` and `crypt_undead.py` for mmorpg's `greyhaven-workings`, `zoo_animals.py` for `animal-animations`, and `zoo_scenery.py`, whose kit is shared.
