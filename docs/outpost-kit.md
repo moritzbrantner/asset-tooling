@@ -7,7 +7,7 @@ This is the build recipe for the modular building exteriors of mmorpg's Greyhave
   - **Textures and wear:** [`adapters/blender/outpost.py`](../adapters/blender/outpost.py) generates the tileable textures with numpy, ages them by `wear`, dresses the authored modules and exports them.
 
   The Quaternius kits of the [starter bundle](greyhaven-starter-bundle.md) were the inspiration only. Their 4 × 4 m roof does not cover the Outpost's 6 m spans, and their style is the cartoony one. The kit uses no imported meshes and no third-party assets.
-- **Style:** it matches the scripted [Greyhaven inn](greyhaven-inn.md): a stone plinth, lime plaster in a dark timber frame with braces, plank doors with iron straps, small glazed windows with open shutters, and a 30° roof like the inn's (about 29°).
+- **Style:** it matches the scripted [Greyhaven inn](https://github.com/moenarch-games/mmorpg/blob/main/kits/greyhaven-inn.md): a stone plinth, lime plaster in a dark timber frame with braces, plank doors with iron straps, small glazed windows with open shutters, and a 30° roof like the inn's (about 29°).
 - **Release:** one rolling release, `outpost-kit` (Atlas Decision 7.1.5), never a numbered one.
 
 ## Build
@@ -16,7 +16,7 @@ This is the build recipe for the modular building exteriors of mmorpg's Greyhave
 ASSET_TOOLING_BLENDER=<blender> bun scripts/build-outpost-kit.ts --out <directory>
 ```
 
-[`scripts/build-outpost-kit.ts`](../scripts/build-outpost-kit.ts) works like the [shrine build](shrine-kit.md#build):
+[`scripts/build-outpost-kit.ts`](../scripts/build-outpost-kit.ts) works like the [shrine build](https://github.com/moenarch-games/mmorpg/blob/main/kits/shrine-kit.md#build):
 
 1. One `external.blender.script@1` run per module variant: the default, and for each roof module also slate. Each run appends the module from the `.blend` (the declared input `kit`), dresses it and exports it. The [slope footings](#slope-footings) are one run each too, scripted by the recipe rather than authored. One run per composition and roof (part `impostor-<composition>`) builds its [block impostor](#levels-of-detail), one run (part `far-levels`) every module's far cards, and one more run (part `wear-masks`) writes the [wear masks](#wear-masks).
 2. Each GLB is imported through `scene.import.gltf@2`; the far-levels GLB is split into one entry per card. Each module variant's `lod1` is an [`lod.py`](levels-of-detail.md#recipe) collapse, and the build measures each composition's [chain](#levels-of-detail) (`lod_silhouette.py`) and fails when it misses the policy.

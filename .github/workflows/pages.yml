@@ -86,17 +86,17 @@ jobs:
           set -euo pipefail
           # One rolling release per experimental bundle (Decision 7.1.5); its assets are replaced in place.
           TAG=humanoid-body-male
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern humanoid.body.male.tar --dir "$RUNNER_TEMP/body"
+          gh release download "$TAG" --repo moenarch-games/kit-characters --pattern humanoid.body.male.tar --dir "$RUNNER_TEMP/body"
           echo "ASSET_TOOLING_BODY_BUNDLE_TAR=$RUNNER_TEMP/body/humanoid.body.male.tar" >> "$GITHUB_ENV"
           SHA=$(sha256sum "$RUNNER_TEMP/body/humanoid.body.male.tar" | cut -c1-12)
           echo "ASSET_TOOLING_BODY_BUNDLE_LABEL=$TAG (tar $SHA)" >> "$GITHUB_ENV"
           echo "ASSET_TOOLING_REQUIRE_RANGER_COMPARISON=1" >> "$GITHUB_ENV"
           # #1285: the body wears the garment library, whose Ranger pieces are cut from the compared source outfit.
-          gh release download humanoid-clothing --repo "$GITHUB_REPOSITORY" --pattern humanoid-clothing.kit.tar --dir "$RUNNER_TEMP/clothing"
+          gh release download humanoid-clothing --repo moenarch-games/kit-characters --pattern humanoid-clothing.kit.tar --dir "$RUNNER_TEMP/clothing"
           echo "ASSET_TOOLING_CLOTHING_TAR=$RUNNER_TEMP/clothing/humanoid-clothing.kit.tar" >> "$GITHUB_ENV"
           echo "ASSET_TOOLING_CLOTHING_LABEL=humanoid-clothing (tar $(sha256sum "$RUNNER_TEMP/clothing/humanoid-clothing.kit.tar" | cut -c1-12))" >> "$GITHUB_ENV"
           # #517: the male figure wears the hair kit's hairstyles; the comparison offers them from its rolling release.
-          gh release download hair-kit --repo "$GITHUB_REPOSITORY" --pattern hair.kit.tar --dir "$RUNNER_TEMP/hair"
+          gh release download hair-kit --repo moenarch-games/kit-characters --pattern hair.kit.tar --dir "$RUNNER_TEMP/hair"
           echo "ASSET_TOOLING_HAIR_KIT_TAR=$RUNNER_TEMP/hair/hair.kit.tar" >> "$GITHUB_ENV"
           echo "ASSET_TOOLING_HAIR_KIT_LABEL=hair-kit (tar $(sha256sum "$RUNNER_TEMP/hair/hair.kit.tar" | cut -c1-12))" >> "$GITHUB_ENV"
 

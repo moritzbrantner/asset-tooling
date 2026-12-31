@@ -9,8 +9,6 @@ import {
   DETAIL_MAPS, DETAIL_MAP_SIZE, DETAIL_MAP_TABLE, GREYHAVEN_MOSS, RUIN_MOSS_MASK, SURFACE_DETAIL_FIELDS_SCHEMA, SURFACE_DETAIL_RELEASE,
   detailHeightAt, generateDetailMap, kitSurfaceDetail, metresPerUv, mossCoverage, vertexMaskValue, writeVertexMasks, type KitSurfaceDetailSpec,
 } from "../src/surface-detail.ts";
-import { MONUMENT_KIT, MONUMENT_MATERIALS } from "../scripts/build-monuments.ts";
-import { SHRINE_MASONRY_KIT, SHRINE_SURFACE_DETAIL } from "../scripts/build-shrine-kit.ts";
 
 /**
  * The first 16 hex digits of each map's canonical RGBA8 normal at 512 px. A change here changes the released pixels:
@@ -163,10 +161,4 @@ describe("surface-detail masks and fields", () => {
     expect(stone.detailNormal.uvScale).toBeLessThan(entries["kit.large"]!.stone!.uvScale);
   });
 
-  test("the ruins (monuments) and the shrine declare their stone's detail and moss", () => {
-    expect(Object.keys(MONUMENT_KIT.surfaceDetail!.materials).sort()).toEqual([...MONUMENT_MATERIALS].sort());
-    expect(SHRINE_MASONRY_KIT.surfaceDetail).toBe(SHRINE_SURFACE_DETAIL);
-    expect(SHRINE_SURFACE_DETAIL.materials["shrine-rock"]!.moss).toBeUndefined();
-    for (const spec of [MONUMENT_KIT.surfaceDetail!, SHRINE_SURFACE_DETAIL]) for (const detail of Object.values(spec.materials)) expect(DETAIL_MAPS).toContain(detail.map);
-  });
 });

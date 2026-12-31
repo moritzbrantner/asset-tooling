@@ -26,15 +26,15 @@ Shooter). Effects, terrain materials and the authored fort are out of scope: the
 5. **`equipment.book.tome`** (96 triangles) and **`equipment.spear.leaf`** (96): the same, class starter items.
 6. **`greyhaven.wild.spider`**: rigid parts, 1,164 triangles; Cave Spider.
 7. **`settlement.props.fence`**: seven boxes, 172 triangles, untextured beyond the kit's tiling wood; 990 placements, the
-   most placed hand-made model in the game. Replaced in #970 ([the fence](settlement-props.md#the-fence)).
+   most placed hand-made model in the game. Replaced in #970 ([the fence](https://github.com/moenarch-games/mmorpg/blob/main/kits/settlement-props.md#the-fence)).
 8. **`greyhaven.wild.river-crayfish`**: rigid parts and flat colours, 2,460 triangles; River Crayfish ×2.
 9. **`greyhaven.inn.shell`** and **`greyhaven.inn.furniture`**: the starter hub's inn, factor-only colours with no
    textures or UVs, walls and furniture of loose boxes. Replaced in #970
-   with its roof, ceiling and door ([the drawn parts](greyhaven-inn.md#the-drawn-parts)).
+   with its roof, ceiling and door ([the drawn parts](https://github.com/moenarch-games/mmorpg/blob/main/kits/greyhaven-inn.md#the-drawn-parts)).
 10. **The other recipe-built beasts** (`badger`, `bog-toad`, `cave-bat`, `highland-ram`, `lynx`, `marsh-adder`): rigid
     parts and flat colours; one spawn each, but fought up close. Replaced in #1298 and #1299
-    ([the badger, lynx and ram](greyhaven-wildlife.md#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298),
-    [the toad, bat and adder](greyhaven-wildlife.md#bog-toad-cave-bat-and-marsh-adder-1299)).
+    ([the badger, lynx and ram](https://github.com/moenarch-games/mmorpg/blob/main/kits/greyhaven-wildlife.md#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298),
+    [the toad, bat and adder](https://github.com/moenarch-games/mmorpg/blob/main/kits/greyhaven-wildlife.md#bog-toad-cave-bat-and-marsh-adder-1299)).
 
 ## Contact sheet
 

@@ -91,7 +91,7 @@ bun scripts/icon-style-review.ts --review review/ability-icon-styles --work .art
 
 It writes one sheet per candidate and `overview.jpg` with all of them, every icon 1:1 in a slot of the game's colours. It needs Playwright's Chromium, and any reference images from Git LFS. Candidates have no `releases/` file, so they are never published.
 
-A finished set uses the same script with one candidate, whose `set` is the path of its directory under `assets/icon-sets`, and `group` on each icon for one row per group: see [`review/ability-icons/review.json`](../review/ability-icons/review.json), the full mmorpg set ([ability icons](ability-icons.md)). With one candidate there is no `overview.jpg`.
+A finished set uses the same script with one candidate, whose `set` is the path of its directory under `assets/icon-sets`, and `group` on each icon for one row per group: see [`review.json` of the ability icons](https://github.com/moritzbrantner/asset-tooling/blob/23bfcfd4/review/ability-icons/review.json), the full mmorpg set ([ability icons](https://github.com/moenarch-games/mmorpg/blob/main/kits/ability-icons.md)). With one candidate there is no `overview.jpg`.
 
 Two optional fields show more. `variants` adds lines in another slot colour, such as a selected button, or without colour. `mocks` names HTML fragments of the game's HUD: each candidate's SVG goes into the elements marked `data-icon="<id>"`, and the copies appear side by side in `<mock>.jpg`. When a candidate names a frame set in `frames`, those frames border the elements marked `data-frame="<id>"` and its colour tokens are CSS variables in the mock.
 

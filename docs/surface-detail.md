@@ -84,9 +84,9 @@ material.moss = Some(Moss { mask: SurfaceMask::VertexColor(Channel::A), color, .
 
 | Kit | Material | Map | Strength | Mask |
 | --- | --- | --- | --- | --- |
-| [monuments](monuments.md) (the Wolfrun ruins) | `monument`, `monument-hall` | `stone-coursed` | 0.7 | moss, `RUIN_MOSS_MASK` |
+| [monuments](https://github.com/moenarch-games/mmorpg/blob/main/kits/monuments.md) (the Wolfrun ruins) | `monument`, `monument-hall` | `stone-coursed` | 0.7 | moss, `RUIN_MOSS_MASK` |
 | | `monument-ruin` | `stone-coursed` | 0.85 | moss, `RUIN_MOSS_MASK` |
-| [shrine](shrine-kit.md) | `shrine-stone` (masonry) | `stone-coursed` | 0.85 | moss, `RUIN_MOSS_MASK` |
+| [shrine](https://github.com/moenarch-games/mmorpg/blob/main/kits/shrine-kit.md) | `shrine-stone` (masonry) | `stone-coursed` | 0.85 | moss, `RUIN_MOSS_MASK` |
 | | `shrine-stone-props` | `stone-coursed` | 0.7 | moss, `RUIN_MOSS_MASK` (the stone props, #1000) |
 | | `shrine-rock` (cave) | `stone-rough` | 0.85 | none |
 

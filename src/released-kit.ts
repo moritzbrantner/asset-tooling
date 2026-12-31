@@ -7,7 +7,10 @@ import { sha256Bytes } from "./hash.js";
 
 /** Shared kits that have moved to a repository of their own (docs/kits-in-games.md). The others are releases of this one. */
 const KIT_REPOSITORIES = {
-  "kit-characters": ["animal-animations", "humanoid-body-male", "humanoid-clothing", "humanoid-equipment"],
+  "kit-characters": [
+    "animal-animations", "hair-kit", "humanoid-body-female", "humanoid-body-male", "humanoid-clothing", "humanoid-equipment", "humanoid-ranger-female", "humanoid-ranger-male",
+    "redbrand-kit", "textured-hair-kit",
+  ],
   "kit-effects": ["combat-sounds"],
   "kit-nature": [
     "crag-kit", "greyhaven-deadwood", "greyhaven-forest-floor", "greyhaven-meadow", "greyhaven-nature", "greyhaven-old-growth", "greyhaven-pines", "greyhaven-terrain",

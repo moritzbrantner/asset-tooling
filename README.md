@@ -88,13 +88,13 @@ The consumer's Renovate config extends `github>moritzbrantner/asset-tooling//ren
 
 `bun scripts/report-unconsumed-releases.ts` compares `consumers.json` with `ROLLING_RELEASES` and lists the releases no active consumer fetches. It only reports: a new kit starts without a consumer, and deleting a release stays an owner action. moenarch-games/arpg is paused, so its entries stay in the register but do not count as active (`PAUSED_CONSUMERS` in the script).
 
-As of 2026-12-24, 16 of 79 rolling releases have no active consumer:
+As of 2026-12-31, 14 of 27 rolling releases have no active consumer:
 
 - `combat-effects` (paused: moenarch-games/arpg)
 - `farm-structures`
 - `feedback-kits`
 - `gravestones`
-- `greyhaven-marsh-plants`
+- `humanoid-animations` (its clips are built into the figures)
 - `puzzle-tiles`
 - `resident-clothing`
 - `reward-effects`

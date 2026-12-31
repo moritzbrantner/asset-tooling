@@ -25,7 +25,7 @@ Use these **existing, project-rendered captures** as quick visual anchors before
 ![Fortress gate at the gameplay camera](../../review/fortress-kit/game-gate.jpg)
 
 - **Use for:** masonry scale, dark mortar, worn stone, arches, material cohesion and believable collision-facing structures in the fantasy fortress family. Do not import this entire finish into every game's architecture.
-- **Source:** project-rendered game-camera capture for [fortress kit #445](https://github.com/moritzbrantner/asset-tooling/issues/445), stored as `review/fortress-kit/game-gate.jpg`; see also [`game-wallwalk.jpg`](../../review/fortress-kit/game-wallwalk.jpg) for stone/timber walkways and [kit material recipes](../fortress-kit.md).
+- **Source:** project-rendered game-camera capture for [fortress kit #445](https://github.com/moritzbrantner/asset-tooling/issues/445), stored as `review/fortress-kit/game-gate.jpg`; see also [`game-wallwalk.jpg`](../../review/fortress-kit/game-wallwalk.jpg) for stone/timber walkways and [kit material recipes](https://github.com/moenarch-games/mmorpg/blob/main/kits/fortress-kit.md).
 - **Rights:** self-rendered project review; the kit uses the Poly Haven `broken_wall`, `japanese_stone_wall`, `stone_tiles_02` and `old_planks_02` CC0-1.0 inputs recorded in [`catalog/sources.json`](../../catalog/sources.json).
 
 ## Still needed before #396 can close
