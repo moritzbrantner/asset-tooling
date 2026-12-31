@@ -4,7 +4,7 @@ Use a fresh output directory for each build. These commands produce local files 
 
 ## Reusable rigid parts
 
-The [regional houses](https://github.com/moenarch-games/kit-places/blob/main/kits/regional-houses/README.md) build six buildings with shared fittings, editable Geometry Nodes graphs and compound contacts.
+The [regional houses](https://github.com/moenarch-games/kit-houses/blob/main/houses/README.md) build six buildings with shared fittings, editable Geometry Nodes graphs and compound contacts.
 
 Start with the Studio steampunk library.json example. Each root is a directory relative to the specification with one folder per stable key. Each folder needs a parts.json and the GLBs it names. Use metres and glTF Y up. Supply default triangle and material ceilings, expected contact roles for each key, optional per-part ceilings and typed sockets with unit normals. For example, pipes meet at opposed bore sockets. An interior needs entrance position, clearance and storey count. The generated family.json carries size and storey overrides.
 
