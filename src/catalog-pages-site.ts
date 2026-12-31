@@ -296,7 +296,7 @@ function renderCard(asset) {
     ? `<p class="purpose">${escapeHtml(asset.metadata.purpose)}</p>`
     : "";
   const tags = asset.tags.length ? `<div class="tags">${renderTags(asset.tags, 4)}</div>` : "";
-  return `<article class="asset-card" id="${escapeHtml(cardAnchor(asset.id))}" data-search="${escapeHtml(searchableText(asset))}" data-state="${escapeHtml(asset.state)}" data-kind="${escapeHtml(asset.kind)}" data-provider="${escapeHtml(asset.provider.id)}">
+  return `<article class="asset-card" id="${escapeHtml(cardAnchor(asset.id))}" data-search="${escapeHtml(searchableText(asset))}" data-state="${escapeHtml(asset.state)}" data-kind="${escapeHtml(asset.kind)}" data-provider="${escapeHtml(asset.provider.id)}" data-added="${escapeHtml(asset.addedAt ?? "")}">
   ${renderThumbnail(asset)}
   <div class="card-body">
     <div class="card-heading">
@@ -309,6 +309,7 @@ function renderCard(asset) {
     ${purpose}
     ${tags}
     ${renderMemberList(asset, { detail: false })}
+    ${asset.addedAt ? `<p class="added">Added <time datetime="${escapeHtml(asset.addedAt)}">${escapeHtml(asset.addedAt)}</time></p>` : ""}
     <a class="details-link" href="${assetPath(asset)}">View asset</a>
   </div>
 </article>`;
@@ -673,7 +674,7 @@ export function renderCatalogGalleryHtml(model) {
     .review-shortcuts strong { display: block; margin-bottom: 5px; }
     .review-shortcuts span { display: block; font-size: .86rem; line-height: 1.45; color: color-mix(in srgb, CanvasText 68%, Canvas); }
     .toolbar { position: sticky; top: 0; z-index: 10; padding: 12px 0; background: Canvas; border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, Canvas); }
-    .controls { display: grid; grid-template-columns: minmax(240px, 2fr) repeat(3, minmax(140px, 1fr)); gap: 12px; }
+    .controls { display: grid; grid-template-columns: minmax(240px, 2fr) repeat(4, minmax(130px, 1fr)); gap: 12px; }
     input, select { width: 100%; padding: 11px 12px; border: 1px solid color-mix(in srgb, CanvasText 20%, Canvas); border-radius: 10px; background: Canvas; color: CanvasText; font: inherit; }
     .summary-row { display: flex; align-items: center; gap: 16px; min-height: 40px; margin-top: 6px; }
     #summary { margin: 0; color: color-mix(in srgb, CanvasText 70%, Canvas); }
@@ -708,6 +709,7 @@ export function renderCatalogGalleryHtml(model) {
     .purpose { margin: 10px 0 0; color: color-mix(in srgb, CanvasText 74%, Canvas); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
     .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
     .tag { padding: 3px 7px; border: 1px solid color-mix(in srgb, CanvasText 15%, Canvas); border-radius: 999px; font-size: .72rem; }
+    .added { margin: 12px 0 0; color: color-mix(in srgb, CanvasText 58%, Canvas); font-size: .82rem; }
     .details-link { display: inline-block; margin-top: 15px; font-size: .9rem; font-weight: 650; }
     .archive-members { margin-top: 12px; font-size: .85rem; }
     .archive-members ul { margin: 8px 0 0; padding-left: 18px; }
@@ -724,6 +726,7 @@ export function renderCatalogGalleryHtml(model) {
       /* Only the count stays in view while scrolling; the whole filter form would cover a third of the screen. */
       .toolbar { display: contents; }
       .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; scroll-margin-top: 12px; }
+      #search { grid-column: 1 / -1; }
       .summary-row { position: sticky; top: 0; z-index: 10; margin: 8px -16px 0; padding: 4px 16px; min-height: 48px; background: Canvas; border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, Canvas); }
       #summary { flex: 1; font-size: .9rem; }
       #clear { min-height: 40px; }
@@ -765,6 +768,7 @@ export function renderCatalogGalleryHtml(model) {
       <select id="state" aria-label="Filter by state" autocomplete="off"><option value="">All states</option>${selectOptions(states)}</select>
       <select id="kind" aria-label="Filter by kind" autocomplete="off"><option value="">All kinds</option>${selectOptions(kinds)}</select>
       <select id="provider" aria-label="Filter by provider" autocomplete="off"><option value="">All providers</option>${selectOptions(providers)}</select>
+      <select id="order" aria-label="Order" autocomplete="off"><option value="">Catalog order</option><option value="newest">Newest first</option></select>
     </section>
     <div class="summary-row">
       <p id="summary" role="status"></p>
@@ -779,12 +783,17 @@ ${previewStateScript()}
 ${waveformRuntimeScript(hasAudio)}
 ${interactionRuntimeScript({ carousel: hasCarousel, hdri: hasHdri })}
 <script>
-const controls = ["search", "state", "kind", "provider"].map((id) => document.getElementById(id));
-const [search, state, kind, provider] = controls;
+const filters = ["search", "state", "kind", "provider"].map((id) => document.getElementById(id));
+const [search, state, kind, provider] = filters;
+const order = document.getElementById("order");
+const controls = [...filters, order];
 const cards = [...document.querySelectorAll(".asset-card")];
+// Newest first; entries of one day keep the catalog's order, and those without a day come last.
+const newest = [...cards].sort((a, b) => b.dataset.added.localeCompare(a.dataset.added));
+let shown = cards;
 const summary = document.getElementById("summary");
 const clear = document.getElementById("clear");
-// The address holds the filters, so a filtered view can be shared and survives a visit to an asset page.
+// The address holds the filters and the order, so a filtered view can be shared and survives a visit to an asset page.
 function readAddress() {
   const parameters = new URLSearchParams(location.search);
   for (const control of controls) {
@@ -803,6 +812,8 @@ function writeAddress() {
   history.replaceState(history.state, "", url);
 }
 function render() {
+  const wanted = order.value === "newest" ? newest : cards;
+  if (wanted !== shown) document.getElementById("results").prepend(...(shown = wanted));
   const query = search.value.trim().toLowerCase();
   let visible = 0;
   for (const card of cards) {
@@ -813,7 +824,7 @@ function render() {
     card.hidden = !show;
     if (show) visible += 1;
   }
-  const filtered = controls.some((control) => control.value.trim());
+  const filtered = filters.some((control) => control.value.trim());
   summary.textContent = filtered ? visible + " of " + cards.length + " assets" : cards.length + (cards.length === 1 ? " asset" : " assets");
   clear.hidden = !filtered;
   let empty = document.getElementById("empty");
@@ -829,7 +840,7 @@ function render() {
 }
 for (const control of controls) control.addEventListener("input", () => { render(); writeAddress(); });
 clear.addEventListener("click", () => {
-  for (const control of controls) control.value = "";
+  for (const control of filters) control.value = "";
   render();
   writeAddress();
   search.focus();
@@ -862,6 +873,7 @@ function detailRow(name, value, { code = false, href = null } = {}) {
 export function renderCatalogAssetHtml(asset) {
   const details = [
     detailRow("Asset id", asset.id, { code: true }),
+    detailRow("Added", asset.addedAt),
     detailRow("Kind", asset.kind),
     detailRow("Media type", asset.mediaType, { code: true }),
     detailRow("State", STATE_MEANINGS[asset.state] ? `${asset.state}: ${STATE_MEANINGS[asset.state]}` : asset.state),

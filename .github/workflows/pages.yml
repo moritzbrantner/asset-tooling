@@ -39,6 +39,9 @@ jobs:
           ref: ${{ github.event_name == 'release' && 'main' || github.ref }}
           lfs: false
           persist-credentials: false
+          # The gallery dates its entries from the history of the catalog. Without file contents, git fetches the few it reads.
+          fetch-depth: 0
+          filter: blob:none
 
       # The review namespace (#211) and the Ranger comparison's humanoid members (#111) are hydrated;
       # every other canonical payload stays an LFS pointer.
