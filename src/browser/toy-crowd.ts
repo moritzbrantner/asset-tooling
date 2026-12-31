@@ -1,4 +1,4 @@
-// A crowd of toy people in one draw call per model (docs/toy-people.md#a-crowd). The clips are baked once into a texture of joint
+// A crowd of toy people in one draw call per model (https://github.com/moenarch-games/kit-characters/blob/main/kits/toy-people.md#a-crowd). The clips are baked once into a texture of joint
 // matrices; every figure is an instance that says which clip it plays, from when and how fast, and has its own colours. It needs nothing but
 // three.js and its WebGLRenderer, so a game can take this file as it is.
 import {

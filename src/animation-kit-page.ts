@@ -6,10 +6,10 @@ import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises
 import { fileURLToPath } from "node:url";
 import { pageHeadTags } from "./pages-head.js";
 
-/** The kits the page shows, a tab each: the release, its name on the page and the document that explains it. */
+/** The kits the page shows, a tab each: the release of moenarch-games/kit-characters, its name on the page and the guide that explains it. */
 export const ANIMATION_KITS = [
-  { id: "people", label: "People", release: "humanoid-animations", docs: "docs/humanoid-animations.md" },
-  { id: "animals", label: "Animals", release: "animal-animations", docs: "docs/animal-animations.md" },
+  { id: "people", label: "People", release: "humanoid-animations", docs: "https://github.com/moritzbrantner/asset-tooling/blob/main/docs/humanoid-animations.md" },
+  { id: "animals", label: "Animals", release: "animal-animations", docs: "https://github.com/moenarch-games/kit-characters/blob/main/kits/animal-animations.md" },
 ] as const;
 
 export type AnimationKitEntry = { id: string; label: string; release: string; docs: string; base: string; files: Record<string, { file: string; bytes: number }>; figures: string[]; catalogue: string;

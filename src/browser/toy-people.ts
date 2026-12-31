@@ -1,4 +1,4 @@
-// The client of the Toy people page (src/toy-people-page.ts, docs/toy-people.md#the-page): one person at a time with a mixer, or a park of
+// The client of the Toy people page (src/toy-people-page.ts; the kit's guide is https://github.com/moenarch-games/kit-characters/blob/main/kits/toy-people.md): one person at a time with a mixer, or a park of
 // three hundred drawn by src/browser/toy-crowd.ts. Speeds come from the catalogues only.
 import {
   AnimationMixer, Bone, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, Scene, Vector3, WebGLRenderer,
@@ -233,7 +233,7 @@ try {
     state.person = descriptor.people.find(({ id }) => id === query.get("person"))?.id ?? state.person;
     state.clip = query.get("clip") ?? "";
     $("panel").hidden = false;
-    $("links").innerHTML = `<a href="https://github.com/moritzbrantner/asset-tooling/releases/tag/toy-people">Download the kit</a> · <a href="https://github.com/moritzbrantner/asset-tooling/blob/main/docs/toy-people.md">How to use it</a>`;
+    $("links").innerHTML = `<a href="https://github.com/moenarch-games/kit-characters/releases/tag/toy-people">Download the kit</a> · <a href="https://github.com/moenarch-games/kit-characters/blob/main/kits/toy-people.md">How to use it</a>`;
     await show();
     if (query.has("park")) await openPark(true);
     requestAnimationFrame(frame);

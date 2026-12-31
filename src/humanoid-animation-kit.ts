@@ -172,7 +172,7 @@ export const KIT_CLIP_FAMILIES: readonly ClipFamily[] = [];
 export const KIT_SOURCES: Readonly<Record<string, { title: string; licence: string; url: string }>> = {
   "ual-1": { title: "Universal Animation Library (Quaternius), retargeted", licence: "CC0-1.0", url: "https://quaternius.com/packs/universalanimationlibrary.html" },
   "ual-2": { title: "Universal Animation Library 2 (Quaternius), retargeted", licence: "CC0-1.0", url: "https://quaternius.com/packs/universalanimationlibrary2.html" },
-  "cmu-mocap": { title: "CMU Graphics Lab Motion Capture Database, in Bruce Hahne's BVH conversion, retargeted. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.", licence: "free for research and commercial use, no restrictions", url: "http://mocap.cs.cmu.edu" },
+  "cmu-mocap": { title: "CMU Graphics Lab Motion Capture Database, in Bruce Hahne's BVH conversion, retargeted. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.", licence: "free to copy, change, share and use in products that are sold; the recordings may not be sold themselves, even converted", url: "http://mocap.cs.cmu.edu" },
   "asset-tooling": { title: "authored in asset-tooling, over the Universal Animation Library's standing pose or gaits", licence: "original work", url: "https://github.com/moritzbrantner/asset-tooling" },
 };
 /** Which of `KIT_SOURCES` an entry of `humanoid-clips` comes from. */

@@ -1,6 +1,6 @@
 # Humanoid animation kit
 
-Movement for people, without a game's character: the rolling release `humanoid-animations`. It holds every clip of the [figure releases](humanoid-ranger.md) and the everyday ones they lack, on a man's, a woman's and a simple rigid figure's skeleton, a light mannequin of each to see them on, and one catalogue that says what every clip is, how fast it goes and when its feet and hands do something.
+Movement for people, without a game's character: the release `humanoid-animations` of [kit-characters](https://github.com/moenarch-games/kit-characters/blob/main/kits/humanoid-animations.md). It holds every clip of the [figure releases](humanoid-ranger.md) and the everyday ones they lack, on a man's, a woman's and a simple rigid figure's skeleton, a light mannequin of each to see them on, and one catalogue that says what every clip is, how fast it goes and when its feet and hands do something.
 
 ```sh
 ASSET_TOOLING_PROCESSOR_CHECKOUT_3DLAB=<3d-lab checkout> ASSET_TOOLING_BLENDER=<blender> bun scripts/build-humanoid-animations.ts --out <directory>
@@ -94,7 +94,7 @@ The build refuses a kit whose travelling loop goes at another speed than it says
 
 ## Recorded motion
 
-The everyday clips ([`src/everyday-clips.ts`](../src/everyday-clips.ts)) are recordings of people, not typed poses ([Decision 6.1.8](decisions/atlas.md)): takes of the [CMU motion capture database](http://mocap.cs.cmu.edu), which is free to use without restrictions, and clips of the Universal Animation Library. A clip is a line of data that [`src/motion-composer.ts`](../src/motion-composer.ts) carries out:
+The everyday clips ([`src/everyday-clips.ts`](../src/everyday-clips.ts)) are recordings of people, not typed poses ([Decision 6.1.8](decisions/atlas.md)): takes of the [CMU motion capture database](http://mocap.cs.cmu.edu), which may be shared and used in anything, also in what is sold, but [not sold themselves](https://github.com/moenarch-games/kit-characters#recorded-movements), and clips of the Universal Animation Library. A clip is a line of data that [`src/motion-composer.ts`](../src/motion-composer.ts) carries out:
 
 - `base` carries the legs: a stretch of a take (`{ take: "35_01" }`) or a clip made before it.
 - `loop: [0.9, 1.3]` finds the part of the take, that many seconds long, that repeats best and closes it. A gait then starts at the left foot's fall.
