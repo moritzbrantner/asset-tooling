@@ -37,7 +37,7 @@ Keys are `greyhaven-workings.kit.<piece>`. Metres, +Y up, a piece's front along 
 
 ## Look
 
-[`greyhaven_workings_pieces.py`](../adapters/blender/greyhaven_workings_pieces.py) has a function per piece, over the beams, boards, staves, cloth and knocked stones of [`greyhaven_workings_shapes.py`](../adapters/blender/greyhaven_workings_shapes.py). [`greyhaven_workings.py`](../adapters/blender/greyhaven_workings.py) paints and bakes them: weathered planks, bark, stone and soil from five CC0 Poly Haven scans, with the grain along every board, worn edges, damp and dirt from the ground up. The boxes and lathes are the [crypt halls'](crypt-halls.md).
+[`greyhaven_workings_pieces.py`](../adapters/blender/greyhaven_workings_pieces.py) has a function per piece, over the beams, boards, staves, cloth and knocked stones of [`greyhaven_workings_shapes.py`](../adapters/blender/greyhaven_workings_shapes.py). [`greyhaven_workings.py`](../adapters/blender/greyhaven_workings.py) paints and bakes them: weathered planks, bark, stone and soil from five CC0 Poly Haven scans, with the grain along every board, worn edges, damp and dirt from the ground up. The boxes and lathes are the [crypt halls'](https://github.com/moenarch-games/arpg/blob/main/kits/crypt-halls.md).
 
 Faces no eye can reach are taken away before the unwrap (`bare`), so the maps hold about 1 cm a texel on what a player handles and 2 cm on what is large. Five materials: `greyhaven-workings` and `greyhaven-workings.large` on a 2048 px atlas each, `greyhaven-workings.ember` for what shines, `greyhaven-workings.ice` (blended, so what is behind shows through) and `greyhaven-workings.wheat` (cut out).
 

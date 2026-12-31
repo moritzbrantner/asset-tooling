@@ -3,7 +3,7 @@
 Baked particle flipbooks and burst presets for arpg's combat feedback ([#362](https://github.com/moritzbrantner/asset-tooling/issues/362), arpg#67 67b, part of [#136](https://github.com/moritzbrantner/asset-tooling/issues/136)). They replace the procedural placeholder atlases in arpg's `web/src/combat-vfx.js`.
 
 - **Renderer:** 3d-lab's `frame.effects` ([3d-lab#161](https://github.com/moritzbrantner/3d-lab/pull/161), `docs/contracts/browser-renderer.md`): seeded `bursts` for the sparks and dust, and single flipbook `instances` for the weapon trail. The renderer owns motion and sampling. Each `BurstPreset` passes through unchanged.
-- **Source:** the frames in [`src/combat-effect-flipbooks.ts`](../src/combat-effect-flipbooks.ts), drawn by the deterministic 2D rasterizer [`src/effect-flipbook-raster.ts`](../src/effect-flipbook-raster.ts), which the [Zoo flipbooks](zoo-effects.md) also use. The frames are flat-colour lines, circles and lenses, supersampled 4×4 per pixel. There is no randomness, no third-party art, no model, no Blender and no GPU.
+- **Source:** the frames in [`src/combat-effect-flipbooks.ts`](../src/combat-effect-flipbooks.ts), drawn by the deterministic 2D rasterizer [`src/effect-flipbook-raster.ts`](../src/effect-flipbook-raster.ts), which the [Zoo flipbooks](https://github.com/moenarch-games/zoo/blob/main/kits/zoo-effects.md) also use. The frames are flat-colour lines, circles and lenses, supersampled 4×4 per pixel. There is no randomness, no third-party art, no model, no Blender and no GPU.
 - **Release:** one rolling release, `combat-effects` (Atlas Decision 7.1.5), never a numbered one.
 
 ## Build
@@ -40,7 +40,7 @@ All presets point up (`direction: [0, 1, 0]`) and start every particle at once (
 
 ## Descriptor `combat-effects-descriptor-v1`
 
-[`schemas/combat-effects-descriptor-v1.schema.json`](../schemas/combat-effects-descriptor-v1.schema.json) is the schema. It has the shape of [`zoo-effects-descriptor-v1`](zoo-effects.md#descriptor-zoo-effects-descriptor-v1), with three differences:
+[`schemas/combat-effects-descriptor-v1.schema.json`](../schemas/combat-effects-descriptor-v1.schema.json) is the schema. It has the shape of [`zoo-effects-descriptor-v1`](https://github.com/moenarch-games/zoo/blob/main/kits/zoo-effects.md#descriptor-zoo-effects-descriptor-v1), with three differences:
 
 - `renderer` is `three-d-renderer frame.effects`;
 - `role` is `spark`, `block-spark`, `impact-dust` or `trail`;

@@ -1,4 +1,0 @@
-{
-  "script": "scripts/build-icon-kit.ts",
-  "args": ["--set", "assets/icon-sets/zoo-hud", "--frames", "assets/frame-sets/zoo-hud"]
-}

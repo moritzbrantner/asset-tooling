@@ -56,5 +56,10 @@ CI does not build kits: the finished models are committed and the game's own tes
 | [dustline](https://github.com/moenarch-games/dustline/tree/main/kits) | `wasteland-kit`, `wasteland-field` |
 | [medieval](https://github.com/moritzbrantner/medieval/tree/main/kits) | `battle-army` |
 | [crusader](https://github.com/moritzbrantner/crusader/tree/main/kits) | `levant-mounts` |
+| [arpg](https://github.com/moenarch-games/arpg/tree/main/kits) | `crypt-undead`, `crypt-halls` |
+| [zoo](https://github.com/moenarch-games/zoo/tree/main/kits) | `zoo-animals`, `zoo-buildings`, `zoo-effects`, `zoo-sounds`, `zoo-ambience`, `zoo-hud` |
+| [arcania](https://github.com/moritzbrantner/arcania/tree/main/kits) | `arcania-board` |
+| [greenwave](https://github.com/moenarch-games/greenwave/tree/main/kits) | `road-vehicles`, `street-kit` |
+| moba (not on GitHub) | `tidefall-kit` |
 
-`railway_kit.py` and `railway_atlas.py` are still here for `street-kit` and `road-vehicles`, and `raid_settlement_shapes.py` for `toy-farm`.
+Still here, although their kits have moved: `src/tidefall-clips.ts`, which the kits of moba, arpg and arcania import, `raid_settlement_shapes.py` for `toy-farm`, `crypt_halls.py` and `crypt_undead.py` for `greyhaven-workings`, `zoo_animals.py` for `animal-animations`, and `zoo_scenery.py`, whose kit is shared.

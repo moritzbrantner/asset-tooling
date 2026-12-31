@@ -22,7 +22,7 @@ The rolling release `animal-animations` holds rigged animals with their whole se
 | `wolf`, `dog-shepherd`, `fox` | pawed quadruped | the same pack, `Wolf`, `Fox` |
 | `cat` | pawed quadruped | Quaternius *Animal Pack Vol. 2*, `Cat` (CC0) |
 | `chicken`, `chick`, `goose`, `crow` | bird | original |
-| `zoo.animal.zebra`, `.giraffe`, `.tiger`, `.elephant`, `.capybara` (variant `gaits`) | rigid joints | the [expressive zoo animals](zoo-animals.md) |
+| `zoo.animal.zebra`, `.giraffe`, `.tiger`, `.elephant`, `.capybara` (variant `gaits`) | rigid joints | the [expressive zoo animals](https://github.com/moenarch-games/zoo/blob/main/kits/zoo-animals.md) |
 
 **Few triangles, the rest in the maps** ([the rule](kit-standard.md#creatures-and-characters)). The CC0 models and the kit's own birds are 400 to 900 triangles in the file. The CC0 mesh is only the bake source: the game mesh is rings laid along the bones, with loops at the joints, fitted to it by rays ([`animal_skins.py`](../adapters/blender/animal_skins.py)). On the dense copy the recipe then sculpts shoulder blades, haunches, ribs, tendons, eyelids, nostrils, the mouth, cloven hooves or toes and the clumps of the coat, paints the coat, and bakes all of it into one colour map, one tangent-space normal map and one packed map per animal (512 px, 256 px for the small ones).
 

@@ -40,10 +40,10 @@ async function render(id:string,prepared:{spec:unknown;sourceBytes:Buffer},sourc
 await mkdir(directory,{recursive:true});
 
 // Zebra walk: four declared directions x eight evenly spaced clip times, one world frame. The source is
-// the released expressive zebra (#589) from `bun scripts/build-zoo-animals.ts --out .artifacts/zoo-animals`.
+// the released expressive zebra (#589) from `bun kits/zoo-animals.ts` in the zoo, beside this checkout.
 // The Zoo animals face +X, so "east" (camera on +X) is head-on and "south" (camera on +Z) its left flank.
-const zooStore=path.join(root,".artifacts/zoo-animals");
-const lineage=JSON.parse(await readFile(path.join(zooStore,"lineage.json"),"utf8").catch(()=>{throw new Error("run bun scripts/build-zoo-animals.ts --out .artifacts/zoo-animals first");}));
+const zoo=path.join(root,"../zoo"),zooStore=path.join(zoo,"target/kits/zoo-animals");
+const lineage=JSON.parse(await readFile(path.join(zoo,"assets/kits/zoo-animals/lineage.json"),"utf8").catch(()=>{throw new Error("run bun kits/zoo-animals.ts in ../zoo first");}));
 const released=createAssetRef(lineage.animals["zoo.animal.zebra"].expressive.imported);
 const zebra=(await storeAssetObject(root,{bytes:await resolveAssetObject(zooStore,released),kind:released.kind,mediaType:released.mediaType,metadata:released.metadata})).asset;
 assert.deepEqual(zebra,released);
