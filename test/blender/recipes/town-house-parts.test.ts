@@ -174,3 +174,18 @@ test("another window, fed into the same Windows node, changes the windows and no
   assert.deepEqual(found.map((line) => line.split(":")[0]), ["Frame", "Shutter"], found.join("; "));
   assert.ok(after.slots.get("Shutter")!.length > 0 && !before.slots.has("Shutter"), "the shutters hang on the house");
 });
+
+test("two inputs' materials share a slot where name and look are the same, and stay two where the look differs", { skip, timeout: TIMEOUT }, async () => {
+  const { door, windows } = await graphs[0]!();
+  const slots = async (second: GeometryInput) => {
+    const { outputs } = await run("Join Parts", {}, { "Part 1": door!.Mesh!, "Part 2": second });
+    const { slots: found } = await readSoup(outputs.Mesh!.glb.path);
+    return [...found.keys()].filter((name) => name.startsWith("Frame"));
+  };
+  assert.deepEqual(await slots(windows!.Mesh!), ["Frame"]);
+  const io = new NodeIO(), document = await io.readBinary(new Uint8Array(await readFile(windows!.Mesh!.glb)));
+  document.getRoot().listMaterials().find((material) => material.getName() === "Frame")!.setBaseColorFactor([0.9, 0.9, 0.9, 1]);
+  const painted = path.join(await work(), "painted-windows.glb");
+  await writeFile(painted, await io.writeBinary(document));
+  assert.deepEqual(await slots({ glb: painted }), ["Frame", "Frame.001"]);
+});

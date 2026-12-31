@@ -17,6 +17,7 @@ def build(inputs, obj):
     for slot in obj.material_slots:
         if slot.material is None or SHADER_GROUP_KEY not in slot.material:
             continue
+        slot.material = slot.material.copy()  # another input with this material shares it, and keeps its plain colour
         record = json.loads(slot.material[SHADER_GROUP_KEY])
         family = record["family"]
         if family not in families:

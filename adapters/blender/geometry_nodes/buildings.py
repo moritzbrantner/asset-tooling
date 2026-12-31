@@ -47,9 +47,8 @@ GEOMETRY_KINDS = {
     JOIN: {"inputs": {f"Part {number}": "mesh" for number in range(1, JOINED + 1)}, "outputs": {"Mesh": "mesh"}},
 }
 
-# Material slots by part, with a plain colour each. A face also carries its slot's number, counted from 1, as
-# `part_slot`: files give two inputs' materials of one name a slot each, so a part that takes meshes paints them again
-# by that number.
+# Material slots by part, with a plain colour each. A mesh read from a file gets these same materials back
+# (`known_material` in geometry_nodes_interchange.py), so parts join slot by slot.
 SLOTS = {
     "Wall": (.82, .71, .53), "Ground Wall": (.6, .54, .44), "Frame": (.17, .08, .04), "Glass": (.045, .11, .14), "Door": (.15, .065, .03),
     "Trim": (.11, .055, .028), "Stone": (.38, .36, .33), "Planter": (.2, .12, .06), "Leaves": (.2, .3, .1), "Flowers": (.5, .16, .14),
@@ -209,31 +208,12 @@ class Part:
         return real.outputs["Geometry"]
 
     def paint(self, geometry, slot, selection=True):
-        """The slot's material on the selected faces, and its number as part_slot."""
+        """The slot's material on the selected faces."""
         made = self.b.add("GeometryNodeSetMaterial")
         self.b.feed(made.inputs["Geometry"], geometry)
         self.b.feed(made.inputs["Selection"], selection)
         made.inputs["Material"].default_value = self.materials[slot]
-        named = self.b.add("GeometryNodeStoreNamedAttribute", data_type="FLOAT", domain="FACE")
-        self.b.feed(named.inputs["Geometry"], made.outputs["Geometry"])
-        self.b.feed(named.inputs["Selection"], selection)
-        named.inputs["Name"].default_value = "part_slot"
-        named.inputs["Value"].default_value = list(SLOTS).index(slot) + 1
-        return named.outputs["Geometry"]
-
-    def painted_again(self, geometry):
-        """Every face's material by its part_slot: a mesh that came through a file has materials of its own."""
-        slot = self.b.attribute("part_slot")
-        for number, name in enumerate(SLOTS, 1):
-            match = self.b.add("FunctionNodeCompare", data_type="FLOAT", operation="EQUAL")
-            self.b.feed(match.inputs["A"], slot)
-            match.inputs["B"].default_value, match.inputs["Epsilon"].default_value = number, .25
-            made = self.b.add("GeometryNodeSetMaterial")
-            self.b.feed(made.inputs["Geometry"], geometry)
-            self.b.feed(made.inputs["Selection"], match.outputs["Result"])
-            made.inputs["Material"].default_value = self.materials[name]
-            geometry = made.outputs["Geometry"]
-        return geometry
+        return made.outputs["Geometry"]
 
     def grid(self, columns, rows):
         """Points at whole numbers from 0."""
@@ -740,7 +720,7 @@ def windows(part):
     v = bottom + sill + fit_v * (head - sill) + (z - fit_v * was_tall)
     # A gable's opening widens with its wall, and so does what stands in it.
     made = p.fold(p.lay(made, u, v, y * -1, either(attic, u, centre)))
-    p.handed_on(p.painted_again(made), "Mesh", keep=("part_*",))
+    p.handed_on(made, "Mesh", keep=("part_*",))
     return p.tree
 
 
@@ -1092,7 +1072,7 @@ def join_parts(part):
         b.feed(made.inputs["Selection"], p.same(b.index(), number))
         made.inputs["Material"].default_value = p.materials[name]
         slots = made.outputs["Geometry"]
-    joined = p.painted_again(p.join([slots] + [p.source[f"Part {number}"] for number in range(1, JOINED + 1)]))
+    joined = p.join([slots] + [p.source[f"Part {number}"] for number in range(1, JOINED + 1)])
     p.handed_on(p.without(joined, b.attribute("part_sample"), mode="ALL"), "Mesh")
     return p.tree
 
