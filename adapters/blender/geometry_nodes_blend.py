@@ -23,7 +23,7 @@ core = SimpleNamespace(**runpy.run_path(str(LIBRARY / "core.py")))
 trees = list(core.build_blocks().values())
 for module in sorted(LIBRARY.glob("*.py")):
     if module.name != "core.py":
-        trees.extend(runpy.run_path(str(module))["build"](core).values())
+        trees.extend(made() if callable(made) else made for made in runpy.run_path(str(module))["build"](core).values())
 for tree in trees:
     tree.use_fake_user = True
 bpy.ops.wm.save_as_mainfile(filepath=arguments[1], compress=True)

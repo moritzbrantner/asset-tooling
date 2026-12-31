@@ -279,7 +279,7 @@ def part_tree(c, title, function, names, kinds, returns, given):
 
 def build(c):
     materials = {name: material(name, rgb) for name, rgb in SLOTS.items()}
-    return {TABLE: table(c, materials), CHAIR: chair(c, materials), BENCH: bench(c, materials), SOFA: sofa(c, materials)}
+    return {TABLE: lambda: table(c, materials), CHAIR: lambda: chair(c, materials), BENCH: lambda: bench(c, materials), SOFA: lambda: sofa(c, materials)}
 
 
 def seat_settings(piece, plural, left, sizes):

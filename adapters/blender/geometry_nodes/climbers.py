@@ -82,7 +82,7 @@ CARD = .54  # half the width of a card, as TreeGen Studio cuts its leaf cards
 
 def build(c):
     paints = {name: material(name, rgb) for name, rgb in COLOURS.items()}
-    return {STEMS: stems(c, paints[WOOD]), IVY: ivy(c, paints[LEAF], paints[WOOD])}
+    return {STEMS: lambda: stems(c, paints[WOOD]), IVY: lambda: ivy(c, paints[LEAF], paints[WOOD])}
 
 
 def stems(c, bark):

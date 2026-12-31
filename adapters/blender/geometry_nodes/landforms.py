@@ -443,4 +443,4 @@ def build_volcano(c):
 
 
 def build(c):
-    return {RIVER: build_river(c), CANYON: build_canyon(c), VOLCANO: build_volcano(c)}
+    return {RIVER: lambda: build_river(c), CANYON: lambda: build_canyon(c), VOLCANO: lambda: build_volcano(c)}

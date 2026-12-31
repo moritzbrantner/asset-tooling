@@ -13,7 +13,7 @@ SURFACE = {"Color": "Base Color", "Roughness": "Roughness", "Metallic": "Metalli
 
 def build(inputs, obj):
     """Wire the recorded group into every such material of ``obj``."""
-    families, core = {}, None
+    families, trees, core = {}, {}, None
     for slot in obj.material_slots:
         if slot.material is None or SHADER_GROUP_KEY not in slot.material:
             continue
@@ -22,10 +22,14 @@ def build(inputs, obj):
         if family not in families:
             core = core or SimpleNamespace(**inputs.load_source("core"))
             families[family] = inputs.load_source(f"family.{family}")["build"](core)
+        named = (family, record["group"])
+        if named not in trees:
+            made = families[family][record["group"]]
+            trees[named] = made() if callable(made) else made  # as geometry_nodes.py reads a family
         tree = slot.material.node_tree
         principled = next(node for node in tree.nodes if node.type == "BSDF_PRINCIPLED")
         group = tree.nodes.new("ShaderNodeGroup")
-        group.node_tree = families[family][record["group"]]
+        group.node_tree = trees[named]
         for name, value in record["values"].items():
             group.inputs[name].default_value = value
         for name, socket in SURFACE.items():

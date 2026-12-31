@@ -147,4 +147,4 @@ def build_plaster():
 def build(core):
     global c
     c = core
-    return {tree.name: tree for tree in (build_stone(), build_wood(), build_plaster())}
+    return dict(zip(GROUPS, (build_stone, build_wood, build_plaster)))

@@ -24,7 +24,7 @@ core = SimpleNamespace(**runpy.run_path(str(library / "core.py")))
 trees = list(core.build_blocks().values())
 for module in sorted(library.glob("*.py")):
     if module.name != "core.py":
-        trees.extend(runpy.run_path(str(module))["build"](core).values())
+        trees.extend(made() if callable(made) else made for made in runpy.run_path(str(module))["build"](core).values())
 
 
 def random_value_nodes(tree, seen):

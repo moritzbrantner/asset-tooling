@@ -248,9 +248,14 @@ def listing(library, trees, roles=None, families=None):
     }
 
 
-def build_library(inputs, family_names):
-    """Build the core's blocks and the named families. Returns (library, trees, roles, families): `library` carries
-    the core's identity and every family's geometry kinds, as `listing` and `run` read them."""
+def build_library(inputs, family_names, group=None):
+    """Build the core's blocks and the named families, or of those only `group` and what it is made of. Returns
+    (library, trees, roles, families): `library` carries the core's identity and every family's geometry kinds, as
+    `listing` and `run` read them.
+
+    A family's `build(core)` returns its groups by name: each the tree, or a function that builds it, which is called
+    only for a group that is wanted. Whatever else a run can meet, such as the family's materials, `build` makes itself,
+    so that a step gives the same bytes whichever groups were built beside its own."""
     from types import SimpleNamespace
 
     core_module = inputs.load_source("core")
@@ -266,9 +271,14 @@ def build_library(inputs, family_names):
         built = family["build"](core)
         if tuple(built) != tuple(family["GROUPS"]):
             raise ValueError(f"the family {family_name} built {tuple(built)}, but declares {tuple(family['GROUPS'])}")
-        for name, tree in built.items():
+        for name, made in built.items():
             if name in trees:
                 raise ValueError(f"two library modules build a group named {name!r}")
+            if group not in (None, name):
+                continue
+            tree = made() if callable(made) else made
+            if tree.name != name:
+                raise ValueError(f"the family {family_name} built {tree.name!r} as its group {name!r}")
             trees[name], roles[name], families[name] = tree, "group", family_name
         kinds.update(family.get("GEOMETRY_KINDS") or {})
     library = {"LIBRARY_ID": core.LIBRARY_ID, "LIBRARY_VERSION": core.LIBRARY_VERSION, "GEOMETRY_KINDS": kinds}
@@ -419,9 +429,9 @@ def generate(output_path, arguments, inputs):
     families = arguments.get("families")
     if not isinstance(families, list) or not families or not all(isinstance(name, str) for name in families):
         raise ValueError("geometry_nodes.py needs arguments.families, the library families to build")
-    library, trees, roles, family_of = build_library(inputs, families)
-    interchange = inputs.load_source("interchange")
     mode = arguments["mode"]
+    library, trees, roles, family_of = build_library(inputs, families, arguments["group"] if mode == "run" else None)
+    interchange = inputs.load_source("interchange")
     if mode == "interface":
         document = listing(library, trees, roles, family_of)
         with open(output_path, "wb") as handle:

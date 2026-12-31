@@ -241,4 +241,4 @@ def build_mesa(c):
 
 
 def build(c):
-    return {CLIFF: build_cliff(c), MESA: build_mesa(c)}
+    return {CLIFF: lambda: build_cliff(c), MESA: lambda: build_mesa(c)}
