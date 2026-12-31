@@ -454,6 +454,7 @@ Geometry Nodes make the geometry. Reducing it and baking its surface are operati
 | **Collision Mesh** | Mesh [mesh], the sculpted rock; Lean X (0), Lean Y (0); Bury (0.4 m) | **Mesh**: a closed hull round the largest loose part, wound outward, without the stones and the soft foot. |
 | **Pack Atlas** | Mesh 1 [mesh], baked; Mesh 2 to Mesh 12 [mesh], optional; Atlas Size (2048, a power of two); Margin (2) | **Mesh 1** to **Mesh 12**: the same meshes on one shared material and atlas, their UVs moved. Empty where no mesh is connected. |
 | **Grade Stone** | Mesh 1 [mesh], with a base colour map; Mesh 2 to Mesh 12 [mesh], optional | **Mesh 1** to **Mesh 12**: the same meshes with their colour maps graded. Meshes with the same map keep sharing it. Empty where no mesh is connected. |
+| **Dress Leaves** | Mesh [mesh], a plant's loose leaves with UVs; Leaf (0: 0 hornbeam sprig, 1 oak sprig, 2 ivy leaf); Seed (0); Fit Cards (true) | **Mesh**: the leaves with a picture on every card, cut out and seen from both sides. See [Dress Leaves](#dress-leaves). |
 
 They run `simplify` of [`high_to_low.py`](../adapters/blender/high_to_low.py) and `bake_level` of [`lod_bake.py`](../adapters/blender/lod_bake.py), the functions the [high-to-low module](high-to-low.md#the-module) runs for kits.
 
@@ -485,6 +486,35 @@ The sockets are fixed because a group interface has no lists. Twelve hold the la
 Pack Atlas, then Grade Stone, on the pieces of the limestone kit give the kit's own atlas: the same rectangles and UVs, and every pixel of all three maps. [`limestone-rocks.test.ts`](../test/blender/limestone-rocks/limestone-rocks.test.ts) builds the kit and measures that.
 
 Bake last, pack after that, and grade the packed atlas. An object-space map holds directions in the baked mesh's own frame, so a group that turns or instances the mesh would light it wrongly. A native group refuses such an input, and `studio-lods.ts` refuses to build levels from it. Every geometry input of an operation must be connected, except Mesh 2 to Mesh 12 of Pack Atlas and Grade Stone. Bake Maps fails when more than 10 % of the surface finds no detailed mesh behind it, which means the two inputs are not the same shape in the same place.
+
+### Dress Leaves
+
+[Dress Leaves](../adapters/blender/mesh_operations/dress_leaves.py) puts real leaves on the plain cards of [Tree](#leaves) and [Ivy Leaves](#ivy-leaves). A tree's card is about 30 cm long, three times a leaf, so it gets a sprig: a twig with nine or ten leaves. An ivy's card gets one leaf.
+
+```jsonc
+// Tree's Leaves -> Dress Leaves -> Scatter, Instance on Points or the levels of detail
+{ "schemaVersion": 1, "group": "Dress Leaves", "values": { "Leaf": 1, "Seed": 4 }, "geometry": { "Mesh": { "glb": "out/tree/leaves.glb", "sidecar": "out/tree/leaves.geometry.json" } } }
+```
+
+- **Leaf** picks the picture. Each is four different sprigs or leaves, and **Seed** deals them to the cards, some turned over.
+- **Fit Cards** makes every card as wide for its length as its picture is (0.76 for a sprig, 1.08 for ivy), round its own middle, so the stalk stays on its twig. Tree's narrow cards become 2.4 times as wide and, with about 0.42 of a sprig covered, show about as much leaf as before.
+- For ivy turn **Cards** on in Ivy Leaves. The leaf with ivy's own five lobes would cut the picture off.
+- **Mesh** keeps its slots. The one with the most surface is the leaves and gets the material, named after its picture: base colour with the cut-out in its alpha (`MASK` at 0.5), a tangent-space normal map, roughness 0.6. Stalks stay as they are.
+- The [levels of detail](#leaves-and-twigs) treat dressed leaves as leaves.
+
+![A tree: Tree's plain cards, hornbeam and oak](../review/dress-leaves/trees.jpg)
+
+![From arm's length: plain cards, hornbeam, oak](../review/dress-leaves/near.jpg)
+
+![Ivy: its plain leaves, and dressed](../review/dress-leaves/ivy.jpg)
+
+![In Worldgen, by day, at the closest level](../review/dress-leaves/worldgen.jpg)
+
+**What it costs.** 24 of Woodland's trees flown along the same route in Worldgen (RTX 3060 Ti, High, 1920 × 1080, three flights each in turn, 2026-12-31): the median GPU time of a frame is 5.76 to 5.83 ms with hornbeam and 5.75 to 5.86 ms with plain cards. The trees stood in one row, so a dense forest, where many cut-outs lie behind each other, is not measured. An idle Blender was open on the GPU. A kind of leaf takes about 7 MB of graphics memory uncompressed.
+
+The pictures are made by [`scripts/leaf-pictures.py`](../scripts/leaf-pictures.py) from leaf scans of [ambientCG](https://ambientcg.com) (CC0), pinned by digest, and lie beside the step in `mesh_operations/leaf_pictures`. For another kind, add its scan and its picture there and its name to `LEAF_PICTURES`.
+
+A material step such as Set Material cannot do this: it takes solid patterns that a bake turns into maps, and leaves are not baked.
 
 ## World mesh sources
 
@@ -970,7 +1000,7 @@ The oracle is the **MTree** source with its Leaves, four when nothing is set. It
 
 ![The same two trees from nearer](../review/tree/leaves-close-oracle-left-group-right.jpg)
 
-The leaf's outline on the cards is in the render only: the group's material is a plain green, and a card is a rectangle. The source's leaves have no UVs. Seed 101, which is shown, is by far the leafiest of the oracle's first four 8 m trees: 1,776 leaves, where the other three have 1,360 to 1,468. Tree has 1,348 on it.
+The leaf's outline on the cards is in the render only: the group's material is a plain green, and a card is a rectangle until [Dress Leaves](#dress-leaves) puts a sprig on it. The source's leaves have no UVs. Seed 101, which is shown, is by far the leafiest of the oracle's first four 8 m trees: 1,776 leaves, where the other three have 1,360 to 1,468. Tree has 1,348 on it.
 
 **Where the leaves are.** That source puts its leaves on the rings of Modular Tree's basic mesher that are thinner than 12 mm, whatever the limb's level: one ring at every step of a third of a metre and one at each end of a limb, 4.8 to 5.4 rings to the metre of thin limb on its trees. So **Foliage** has its points on the last level's limbs all along and on every other limb where it is thinner than **Foliage Radius** (12 mm), **Foliage Density** (5) to the metre. Foliage Radius 0 leaves the points on the last level alone.
 
@@ -1129,7 +1159,9 @@ How a leaf sits and hangs, the outline and the sizes are those of TreeGen Studio
 
 Levels of detail come from [Application LODs](#leaves-and-twigs), for the stems and the leaves alike.
 
-**Not included:** textures, wind, and other climbers' leaves.
+[Dress Leaves](#dress-leaves) puts a real ivy leaf on every card.
+
+**Not included:** wind, and other climbers' leaves.
 
 ## Table
 

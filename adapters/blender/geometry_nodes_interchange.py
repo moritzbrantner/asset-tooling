@@ -288,6 +288,7 @@ class GltfWriter:
             return self.materials[key]
         base = list(material.diffuse_color)
         metallic, roughness, emission, strength, texture = material.metallic, material.roughness, [0.0, 0.0, 0.0], 0.0, None
+        masked = False
         principled, maps = None, {}
         if material.use_nodes and material.node_tree:
             principled = next((n for n in material.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
@@ -304,7 +305,10 @@ class GltfWriter:
                 if source.type != "TEX_IMAGE" or source.image is None:
                     raise InterchangeError(f"{label}: material '{material.name}' takes its base colour from a {source.type} node; only an image texture can travel")
                 texture = self.image(source.image, label)
-                base = [1.0, 1.0, 1.0, base[3]]
+                # The colour's own alpha cuts leaves out of their cards.
+                cut_out = image_behind(principled.inputs["Alpha"])
+                masked = cut_out is not None and cut_out.image == source.image
+                base = [1.0, 1.0, 1.0, 1.0 if masked else base[3]]
             maps = material_maps(material, principled)
         pbr = {
             "baseColorFactor": [float32_text(v) for v in base],
@@ -319,7 +323,10 @@ class GltfWriter:
             entry.setdefault("extras", {})[EXTRAS_KEY] = {SHADER_GROUP_KEY: json.loads(material[SHADER_GROUP_KEY])}
         if strength > 0 and any(v > 0 for v in emission):
             entry["emissiveFactor"] = [float32_text(min(1.0, v * strength)) for v in emission]
-        if base[3] < 1.0:
+        if masked:
+            # What is cut out of a card is a leaf, which is seen from both sides.
+            entry.update(alphaMode="MASK", alphaCutoff=0.5, doubleSided=True)
+        elif base[3] < 1.0:
             entry["alphaMode"] = "BLEND"
         materials = self._list("materials")
         materials.append(entry)
@@ -940,7 +947,10 @@ def build_material(reader: GltfReader, index: int, images: dict, workdir: str):
         return node
 
     if pbr.get("baseColorTexture") is not None:
-        material.node_tree.links.new(texture(pbr["baseColorTexture"], False).outputs["Color"], principled.inputs["Base Color"])
+        colour = texture(pbr["baseColorTexture"], False)
+        material.node_tree.links.new(colour.outputs["Color"], principled.inputs["Base Color"])
+        if entry.get("alphaMode") == "MASK":
+            material.node_tree.links.new(colour.outputs["Alpha"], principled.inputs["Alpha"])
     read_maps(material, principled, entry, texture)
     record = ((entry.get("extras") or {}).get(EXTRAS_KEY) or {}).get(SHADER_GROUP_KEY)
     if record is not None:
