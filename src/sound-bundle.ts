@@ -34,9 +34,10 @@ const GAIN_DENOMINATOR = 10_000;
 export type SoundSource = { id: string; archive?: string; path: string };
 /**
  * One input of a clip: a source, or its `regionMs` span [start, end) when a longer recording holds several sounds,
- * placed at `offsetMs` and scaled by gain[0] / gain[1] before mixing.
+ * placed at `offsetMs` and scaled by gain[0] / gain[1] before mixing. A `rate` runs it that many times as fast and so as
+ * much higher, as a tape does: below 1, a knock grows heavier. `regionMs` stays in the source's own time.
  */
-export type SoundLayer = { source: SoundSource; regionMs?: readonly [number, number]; offsetMs?: number; gain?: readonly [number, number] };
+export type SoundLayer = { source: SoundSource; regionMs?: readonly [number, number]; rate?: number; offsetMs?: number; gain?: readonly [number, number] };
 /**
  * What a clip of a looping cue repeats: about the span [start, end) of its mixed layers, moved to the nearest zero
  * crossings. The `crossfadeMs` after the end are blended over the start, so the layers must be that much longer.
@@ -85,7 +86,7 @@ export type SoundBundleRecipe = {
  * stored in a repository. A zip archive is named like one in the catalog, its members by `archiveMember`. `page` is
  * where the licence can be read.
  */
-export type SoundRecording = { title: string; author: string; url: string; page: string; sha256: string };
+export type SoundRecording = { title: string; author: string; url: string; page: string; sha256: string; licenseNote?: string };
 
 export const kebab = (value: string) => value.replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/[_\s]+/g, "-").toLowerCase();
 /** The catalog source of an archive member: `<archive>.<file name in kebab case>-<extension>`. */
@@ -109,6 +110,13 @@ export const cueTag = (kind: string) => `sfx.${kebab(kind)}`;
 export function recipeSources(recipe: SoundBundleRecipe): SoundSource[] {
   const layers = recipe.cues.flatMap((cue) => cue.clips.flatMap((clip) => clip.layers));
   return [...new Map(layers.map(({ source }) => [source.id, source])).values()];
+}
+
+/** The sample rate to decode a source at so that, played at `sampleRate`, it runs `rate` times as fast. */
+export function decodeRate(rate: number, sampleRate: number): number {
+  const decoded = Math.round(sampleRate / rate);
+  if (!(rate > 0) || decoded < 8_000 || decoded > 192_000) throw new Error(`a layer can't run at rate ${rate}`);
+  return decoded;
 }
 
 export const msToFrames = (ms: number, sampleRate: number) => Math.round((ms * sampleRate) / 1000);

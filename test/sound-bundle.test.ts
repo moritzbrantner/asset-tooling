@@ -10,7 +10,7 @@ import { executeAudioSynthesizeOperation } from "../src/audio-operations.js";
 import { resolveAssetObject } from "../src/asset-store.js";
 import type { AssetRef } from "../src/operations.js";
 import { bakeLoop, buildSoundBundle } from "../src/sound-bundle-build.ts";
-import { fadeFrames, loopWindow, msToFrames, normaliseGain, SOUND_RULES as rules, trimWindow, zeroCrossing } from "../src/sound-bundle.ts";
+import { decodeRate, fadeFrames, loopWindow, msToFrames, normaliseGain, SOUND_RULES as rules, trimWindow, zeroCrossing } from "../src/sound-bundle.ts";
 
 const frames = (ms: number) => msToFrames(ms, rules.sampleRate);
 
@@ -41,6 +41,13 @@ test("a bundle's own rules change its fades and peak", () => {
   const soft = { ...rules, fadeInMs: 2, cutFadeOutMs: 80, peakTarget: 16_384 };
   assert.deepEqual(fadeFrames(44_100, true, soft), { fadeInFrames: 88, fadeOutFrames: 3528 });
   assert.equal(normaliseGain(8192, soft).numerator, 20_000);
+});
+
+test("a layer's rate is the ratio of the bundle's sample rate to the one it is decoded at", () => {
+  assert.equal(decodeRate(1, 44_100), 44_100);
+  assert.equal(decodeRate(0.5, 44_100), 88_200); // twice the frames: half as fast, an octave down
+  assert.equal(decodeRate(2, 44_100), 22_050);
+  for (const rate of [0, 0.1, 10]) assert.throws(() => decodeRate(rate, 44_100), /can't run at rate/);
 });
 
 test("a loop runs on from its last frame into its first as the source does, and holds its level", async () => {
