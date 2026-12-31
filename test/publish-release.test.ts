@@ -411,14 +411,18 @@ describe("publish-release", () => {
   test("the Renovate preset reads pins of a tar and of a file list", () => {
     const [manager] = JSON.parse(readFileSync("renovate/asset-releases.json", "utf8")).customManagers;
     const base = "https://github.com/moritzbrantner/asset-tooling/releases/download";
+    const shared = "https://github.com/moenarch-games/kit-nature/releases/download", packageName = "moritzbrantner/asset-tooling";
     const tar = { release: "kit", tarUrl: `${base}/kit-v7/kit.tar`, tarSha256: OLD }, files = { release: "loose-kit", filesUrl: `${base}/loose-kit-v10/${FILE_LIST}`, filesSha256: NEW };
     const read = (pins: unknown) => {
       const text = JSON.stringify(pins, null, 2);
       return (manager.matchStrings as string[]).flatMap((match) => [...text.matchAll(new RegExp(match, "g"))].map(({ groups }) => ({ ...groups })));
     };
     expect(read({ pins: [files, tar] })).toEqual([
-      { depName: "kit", currentValue: "kit-v7", currentDigest: OLD }, { depName: "loose-kit", currentValue: "loose-kit-v10", currentDigest: NEW },
+      { depName: "kit", packageName, currentValue: "kit-v7", currentDigest: OLD }, { depName: "loose-kit", packageName, currentValue: "loose-kit-v10", currentDigest: NEW },
     ]);
+    // A shared kit is a release of its own repository; other repositories are none of ours.
+    expect(read([{ ...tar, tarUrl: `${shared}/kit-v7/kit.tar` }]).map((found) => found.packageName)).toEqual(["moenarch-games/kit-nature"]);
+    expect(read([{ ...tar, tarUrl: `${shared.replace("kit-nature", "other")}/kit-v7/kit.tar` }])).toEqual([]);
     // Not the rolling release, whose files change, and not a file other than the list.
     expect(read([{ ...files, filesUrl: `${base}/loose-kit/${FILE_LIST}` }, { ...files, filesUrl: `${base}/loose-kit-v10/a.bin` }])).toEqual([]);
     expect(pinnedVersion("loose-kit", JSON.stringify([tar, files]))).toBe("loose-kit-v10");

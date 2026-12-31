@@ -39,12 +39,21 @@ The script is an ordinary kit builder ([kit standard](kit-standard.md)) with the
 
 CI does not build kits: the finished models are committed and the game's own tests load them. Do not commit pictures of the models or the `target/kits` folder.
 
+## Kits that several games share
+
+A shared kit has the same files in a `moenarch-games/kit-*` repository, but its finished models are not committed: they are releases of that repository, and the games download them.
+
+1. The script names the files of the release in `files` of `runGameKit`: the archive, its `.sha256`, `export.ref.json` and the descriptor. They land in `assets/kits/<name>`, which Git ignores there.
+2. Merge the recipe, then run `../asset-tooling/scripts/publish-kit.sh <name>` on `main` there. It makes `<name>-v<N>`, which never changes, and puts the same files into `<name>`, the newest build under one address.
+3. A game pins `<name>-v<N>`, and [Renovate moves the pin](../README.md#following-a-release-with-renovate). A game that reads `<name>` without a pin gets the new build at once: look at the change there first.
+
 ## Moving a kit out of this repository
 
 1. Copy its script, recipes, docs and test to the game, and commit the models that the game uses now, unchanged. Build once to see that the script works there.
 2. Switch the game from the download to `assets/kits/<name>` and merge that.
 3. Then remove the kit here: script, recipes, docs, test, review pictures, `releases/<name>.json` and its `consumers.json` entries. A recipe that another kit here still takes tools from stays until that kit moves as well. So do `crypt_halls.py` and `crypt_undead.py`, from which mmorpg's `greyhaven-workings` takes shapes: copy them to mmorpg's `kits/recipes` before they leave.
-4. Leave the published release alone. Old versions of the game download it, and deleting a release is the owner's decision.
+4. A shared kit goes the same way. Its first release there is a copy of the one here, with the same number, so that a game changes only the address.
+5. Leave the published release alone. Old versions of the game download it, and deleting a release is the owner's decision.
 
 ## Moved
 
