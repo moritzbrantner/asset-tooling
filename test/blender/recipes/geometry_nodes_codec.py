@@ -129,9 +129,12 @@ def mesh_mode():
         glb, sidecar, _ = interchange["write_geometry"](joined_geometry(objects, name), "Grid")
         with open(f"{name}.glb", "wb") as handle:
             handle.write(glb)
-        # Each producer run reads into a fresh Blender; set earlier data-blocks aside so names do not gain suffixes.
+        # Each producer run reads into a fresh Blender; set earlier data-blocks aside so names do not gain suffixes
+        # and no material read before is taken for this read's.
         for block in (*bpy.data.materials, *bpy.data.images):
             block.name = f"{name}.{block.name}"
+            if interchange["LOOK_KEY"] in block:
+                del block[interchange["LOOK_KEY"]]
         objects = interchange["read_geometry"](f"{name}.glb", None, "Grid", collection)
         return glb, sidecar, objects, [m.name for m in objects[0].data.materials]
 
