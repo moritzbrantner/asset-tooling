@@ -215,6 +215,14 @@ class Part:
         made.inputs["Material"].default_value = self.materials[slot]
         return made.outputs["Geometry"]
 
+    def welded(self, geometry, selection=True, distance=1e-5):
+        """Points at one place made one, so that a face pinched to an edge is gone and one pinched at an end is a triangle."""
+        made = self.b.add("GeometryNodeMergeByDistance")
+        self.b.feed(made.inputs["Geometry"], geometry)
+        self.b.feed(made.inputs["Selection"], selection)
+        made.inputs["Distance"].default_value = distance
+        return made.outputs["Geometry"]
+
     def grid(self, columns, rows):
         """Points at whole numbers from 0."""
         made = self.b.add("GeometryNodeMeshGrid")
@@ -767,10 +775,7 @@ def walls(part):
 
     made = p.paint(p.join([opened, blank, under]), "Wall")
     made = p.paint(made, "Ground Wall", 1 - b.gt(p.fields("upper"), .001))
-    weld = b.add("GeometryNodeMergeByDistance")
-    b.feed(weld.inputs["Geometry"], p.fold(made))
-    weld.inputs["Distance"].default_value = 1e-4
-    p.handed_on(weld.outputs["Geometry"], "Mesh", keep=("part_*",))
+    p.handed_on(p.welded(p.fold(made), distance=1e-4), "Mesh", keep=("part_*",))
     return p.tree
 
 
@@ -944,9 +949,7 @@ def roof(part):
     # The front and back walls go on up to the roof.
     knee = p.points(2, {**line, "origin": b.xyz(0, turned(b.index()) * half_y * -1, 0), "along": b.xyz(turned(b.index()), 0, 0), "half": half_x})
     knee = p.lay(p.stamp(knee, p.grid(2, 2)), (i * 2 - 1) * half_x, eave + j * (surface(half_top) - slab * .5), 0)
-    weld = b.add("GeometryNodeMergeByDistance")
-    b.feed(weld.inputs["Geometry"], p.fold(p.paint(p.join([gable, knee]), "Wall")))
-    weld.inputs["Distance"].default_value = 1e-4
+    closing = p.welded(p.fold(p.paint(p.join([gable, knee]), "Wall")), distance=1e-4)
 
     # The roof: a slab bent over the ridge, with the tiles on it.
     overhang = value("Overhang")
@@ -977,12 +980,14 @@ def roof(part):
     out = b.math("SIGN", y) * (course_line + b.gt(course_line, .5) * b.gt(courses - .5, course_line) * b.seeded(-TILE_RAGGED, TILE_RAGGED, RAGGED, tile)) / courses * reach
     proud = lower * lift * b.seeded(.7, 1.15, WARP, tile)
     tiles = b.set_position(sheet.outputs["Mesh"], b.xyz((b.floor((column + 1) / 2) / columns - .5) * long, out, eave + surface(out) - lift * .575 + proud))
+    # Along the ridge and the eaves two neighbours' edges are one line: the riser between them ends there in a point.
+    tiles = p.welded(tiles)
     crest = b.add("GeometryNodeMeshCube")
     x, y, z = b.split(b.position())
     # The crest of ridge tiles stands on the rounded ridge, from a little inside it up to the roof's height.
     crest = b.set_position(crest.outputs["Mesh"], b.xyz(x * long, y * RIDGE[0], eave + top + (z - .5) * (RIDGE[1] + .03)))
     roofing.append(p.when(tiled, p.join([tiles, crest])))
-    p.handed_on(p.join([weld.outputs["Geometry"], p.paint(p.join(roofing), "Roof")]), "Mesh", keep=("part_*",))
+    p.handed_on(p.join([closing, p.paint(p.join(roofing), "Roof")]), "Mesh", keep=("part_*",))
 
     # Places for dormers, on the front and on the back of the roof: where a dormer's front stands, and the roof above it.
     most = value("Dormers")
@@ -1033,6 +1038,7 @@ def dormers(part):
     ax, ay, _ = b.split(b.attribute("house_along", vector=True))
     u, d = tx * across, start - (ty + .5) * back
     made = b.set_position(made, b.attribute("house_foot", vector=True) + b.xyz(ax * u + ay * d, ay * u - ax * d, low + (tz + .5) * high))
+    made = p.welded(made, same(k, 1))  # the roof's box is pinched to its ridge
     made = p.paint(p.paint(p.paint(p.paint(made, "Wall"), "Dormer Roof", same(k, 1)), "Frame", same(k, 2)), "Glass", same(k, 3))
     p.handed_on(made, "Mesh", keep=("part_*",))
     return p.tree

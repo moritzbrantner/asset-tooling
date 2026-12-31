@@ -142,10 +142,11 @@ for (const [index, house] of HOUSES.entries()) {
   test(`the parts, run one by one through files, give Town House's mesh: ${JSON.stringify(house)}`, { skip, timeout: TIMEOUT }, async () => {
     const one = await whole[index]!(), joined = await readSoup((await graphs[index]!()).house!.Mesh!.glb);
     const { found, apart } = differences(joined, one, TOLERANCE);
-    console.log(`${JSON.stringify(house)}: ${count(one)} triangles in ${one.slots.size} slots, the graph's at most ${apart} m apart; without area and left out: ${one.flat} of the group's, ${joined.flat} of the graph's`);
+    console.log(`${JSON.stringify(house)}: ${count(one)} triangles in ${one.slots.size} slots, the graph's at most ${apart} m apart`);
     assert.deepEqual(found, []);
     assert.deepEqual([...joined.slots.keys()], [...one.slots.keys()], "the slots are the same, in the same order");
-    assert.ok(count(one) > 2000 && one.flat < count(one) / 20, "the meshes are whole houses");
+    assert.ok(count(one) > 2000, "the meshes are whole houses");
+    assert.deepEqual([one.flat, joined.flat], [0, 0], "no triangle has two corners at one place");
   });
 }
 
