@@ -1127,7 +1127,9 @@ bun scripts/geometry-nodes.ts run stems.json leaves.json --out out --warm
 
 How a leaf sits and hangs, the outline and the sizes are those of TreeGen Studio's English Ivy (`src/hanging/grow.js` and `plants.js`). The same test gives the group the oracle's own shoots of eight vines and compares the leaves: which way faces and tips look, on average and in their spread, by eight numbers. **Ivy Leaves meets every limit**, and leaves pressed flat on the wall miss all eight. One thing is ours: TreeGen Studio makes a leaf young by how far its shoot was meant to grow, this by how far it did, so that every stem ends in young leaves. It makes leaves 1 to 2 % smaller on average.
 
-**Not included:** textures, wind, other climbers' leaves, and levels of detail: no profile of [Application LODs](#application-lods) reduces leaves of a few triangles yet, as with [Tree](#tree) ([#1426](https://github.com/moritzbrantner/asset-tooling/issues/1426)).
+Levels of detail come from [Application LODs](#leaves-and-twigs), for the stems and the leaves alike.
+
+**Not included:** textures, wind, and other climbers' leaves.
 
 ## Table
 
@@ -1321,12 +1323,44 @@ The optional final argument sets one profile for an input. For mixed runs, omit 
 | `baked` | Rock Field by default, or an opaque static prop on request | Reduce the display geometry from the original, then transfer colour, normals and packed surface properties with the [existing Blender baker](levels-of-detail.md#baked-levels). |
 | `terrain` | Open landforms: Terrain, Cliff, Mesa, River, Canyon and Volcano, and the Infinigen landscape groups | meshoptimizer with border locking: every level keeps each point of the sheet's border. The line between two materials (a canyon's floor and wall) is not a border and thins with the sheet. Verify shared edges separately before using a patch in tiled terrain. |
 | `foliage` | Masked materials, Plant and Flower, and the Infinigen plant and flower they took over from | Keep more faces and switch later to protect thin geometry. |
+| `leaves` | [Tree](#tree)'s **Leaves** and [Ivy Leaves](#ivy-leaves): loose cards or small leaf meshes | Simplify every leaf, down to one triangle, then keep one leaf for each group of neighbours and enlarge it. See [Leaves and twigs](#leaves-and-twigs). |
+| `twigs` | Tree's wood and [Climbing Stems](#climbing-stems) | A mesh of open tubes keeps their width and loses sides, then rings and the smallest stems. Wood that forks collapses as `foliage` does. |
 | `blade-canopy` | MTree's eight-corner leaf blades with a Leaves material | Simplify wood and use one triangle per blade at distance. Sample and enlarge surviving blades on dense canopies. |
 | Automatic bush of cards over a core | A Leaves_Core and Leaves_Bush material pair, including suffixed names | Thin and grow cards around the retained core, then fit two coloured hulls. |
 
-In a Studio run the profile comes from the group that built the mesh. `GROUP_PROFILES` in the script is the one table: a row per profile with the groups whose mesh gets it, an outside tool's group beside ours that took over from it, so a changeover keeps the levels. The row `by-materials` holds every group with no rule of its own (furniture, rocks, houses, and the groups and operations that pass a mesh on): its mesh is judged like a standalone GLB, solid unless a material is masked. A group with a second mesh output names it `Group/Output`. A group that passes a mesh on does not inherit the profile of the group before it: a Plant sent through Set Material is judged by its materials.
+In a Studio run the profile comes from the group that built the mesh. `GROUP_PROFILES` in the script is the one table: a row per profile with the groups whose mesh gets it, an outside tool's group beside ours that took over from it, so a changeover keeps the levels. The row `by-materials` holds every group with no rule of its own (furniture, rocks, houses, and the groups and operations that pass a mesh on): its mesh is judged like a standalone GLB, solid unless a material is masked. A group with a second mesh output names it `Group/Output`. A group that passes a mesh on does not inherit the profile of the group before it: a Plant sent through Set Material is judged by its materials. Leaves and twigs are the exception: Set Material, Wind Weights, Smooth By Angle and Box Projection UV leave them their profile (`GROWN_ON`).
 
 For a new group, name its mesh output in a row. `studio-lods.test.ts` lists the library with the outside tools and the mesh operations, and fails for a mesh output that no row names and for a row that names none, so a group cannot be added, renamed or removed without its row. A run made by another library version may still name a group the table does not have: its mesh is then judged by its materials, and the build says so on stderr. For a standalone GLB, pass the profile to the CLI. For a genuinely different representation, add a profile and a reduction step in `buildPiece`. Keep source verification, packaging, measurement and selection shared. Do not select by the model's filename. Inspect the result in the consumer at close range and at the switches. A silhouette pass alone can miss collapsed interiors or wrong materials.
+
+### Leaves and twigs
+
+Collapsing edges takes loose leaves away one by one and leaves the crown bare, and flattens a stem of four sides. [`foliage-lods.ts`](../scripts/foliage-lods.ts) reduces both by the area they show ([#1426](https://github.com/moritzbrantner/asset-tooling/issues/1426)).
+
+- **Leaves** first get simpler, down to one triangle each. Only then do some go: one leaf stays for each group of neighbours, and is enlarged round its middle until it has the area the group had. This is the stochastic simplification of [Cook and others (2007)](https://doi.org/10.1145/1276377.1276477). A material with less than a fifth of the leaves' area, such as ivy's stalks, goes at the first level. UVs stay, so a leaf texture can come later; a card of one triangle shows half of it.
+- **Stems** that are open tubes come down to three corners and, where the budget asks for it, two faces seen from both sides. Then the rings that bend a stem least go, and the smallest stems. The rings that stay are fitted through the middle of the old curve.
+- **Both sides.** The leaves' materials are two-sided in every level, the first included. A Geometry Nodes GLB does not say so, and a game would cull about half of a crown.
+- **One plant.** The pieces of a plant (a tree's wood and leaves, a vine's stems and leaves) switch at the same distances.
+
+![A tree of Tree's defaults, wood and leaves: the full mesh and its three levels, 8,688, 4,327, 2,152 and 1,064 triangles](../review/foliage-lods/tree.jpg)
+
+![Ivy 3 m high, stems and leaves: the full mesh and its three levels, 10,494, 4,994, 2,496 and 1,248 triangles](../review/foliage-lods/ivy.jpg)
+
+**How they are judged.** The kit policy's silhouette counts the pixels that are covered by half or more. Where the last level takes over, a plant is 24 pixels across and its leaves and stems are thinner than one: a vine 3 m high then has 2 such pixels in one view, its stems none, and the overlap says nothing. [`foliage_coverage.py`](../adapters/blender/foliage_coverage.py) compares the covered share of every pixel instead, at the same views, sizes and floor (0.65). For pixels covered whole or not at all it is the same number. Such a piece says `silhouettesMeasured: "by the covered share of each pixel"` in `studio.json`. By this measure another tree of the same kind has 0.24 to 0.51 and another vine 0.25 to 0.52.
+
+Loose leaves can be so few that half of them, enlarged, are no longer where the leaves were. A piece that misses the floor by itself is judged together with the pieces of its plant that are built before it, as they are drawn, if it has at least 0.5 by itself. `silhouettesAlone` then keeps its own numbers. One of the plants below needs that: a tree with one leaf per point (0.78, 0.56 and 0.64 alone, 0.86, 0.71 and 0.76 with its wood). A standalone GLB has no other pieces and must pass by itself.
+
+Lowest overlap over eight trees (3 to 14 m high, one with 1 leaf per point and the others with 4, leaves of 31 and 60 cm) and seven vines (1.5 to 4 m high on a wall and a trunk, leaves and cards, with and without stalks):
+
+| Piece | `lod1` | `lod2` | `lod3` |
+| --- | --- | --- | --- |
+| Tree's wood | 0.98 | 0.94 | 0.87 |
+| Tree's leaves | 0.85 | 0.68 | 0.73 |
+| Climbing Stems | 0.86 | 0.83 | 0.66 |
+| Ivy Leaves | 0.92 | 0.87 | 0.84 |
+
+A woodland with Tree in place of MTree and ivy on its trunk bakes in ProcGen Studio with `--lods`.
+
+**Limits.** Bare stems have the least room: their last level is close to the floor. In a Cycles render their open levels look darker than the full mesh, because one sees into the open side. No level is a hull or a picture, so a forest still draws an eighth of its triangles in the distance. The levels were looked at in Blender, not in a game.
 
 ### A sheet that faces away
 
@@ -1352,9 +1386,11 @@ Before enabling another group by default, compare the same source with and witho
 
 For Studio inputs the source digest and length must match. The [kit policy](levels-of-detail.md) checks actual triangles, tier switches and rendered coverage before the destination is renamed. A budget or silhouette error identifies the piece and level. Inspect its topology and choose a suitable strategy. Very small meshes can be irreducible. Rigged meshes, clips, morphs and unrealized GPU instances need other workflows. The command does not create collision, streaming or gameplay data.
 
+The same file grows a tree, a sparse tree and an ivy, builds their levels and checks that another tree is refused as a level.
+
 Run the real integration checks with `STUDIO_HAMLET=/path/to/hamlet STUDIO_BUSH=/path/to/bush.glb bun test test/blender/recipes/studio-lods.test.ts`. Use the hamlet workflow in ProcGen Studio and a bush of leaf cards over a closed core, such as the woodland hawthorn from before [#1494](https://github.com/moritzbrantner/asset-tooling/issues/1494). The regrown bushes have stems for a core and levels of their own, so this profile refuses them. The checks cover replay, source identity, material slots, bush core and leaf cards, fixed packing and corrupt inputs. With `BLENDER_TESTS=1` and no Studio, the same file checks the profile table against the library's listing, and builds a small run that names our groups: a two-material canyon sheet keeps every border point at each level and gets the files of the same sheet under Infinigen's name, and Flower builds as foliage. A Cliff at the size of Studio's `landforms` builds its levels with its border whole, measured turned, and a test without Blender tells a cliff that faces away from the same cliff the other way round and from a canyon.
 
-Known gaps: a mesh that another group makes from a cliff (a rock field, a simplified mesh) has another profile and is still measured as built, so Studio's `baked-cliffs` stops at `--lods` on its `simplified` piece ([#1446](https://github.com/moritzbrantner/asset-tooling/issues/1446)). The `terrain` reduction folds a few triangles of a sheet over at its far levels, 7 of 976 in the `landforms` cliff's last ([#1447](https://github.com/moritzbrantner/asset-tooling/issues/1447)). No profile builds the levels of Tree's wood and leaf cards yet ([#1426](https://github.com/moritzbrantner/asset-tooling/issues/1426)).
+Known gaps: a mesh that another group makes from a cliff (a rock field, a simplified mesh) has another profile and is still measured as built, so Studio's `baked-cliffs` stops at `--lods` on its `simplified` piece ([#1446](https://github.com/moritzbrantner/asset-tooling/issues/1446)). The `terrain` reduction folds a few triangles of a sheet over at its far levels, 7 of 976 in the `landforms` cliff's last ([#1447](https://github.com/moritzbrantner/asset-tooling/issues/1447)).
 
 ## Stock for game props
 

@@ -2,6 +2,7 @@ import { repairStockUVs } from "./stock-uv.ts";
 // Derive a separate render-engine kit from the static meshes in a Studio bake.
 import { getBounds, NodeIO, type Document, type Primitive } from "@gltf-transform/core";
 import { joinPrimitives, compactPrimitive, simplifyPrimitive, prune } from "@gltf-transform/functions";
+import { measureFoliageCoverage, thinLeaves, thinTubes, together, twoSided } from "./foliage-lods.ts";
 import { coverageScore, facadeFaces } from "./stock-fit.ts";
 import { MeshoptSimplifier, type SimplifierFlags } from "meshoptimizer";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
@@ -107,10 +108,15 @@ const profiles = {
   baked: { coverage: "solid", switches: [3, 6, 18] },
   terrain: { coverage: "solid", switches: [3, 6, 18] },
   foliage: { coverage: "cutout", switches: [6, 16, 60] },
+  // A plant's loose leaves and its wood, in pieces of their own (scripts/foliage-lods.ts).
+  leaves: { coverage: "cutout", switches: [6, 16, 60] },
+  twigs: { coverage: "cutout", switches: [6, 16, 60] },
   "blade-canopy": { coverage: "cutout", switches: [3, 6, 12] },
   "bush-cards": { coverage: "cutout", switches: [16, 48, 64] },
 } as const;
 type Profile = keyof typeof profiles;
+/** A profile that can be asked for: a bush of cards over a core is told by its materials. */
+const isProfile = (name: string): name is Profile => Object.hasOwn(profiles, name) && name !== "bush-cards";
 
 // What each library group's mesh is, which picks its profile in a Studio run. An outside tool's group and ours that
 // took over from it stand side by side in one row, so a changeover keeps the reduction, the switch distances and the
@@ -125,6 +131,8 @@ export const GROUP_PROFILES = {
     "Infinigen River", "River", "Infinigen Canyon", "Canyon", "Infinigen Volcano", "Volcano",
   ],
   foliage: ["Infinigen Plant", "Plant", "Infinigen Flower", "Flower"],
+  leaves: ["Tree/Leaves", "Ivy Leaves"],
+  twigs: ["Tree", "Climbing Stems"],
   "blade-canopy": ["MTree"],
   baked: ["Rock Field"],
   "by-materials": [
@@ -137,10 +145,6 @@ export const GROUP_PROFILES = {
     "Part Bounds", "Wheel Bounds",
     "Surface Sides", "Remove Hidden Faces", "Smooth By Angle", "Box Projection UV", "Trim Sheet UV", "Wind Weights",
     "Rain Streaks", "Soot Deposits", "Edge Wear", "Metal Oxidation", "Surface Scratches", "Raised Trim", "Warning Decal",
-    // No profile builds Tree's levels yet: the wood misses the solid floor at the last level and every reduction
-    // collapses its two-triangle leaf cards (#1426). Give both a row of their own before a graph changes MTree over.
-    // The same goes for ivy's leaves, and for its stems, which are a few sides thick already.
-    "Tree", "Climbing Stems", "Ivy Leaves",
     "Curve to Mesh", "Boolean Cut", "Instance on Points", "Set Material",
     "Simplify Mesh", "Bake Maps", "Bake Rock Surface", "Collision Mesh", "Levels of Detail", "Check Levels", "Pack Atlas", "Grade Stone",
   ],
@@ -158,6 +162,19 @@ for (const [row, names] of Object.entries(GROUP_PROFILES)) {
 export function groupProfile(group: string, socket = "Mesh") {
   return groupRows.get(group + "/" + socket) ?? groupRows.get(group);
 }
+
+// The input through which a piece belongs to the plant before it: a surface put on leaves or wood leaves them what they
+// are, and leaves grow on stems. Pieces of one plant switch at the same distances, so a crown never stands without its
+// twigs.
+const GROWN_ON: Record<string, string> = {
+  "Set Material": "Mesh", "Wind Weights": "Part", "Smooth By Angle": "Part", "Box Projection UV": "Part", "Ivy Leaves": "Stems",
+};
+/** The plant a piece belongs to: the box round all of it, and the levels of those of its pieces that are built. */
+type Plant = { bounds: { min: number[]; max: number[] }; built: Record<string, Uint8Array>[] };
+// What a piece of a plant must keep by itself when it is judged with the rest of the plant. Another tree of the same
+// kind has .25 to .5.
+const ALONE = .5;
+const ofPlant = (profile?: string): profile is "leaves" | "twigs" => profile === "leaves" || profile === "twigs";
 
 function profileFor(document: Document, requested?: Profile): Profile {
   const materials = document.getRoot().listMaterials();
@@ -468,7 +485,7 @@ export async function writeLevel(dir: string, key: string, variant: string, docu
 
 class CoverageError extends Error {}
 
-async function buildPiece(work: string, dir: string, key: string, bytes: Buffer, requested?: Profile, nearShare = .65) {
+async function buildPiece(work: string, dir: string, key: string, bytes: Buffer, requested?: Profile, nearShare = .65, plant?: Plant) {
   const input = await io.binaryToJSON(bytes);
   if (input.json.extensionsUsed?.includes("EXT_mesh_gpu_instancing")) {
     throw new Error(key + " requires realized geometry before simplification");
@@ -501,6 +518,8 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
     const variant = level === "lod0" ? "default" : level;
     let glb: Uint8Array = bytes;
     let document = original;
+    // Half of the level before, a quarter, an eighth of the source: as many as the policy lets a level have.
+    const half = level === "lod0" ? originalCount : Math.floor(Math.min(originalCount / 2 ** levels.length, levels.at(-1)!.triangles / 2));
     if (bake) {
       // Preserve the silhouette and open boundaries. Each level sees the original
       // source, never a texture resampled from the previous reduction.
@@ -519,6 +538,11 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
         throw new Error(key + " incomplete surface bake at " + level);
       }
       maps.push({ level, size, recipe: result.recipe, rgba8Bytes: 3 * size * size * 4 });
+    } else if (profile === "leaves") {
+      document = await io.readBinary(bytes);
+      twoSided(document);
+      if (level !== "lod0") await thinLeaves(document, half);
+      glb = await io.writeBinary(document);
     } else if (profile === "bush-cards" && level !== "lod0") {
       glb = await bushLevel(work, key, bytes, level);
       document = await io.readBinary(glb);
@@ -542,7 +566,12 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
       glb = await treeCanopy(bytes);
       document = await io.readBinary(glb);
     } else if (level !== "lod0") {
-      ({ glb, document } = await reduce(work, source, key + "." + level, ratio, levels[0]!.triangles, levels.at(-1)!.triangles));
+      // Wood that forks in one mesh is no set of tubes. It collapses well.
+      const thin = profile === "twigs" ? await io.readBinary(bytes) : undefined;
+      if (thin && await thinTubes(thin, half)) {
+        document = thin;
+        glb = await io.writeBinary(document);
+      } else ({ glb, document } = await reduce(work, source, key + "." + level, ratio, levels[0]!.triangles, levels.at(-1)!.triangles));
     }
     if (level !== "lod0" && (profile === "stock" || profile === "stock-fit" || profile === "facade")) {
       if (await repairStockUVs(document)) glb = await io.writeBinary(document);
@@ -563,8 +592,8 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
       break;
     }
   }
-  const bounds = getBounds(documents.default!.getRoot().listScenes()[0]!);
-  const diagonal = Math.hypot(...bounds.max.map((v, i) => v - bounds.min[i]!));
+  const bounds = getBounds(documents.default!.getRoot().listScenes()[0]!), { min, max } = plant?.bounds ?? bounds;
+  const diagonal = Math.hypot(...max.map((v, i) => v - min[i]!));
   for (const [i, level] of levels.entries()) {
     if (i + 1 < levels.length) {
       level.distance = diagonal * switches[i]!;
@@ -575,9 +604,22 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
 
   let chain = lodChain({ bounds, coverage, levels });
   const turned = profile === "terrain" && levels.length > 1 && facesAway(original);
+  let measured = turned ? "turned half round" : ofPlant(profile) ? "by the covered share of each pixel" : undefined, alone: number[] | undefined;
   if (levels.length > 1) {
     const seen = turned ? Object.fromEntries(await Promise.all(Object.entries(glbs).map(async ([variant, glb]) => [variant, await turnHalfRound(glb)]))) : glbs;
-    chain = (await measureLodSilhouettes(chain, seen, { workspace: join(work, key), assetId: "studio." + key })).chain;
+    const options = { workspace: join(work, key), assetId: "studio." + key };
+    // Leaves and twigs are thinner than a pixel at their switches, where a silhouette of whole pixels has none of them.
+    chain = ofPlant(profile) ? await measureFoliageCoverage(chain, glbs, options) : (await measureLodSilhouettes(chain, seen, options)).chain;
+    const overlaps = chain.levels.flatMap(level => level.silhouette?.iou ?? []);
+    // A few loose leaves can miss by themselves on a tree that still looks as it did, for they are drawn with its wood.
+    if (plant?.built.length && overlaps.some(iou => iou < LOD_SILHOUETTE.minIoU[coverage]) && overlaps.every(iou => iou >= ALONE)) {
+      const whole: Record<string, Uint8Array> = {};
+      for (const { variant } of levels) whole[variant] = await together([glbs[variant]!, ...plant.built.map(piece => piece[variant] ?? Object.values(piece).at(-1)!)]);
+      const { levels: seenWhole } = await measureFoliageCoverage(lodChain({ bounds: plant.bounds, coverage, levels }), whole, { ...options, workspace: join(work, key + "-plant") });
+      chain = { ...chain, levels: chain.levels.map((level, i) => ({ ...level, ...(seenWhole[i]!.silhouette ? { silhouette: seenWhole[i]!.silhouette } : {}) })) };
+      measured = "by the covered share of each pixel, with the rest of the plant";
+      alone = overlaps;
+    }
   }
   const errors = [...checkLodChain(chain), ...checkLodChainDocuments(chain, documents)];
   console.error(key, chain.levels.map(l => [l.triangles, l.silhouette?.iou]), ...(turned ? ["measured turned half round: the sheet faces away from the silhouette views"] : []));
@@ -592,16 +634,17 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
     }
     return files;
   };
-  if (!bake) return { files: await publish(), chain, profile, turned };
+  plant?.built.push(glbs);
+  if (!bake) return { files: await publish(), chain, profile, measured, alone };
   // Normal maps cannot repair a lost silhouette. Compare the delivered near
   // mesh with the authoring mesh as well as checking intra-chain switches.
   const comparison = lodChain({ bounds, coverage, levels: [
     { level: "lod0", variant: "source", triangles: originalCount, distance: diagonal * 1.5 },
     { level: "lod1", variant: "default", triangles: levels[0]!.triangles, distance: null },
   ] });
-  const measured = await measureLodSilhouettes(comparison, { source: bytes, default: glbs.default! },
+  const near = await measureLodSilhouettes(comparison, { source: bytes, default: glbs.default! },
     { workspace: join(work, "source-review", key), assetId: "source." + key });
-  const silhouette = measured.chain.levels[1]!.silhouette!;
+  const silhouette = near.chain.levels[1]!.silhouette!;
   if (silhouette.iou < LOD_SILHOUETTE.minIoU.solid) throw new CoverageError(key + " failed source silhouette");
   if (levels[0]!.triangles >= originalCount) throw new Error(key + " failed triangle reduction");
   return { files: await publish(), chain, profile, bake: { source: sha256Bytes(bytes), originalCount, nearShare, silhouette, maps } };
@@ -618,26 +661,42 @@ async function* sources(run: string, requested?: Profile) {
   if (geometry.schema !== "procgen-studio.geometry-run.v1" || !Array.isArray(geometry.nodes)) {
     throw new Error("Expected a Studio Geometry run");
   }
-  for (const node of geometry.nodes) {
-    for (const output of node.outputs) {
-      if (!(output.summary?.mesh?.triangles > 0)) {
-        continue;
-      }
-      const key = output.key === "mesh" ? node.id : node.id + "-" + output.key;
-      const path = await realpath(resolve(root, output.glb.path));
-      if (!path.startsWith(root + sep)) {
-        throw new Error("Mesh outside Studio run");
-      }
-      const bytes = await readFile(path);
-      if (sha256Bytes(bytes) !== output.glb.sha256 || bytes.length !== output.glb.byteLength) {
-        throw new Error("Changed Studio mesh: " + key);
-      }
-      const row = groupProfile(node.group, output.socket);
-      if (!requested && !row && typeof node.group === "string") {
-        console.error(key + ": the group " + node.group + " has no row in GROUP_PROFILES; its profile is picked by its materials");
-      }
-      yield { key, bytes, profile: requested ?? (row === "by-materials" ? undefined : row) };
+  type Output = { socket?: string; key: string; glb: { path: string; sha256: string; byteLength: number }; summary?: { mesh?: { triangles: number } | null } };
+  type Node = { id: string; group: string; outputs: Output[]; request?: { geometry?: Record<string, { glb: string } | null> } };
+  const nodes: Node[] = geometry.nodes;
+  const pieces = nodes.flatMap(node => node.outputs.filter(output => (output.summary?.mesh?.triangles ?? 0) > 0)
+    .map(output => ({ node, output, key: output.key === "mesh" ? node.id : node.id + "-" + output.key })));
+  const load = async (key: string, { glb }: Output) => {
+    const path = await realpath(resolve(root, glb.path));
+    if (!path.startsWith(root + sep)) throw new Error("Mesh outside Studio run");
+    const bytes = await readFile(path);
+    if (sha256Bytes(bytes) !== glb.sha256 || bytes.length !== glb.byteLength) throw new Error("Changed Studio mesh: " + key);
+    return bytes;
+  };
+  const madeBy = new Map(nodes.flatMap(node => node.outputs.map(output => [output.glb.path, { node, output }] as const)));
+  /** What a node's piece was grown on or made from, if both belong to one plant. */
+  const before = ({ group, request }: Node) => madeBy.get(request?.geometry?.[GROWN_ON[group] ?? ""]?.glb ?? "");
+  const rowOf = (node: Node, socket?: string): ReturnType<typeof groupProfile> => {
+    const row = groupProfile(node.group, socket), source = row === "by-materials" ? before(node) : undefined;
+    const made = source && rowOf(source.node, source.output.socket);
+    return ofPlant(made) ? made : row;
+  };
+  const rootOf = (node: Node): Node => {
+    const source = before(node);
+    return source ? rootOf(source.node) : node;
+  };
+  const plants = new Map<Node, Plant>();
+  for (const { node, output, key } of requested ? [] : pieces) {
+    if (!ofPlant(rowOf(node, output.socket))) continue;
+    const { min, max } = getBounds((await io.readBinary(await load(key, output))).getRoot().listScenes()[0]!), before = plants.get(rootOf(node))?.bounds;
+    plants.set(rootOf(node), { built: [], bounds: { min: min.map((v, i) => Math.min(v, before?.min[i] ?? v)), max: max.map((v, i) => Math.max(v, before?.max[i] ?? v)) } });
+  }
+  for (const { node, output, key } of pieces) {
+    const bytes = await load(key, output), row = rowOf(node, output.socket), plant = ofPlant(row) ? plants.get(rootOf(node)) : undefined;
+    if (!requested && !row && typeof node.group === "string") {
+      console.error(key + ": the group " + node.group + " has no row in GROUP_PROFILES; its profile is picked by its materials");
     }
+    yield { key, bytes, profile: requested ?? (row === "by-materials" ? undefined : row), plant };
   }
 }
 
@@ -649,7 +708,7 @@ export async function buildStudioLods(run: string, destination: string, requeste
   try {
     const pieces: { key: string; profile: Profile; lodChain: LodChain }[] = [];
     const assets = [];
-    for await (const { key, bytes, profile } of sources(run, requested)) {
+    for await (const { key, bytes, profile, plant } of sources(run, requested)) {
       if (typeof key !== "string" || !/^[a-z0-9][a-z0-9_-]*$/i.test(key) || pieces.some(p => p.key === key)) {
         throw new Error("Invalid or duplicate mesh key: " + key);
       }
@@ -657,15 +716,16 @@ export async function buildStudioLods(run: string, destination: string, requeste
       // threshold and rebuild from the authoring source before publishing.
       let piece;
       try {
-        piece = await buildPiece(work, stage, key, bytes, profile);
+        piece = await buildPiece(work, stage, key, bytes, profile, undefined, plant);
       } catch (error) {
         if (!(error instanceof CoverageError)) throw error;
         piece = await buildPiece(await mkdtemp(join(work, "detail-")), stage, key, bytes, profile, .85);
       }
       pieces.push({
         key, profile: piece.profile, lodChain: piece.chain, ...("bake" in piece ? { bake: piece.bake } : {}),
-        // Said only of a sheet that was turned, so every other piece's entry stays as it was.
-        ...("turned" in piece && piece.turned ? { silhouettesMeasured: "turned half round" } : {}),
+        // Said only of a piece that was not measured as built and by whole pixels, so every other piece's entry stays as it was.
+        ...("measured" in piece && piece.measured ? { silhouettesMeasured: piece.measured } : {}),
+        ...("alone" in piece && piece.alone ? { silhouettesAlone: piece.alone } : {}),
       });
       assets.push(...piece.files);
     }
@@ -727,9 +787,9 @@ if (import.meta.main) {
   const [, , run, target, profile, level] = process.argv;
   if (run && target && profile === "--fixed" && level && process.argv.length === 6) {
     console.log(await packLevel(run, target, Number(level)));
-  } else if (run && target && process.argv.length <= 5 && (profile === undefined || profile === "facade" || profile === "stock-fit" || profile === "stock" || profile === "terrain" || profile === "solid" || profile === "baked" || profile === "foliage" || profile === "blade-canopy")) {
+  } else if (run && target && process.argv.length <= 5 && (profile === undefined || isProfile(profile))) {
     console.log(await buildStudioLods(run, target, profile));
   } else {
-    throw new Error("Usage: bun scripts/studio-lods.ts RUN_DIR|MODEL.glb NEW_KIT_DIR [solid|stock|stock-fit|facade|terrain|baked|foliage|blade-canopy] or KIT_DIR NEW_DIR --fixed 0..3");
+    throw new Error("Usage: bun scripts/studio-lods.ts RUN_DIR|MODEL.glb NEW_KIT_DIR [solid|stock|stock-fit|facade|terrain|baked|foliage|leaves|twigs|blade-canopy] or KIT_DIR NEW_DIR --fixed 0..3");
   }
 }
