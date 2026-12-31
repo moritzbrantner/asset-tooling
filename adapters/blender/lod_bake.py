@@ -61,6 +61,7 @@ KINDS = ("normal", "colour", "orm", "occlusion")  # what a bake may write (``map
 CHANNELS = ("unique", "keep", "uv1", "keep-uv1")
 UV1 = "UV1"  # the second UV set; the glTF exporter writes it as TEXCOORD_1
 ANGLE_LIMIT = math.radians(66)  # smart project's island angle
+UV_SLACK = 1e-4  # how far past the maps' edge rounding may put an island
 CAGE_FLOOR = 0.004  # metres: the least a ray starts out and reaches in, for a level lying on its source
 CAGE_PERCENTILE = 95
 CAGE_SLACK = 1.25
@@ -145,7 +146,8 @@ def prefilter(highs, size):
 
 def unwrap(obj, size, margin, layer="UVMap"):
     """Unique UVs on a new UV set ``layer``: smart-projected islands, evened to one texel density and packed with
-    ``margin`` texels between them. The new set is left active, so the bake writes through it."""
+    ``margin`` texels between them. The new set is left active, so the bake writes through it.
+    Islands that do not fit with that margin are refused: Blender's packer runs them over the edge and says nothing."""
     obj.data.uv_layers.active = obj.data.uv_layers.new(name=layer)
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
@@ -158,6 +160,11 @@ def unwrap(obj, size, margin, layer="UVMap"):
     # Bounding boxes: Blender's concave and convex packers run for minutes on some cards of a few dozen triangles.
     bpy.ops.uv.pack_islands(margin_method="FRACTION", margin=margin / size, rotate=True, rotate_method="AXIS_ALIGNED", shape_method="AABB")
     bpy.ops.object.mode_set(mode="OBJECT")
+    uv = np.empty(len(obj.data.loops) * 2, dtype=np.float32)
+    obj.data.uv_layers[layer].data.foreach_get("uv", uv)
+    low, high = float(uv.min()), float(uv.max())
+    if low < -UV_SLACK or high > 1 + UV_SLACK:
+        raise ValueError(f"the islands of {obj.name} do not fit on a map of {size} pixels with a margin of {margin} between them: their UVs run from {low:.3f} to {high:.3f}; take a larger Texture Size or a smaller Margin")
 
 
 def reach(low, highs):

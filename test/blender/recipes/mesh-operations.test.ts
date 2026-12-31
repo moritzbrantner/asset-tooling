@@ -201,7 +201,7 @@ test("Bake Maps carries the field's shape and paint into one material's maps", {
 
 test("with Occlusion on, the material reads the packed map as its occlusion, and a further step keeps it", { skip, timeout: TIMEOUT }, async () => {
   const { low } = await pipeline();
-  const baked = await run("Bake Maps", { Detailed: asInput(await field()), Mesh: asInput(low) }, { "Texture Size": 128, Samples: 1, Occlusion: true });
+  const baked = await run("Bake Maps", { Detailed: asInput(await field()), Mesh: asInput(low) }, { "Texture Size": 128, Samples: 1, Margin: 1, Occlusion: true });
   for (const result of [baked, await run("Simplify Mesh", { Mesh: asInput(baked) }, { Triangles: 1200 })]) {
     const [material] = (await read(result)).getRoot().listMaterials();
     assert.ok(material!.getOcclusionTexture(), "the material has an occlusionTexture");
@@ -244,6 +244,8 @@ test("wrong inputs are refused", { skip, timeout: TIMEOUT }, async () => {
   await assert.rejects(run("Simplify Mesh", {}, {}), /geometry 'Mesh' is not connected/);
   await assert.rejects(run("Simplify Mesh", { Mesh: source }, { Triangles: 16 }), /stops at \d+ triangles, above the budget of 16/);
   await assert.rejects(run("Bake Maps", { Detailed: source, Mesh: asInput(low) }, { "Texture Size": 1000 }), /power of two, not 1000/);
+  // More room between the islands than the maps have (asset-tooling#1266).
+  await assert.rejects(run("Bake Maps", { Detailed: source, Mesh: asInput(low) }, { ...BAKE, "Texture Size": 128, Margin: 16 }), /do not fit on a map of 128 pixels with a margin of 16/);
   await assert.rejects(run("Bake Maps", { Detailed: await stone(), Mesh: asInput(low) }, BAKE), /found no detailed mesh behind it|missed the source/);
   await assert.rejects(run("Rock Field", { Terrain: asInput(baked), Rock: await stone() }, FIELD), /bake after the groups/);
 });

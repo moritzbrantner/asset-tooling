@@ -463,6 +463,8 @@ Each operation's own code is one module in [`adapters/blender/mesh_operations/`]
 
 A GLB cannot hold the rock kits' material, which projects scans from three sides and blends them. **Bake Rock Surface** rebuilds it with `sculpt_material` of [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py) from the mesh's `Mask` (red gravel, green grass, blue moss, alpha cavities) and five catalogued CC0 scans, whose digests are part of the operation's. Fetch the scans with `git lfs pull`; a pointer file fails and names the path. A missing or blank `Mask` is refused.
 
+Both bakes refuse a mesh whose UV islands do not fit on the maps with **Margin** pixels between them. Take a larger Texture Size or a smaller Margin then.
+
 **Reach** is how far outside the reduced rock a ray starts. Bake Maps measures its own from the 95th percentile of the gap between the meshes. On limestone `outcrop-1` that is 8 cm, less than some layers stand proud, and the relief came out 15 % too weak. Raise Reach when layers or stones stand further out than half a metre. **Border** keeps a share of the maps empty along their edges, and **Tangent Space** writes an ordinary normal map: a kit that packs several pieces into one atlas needs both.
 
 Use **Part Triangles** for a rock with loose stones at its foot. One collapse over all parts takes the smallest stone of `outcrop-1` down to 2 triangles; at 16 each, all 20 stones survive the kit's budget of 2,000.
