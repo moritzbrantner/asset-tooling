@@ -1,6 +1,6 @@
 # Limestone caves
 
-Modular cave pieces in level-bedded limestone for Greyhaven ([#559](https://github.com/moritzbrantner/asset-tooling/issues/559)), built to the [kit standard](kit-standard.md): a mouth under a low rocky mound, tunnels, a bend, a junction, a ramp that descends, three sizes of room, caps and stalagmite clusters. It is a reproducible Blender recipe, [`adapters/blender/limestone_caves.py`](../adapters/blender/limestone_caves.py), in one rolling release, `limestone-caves` (`limestone-caves.kit.tar`). It matches the [limestone rocks](limestone-rocks.md). No game places it yet.
+Modular cave pieces in level-bedded limestone for Greyhaven ([#559](https://github.com/moritzbrantner/asset-tooling/issues/559)), built to the [kit standard](kit-standard.md): a mouth under a low rocky mound, tunnels, a bend, a junction, a ramp that descends, three sizes of room, caps and stalagmite clusters. It is a reproducible Blender recipe, [`adapters/blender/limestone_caves.py`](../adapters/blender/limestone_caves.py), in one rolling release, `limestone-caves` (`limestone-caves.kit.tar`). It matches the [limestone rocks](https://github.com/moenarch-games/kit-nature/blob/main/kits/limestone-rocks.md). No game places it yet.
 
 ## Build
 

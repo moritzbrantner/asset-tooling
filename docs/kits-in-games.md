@@ -22,7 +22,7 @@ ASSET_TOOLING_BLENDER=<blender> bun kits/<name>.ts --textures half  # a quick lo
 ```json
 {
   "extends": "../../asset-tooling/tsconfig.json",
-  "compilerOptions": { "paths": { "asset-tooling/scripts/*": ["../../asset-tooling/scripts/*"], "asset-tooling/*": ["../../asset-tooling/src/*"], "*": ["../../asset-tooling/node_modules/@types/*"] } },
+  "compilerOptions": { "typeRoots": ["../../asset-tooling/node_modules/@types"], "paths": { "asset-tooling/scripts/*": ["../../asset-tooling/scripts/*"], "asset-tooling/*": ["../../asset-tooling/src/*"], "*": ["../../asset-tooling/node_modules/@types/*"] } },
   "include": ["*.ts"]
 }
 ```
@@ -72,4 +72,9 @@ A shared kit has the same files in a `moenarch-games/kit-*` repository, but its 
 | [mmorpg](https://github.com/moenarch-games/mmorpg/tree/main/kits) | `greyhaven-workings` |
 | moba (not on GitHub) | `tidefall-kit` |
 
-Still here, although their kits have moved: `src/tidefall-clips.ts`, which the kits of moba, arpg and arcania import, `raid_settlement_shapes.py` for `toy-farm`, `crypt_halls.py` and `crypt_undead.py` for mmorpg's `greyhaven-workings`, `zoo_animals.py` for `animal-animations`, and `zoo_scenery.py`, whose kit is shared.
+The shared kits are in [kit-characters](https://github.com/moenarch-games/kit-characters), [kit-effects](https://github.com/moenarch-games/kit-effects), [kit-nature](https://github.com/moenarch-games/kit-nature) and [kit-places](https://github.com/moenarch-games/kit-places); [`src/released-kit.ts`](../src/released-kit.ts) lists them. `toy-people` and `humanoid-animations` are still releases of this repository.
+
+Still here, although their kits have moved, since something else uses them:
+
+- **Whole build scripts with their recipes and tests**, which the kit repository calls: `greyhaven-trees` and `greyhaven-pines` (the tree editor), `limestone-rocks` and `woodland-bushes` (the rock and impostor steps are tested on them), `outpost-kit`, `humanoid-body-male`, `humanoid-clothing` and `humanoid-equipment` (other kits are made from them).
+- **Recipes and modules** that kits elsewhere read: `src/tidefall-clips.ts` (moba, arpg, arcania), `raid_settlement_shapes.py` (`toy-farm`), `crypt_halls.py` and `crypt_undead.py` (mmorpg), `animal_bodies.py` and `animal_skins.py` (crusader), `zoo_animals.py` and the other `animal_*.py` (`animal-animations`, `toy-farm`), and what several kits of a `kit-*` repository share with kits here.

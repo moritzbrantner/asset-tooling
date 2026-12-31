@@ -236,7 +236,7 @@ Its real-source test runs in the hosted `canonical-storage` job. It skips on Git
 
 ## Audio WAV profile
 
-`AUDIO_BUNDLE_PROFILE` selects `audio-wav-v1`, `asset.bundle@5` (`AUDIO_BUNDLE_OPERATION`), added for the [combat sounds](combat-sounds.md) of #297. It uses the same `exportAssetBundle`, `verifyAssetBundle(dir, ref, { profile: AUDIO_BUNDLE_PROFILE })`, `readAssetBundleAsset` and tar helpers as the other profiles. Its manifest follows the [v5 schema](../schemas/asset-bundle-v5.schema.json) and has the static profile's shape: `schemaVersion: 5`, the profile, and `assets` of `{ key, variant, source, path }`, sorted by key and then variant.
+`AUDIO_BUNDLE_PROFILE` selects `audio-wav-v1`, `asset.bundle@5` (`AUDIO_BUNDLE_OPERATION`), added for the [combat sounds](https://github.com/moenarch-games/kit-effects/blob/main/kits/combat-sounds.md) of #297. It uses the same `exportAssetBundle`, `verifyAssetBundle(dir, ref, { profile: AUDIO_BUNDLE_PROFILE })`, `readAssetBundleAsset` and tar helpers as the other profiles. Its manifest follows the [v5 schema](../schemas/asset-bundle-v5.schema.json) and has the static profile's shape: `schemaVersion: 5`, the profile, and `assets` of `{ key, variant, source, path }`, sorted by key and then variant.
 
 - **Selection.** Each selection is `{ key, variant }`, paired in order with one `inputs.assets` AssetRef. A source is either a canonical audio AssetRef (`audio`/`audio/wav`, see [audio.md](audio.md#canonical-audio-v1)) or any-kind `application/json` of at most 8 MiB, such as a descriptor or a runtime sound manifest.
 - **Layout.** Each payload is stored once at `assets/<sha256>.wav` or `assets/<sha256>.json`.
@@ -268,7 +268,7 @@ GPU memory is an estimate: a KTX2 texture as a 1-byte-per-texel block format and
 
 ### Texture modes
 
-Every kit builder that encodes KTX2 textures takes `--textures full|half`, for example `bun scripts/build-shrine-kit.ts --textures half --out <directory>`. `full` is the default and what the releases ship. `half` halves each texture's edge as it is encoded (`KIT_TEXTURE_MODES` in `src/kit-bundle.ts`), which takes the texture memory to a quarter. A `half` build records `textures` in its `lineage.json`. The sandstone kit also has its own [atlas modes](sandstone-kit.md#build), which generate the atlas at the chosen size.
+Every kit builder that encodes KTX2 textures takes `--textures full|half`, for example `bun scripts/build-shrine-kit.ts --textures half --out <directory>`. `full` is the default and what the releases ship. `half` halves each texture's edge as it is encoded (`KIT_TEXTURE_MODES` in `src/kit-bundle.ts`), which takes the texture memory to a quarter. A `half` build records `textures` in its `lineage.json`. The sandstone kit also has its own [atlas modes](https://github.com/moenarch-games/kit-places/blob/main/kits/sandstone-kit.md#build), which generate the atlas at the chosen size.
 
 ## Opt-in bundle performance benchmark (#453)
 

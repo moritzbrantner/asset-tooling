@@ -8,7 +8,7 @@ Greyhaven's art direction (mmorpg `docs/ART_DIRECTION.md`, technique #1) wants f
 
 ## The maps
 
-[`scripts/build-surface-detail.ts`](../scripts/build-surface-detail.ts) generates eight height fields in [`src/surface-detail.ts`](../src/surface-detail.ts) (no photographs). Each is periodic over the tile: its lattices are the procedural-materials generator's periodic `fbm`, `gradientNoise` and `worley`, domain-warped by periodic noise. Its slopes are scaled to an RMS slope of 0.45 (`DETAIL_RMS_SLOPE`), so every map uses the 8-bit range alike and `strength` alone sets how strong a class reads. The normal is OpenGL (+Y), 512 px, KTX2 UASTC with wrapped mips. It needs `ktx`, no Blender, LFS or network, and builds in seconds.
+[`surface-detail.ts`](https://github.com/moenarch-games/kit-nature/blob/main/kits/surface-detail.ts) generates eight height fields in [`src/surface-detail.ts`](../src/surface-detail.ts) (no photographs). Each is periodic over the tile: its lattices are the procedural-materials generator's periodic `fbm`, `gradientNoise` and `worley`, domain-warped by periodic noise. Its slopes are scaled to an RMS slope of 0.45 (`DETAIL_RMS_SLOPE`), so every map uses the 8-bit range alike and `strength` alone sets how strong a class reads. The normal is OpenGL (+Y), 512 px, KTX2 UASTC with wrapped mips. It needs `ktx`, no Blender, LFS or network, and builds in seconds.
 
 | Map (`surface-detail.<map>`) | What | `tileMetres` | `strength` |
 | --- | --- | --- | --- |
@@ -104,4 +104,4 @@ The [style check](style-conformance.md) over local builds of the three releases 
 
 ## Edit
 
-Change a field in `FIELDS` or a row of `DETAIL_MAP_TABLE` in `src/surface-detail.ts`, rerun `bun scripts/build-surface-detail.ts --out <dir>`, re-pin `PINNED_512` in `test/surface-detail.test.ts` and bump `SURFACE_DETAIL_VERSION`. A kit's materials and mask rules sit at the top of its build script (`MONUMENT_SURFACE_DETAIL`, `SHRINE_SURFACE_DETAIL`).
+Change a field in `FIELDS` or a row of `DETAIL_MAP_TABLE` in `src/surface-detail.ts`, rerun `bun kits/surface-detail.ts` in kit-nature, pin `PINNED_512` anew in `test/surface-detail.test.ts` and bump `SURFACE_DETAIL_VERSION`. A kit's materials and mask rules sit at the top of its build script (`MONUMENT_SURFACE_DETAIL`, `SHRINE_SURFACE_DETAIL`).

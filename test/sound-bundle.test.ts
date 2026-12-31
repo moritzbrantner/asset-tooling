@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, rm } from "node:fs/promises";
-import { COMBAT_SOUNDS } from "../src/combat-sounds.ts";
+import { SHOOTER_SOUNDS } from "../src/shooter-sounds.ts";
 import { decodePcmWav } from "../src/audio.js";
 import { executeAudioSynthesizeOperation } from "../src/audio-operations.js";
 import { resolveAssetObject } from "../src/asset-store.js";
@@ -83,7 +83,7 @@ test("music crossfades linearly, a silent start counts as a zero crossing, and a
 test("a recipe whose origins don't match its clips' sources fails before anything is decoded", async () => {
   const out = await mkdtemp(path.join(os.tmpdir(), "sound-bundle-"));
   try {
-    await assert.rejects(buildSoundBundle({ ...COMBAT_SOUNDS, origins: COMBAT_SOUNDS.origins.slice(1) }, { outDir: out }), /origins must list exactly/);
+    await assert.rejects(buildSoundBundle({ ...SHOOTER_SOUNDS, origins: SHOOTER_SOUNDS.origins.slice(1) }, { outDir: out }), /origins must list exactly/);
   } finally {
     await rm(out, { recursive: true, force: true });
   }

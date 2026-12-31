@@ -63,7 +63,7 @@ The consumer pins one version in its `<release>.pin.json`, with these three keys
 ```json
 {
   "release": "zoo-scenery",
-  "tarUrl": "https://github.com/moritzbrantner/asset-tooling/releases/download/zoo-scenery-v1/zoo-scenery.tar",
+  "tarUrl": "https://github.com/moenarch-games/kit-places/releases/download/zoo-scenery-v4/zoo-scenery.tar",
   "tarSha256": "<sha256 of the tar>"
 }
 ```
@@ -75,7 +75,7 @@ A consumer that downloads a release file by file, because it needs files the tar
 ```json
 {
   "release": "humanoid-equipment",
-  "filesUrl": "https://github.com/moritzbrantner/asset-tooling/releases/download/humanoid-equipment-v1/SHA256SUMS",
+  "filesUrl": "https://github.com/moenarch-games/kit-characters/releases/download/humanoid-equipment-v1/SHA256SUMS",
   "filesSha256": "<sha256 of SHA256SUMS>"
 }
 ```

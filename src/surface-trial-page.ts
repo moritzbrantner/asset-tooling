@@ -1,7 +1,7 @@
 // The limestone surface trial (#567), dist/pages/compare/limestone-surface/ from scripts/build-catalog-pages.ts: the
 // baked kit and the layered kit side by side on a Greyhaven-like rock scatter, with their costs and frame times.
 // The live scene needs both bundle tars (scripts/measure-surface-trial.ts); without them the page shows the measured
-// results committed in review/limestone-rocks/surface-trial/. Contract: docs/limestone-rocks.md#layered-surface-trial.
+// results committed in review/limestone-rocks/surface-trial/. Contract: docs/limestone-surface-trial.md.
 import path from "node:path";
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { readAssetBundleTar } from "./asset-bundle-pack.js";

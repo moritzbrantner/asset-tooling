@@ -80,7 +80,7 @@ The `climbing-kit-descriptor-v1` attachment hangs on `climbing.kit.ladder-3m/def
 
 ## Levels of detail
 
-Every part ships `default` (LOD0), `lod1` and `lod2` as bundle variants in the same frame, built by the same recipe at `lod` 1 and 2 (the fortress kit's approach), and the descriptor carries the greyhaven-nature [#449 LOD metadata](greyhaven-nature-bundle.md#lod-metadata): `lodSelection` plus per asset `lods: { boundingSphere, levels: [{ variant, triangles, minScreenSize, referenceMaxDistance }] }`.
+Every part ships `default` (LOD0), `lod1` and `lod2` as bundle variants in the same frame, built by the same recipe at `lod` 1 and 2 (the fortress kit's approach), and the descriptor carries the greyhaven-nature [#449 LOD metadata](https://github.com/moenarch-games/kit-nature/blob/main/kits/greyhaven-nature.md#lod-metadata): `lodSelection` plus per asset `lods: { boundingSphere, levels: [{ variant, triangles, minScreenSize, referenceMaxDistance }] }`.
 
 - **Ladders:** `lod1` square rails, six-sided rungs without caps, nails or bands; `lod2` four-sided rungs.
 - **Ropes:** fewer sides (10, 6, 4) and rings (every 6, 15, 30 cm; knots keep their flank rings until `lod2`), a coarser ring; `lod2` drops the fray, strap and whipping.

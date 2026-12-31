@@ -13,7 +13,7 @@ Do not add a third generator. If one of these lacks something, extend it.
 | --- | --- | --- |
 | Crown base, reach and card count; the wood is reduced to a triangle budget | `mtree_wood` in [`world_sources.py`](../adapters/blender/world_sources.py) | The broadleaves of [`greyhaven-trees`](greyhaven-trees.md), their [component builds](greyhaven-trees.md#partial-regeneration) and the [recipe server](recipe-server.md)'s previews |
 | MTree's own fields (`mtree.*`) | `grow` in [`mtree_tree.py`](../adapters/blender/mtree_tree.py) | The spruces and firs of [`greyhaven-pines`](greyhaven-pines.md) |
-| Branch levels: how many branches, where, how long, at what angle | `level_chain` in `mtree_tree.py`, `skeleton` in [`greyhaven_trees.py`](../adapters/blender/greyhaven_trees.py) | The Scots pines, snag and sapling of `greyhaven-pines`, the dead oak of `greyhaven-trees`, and [`greyhaven-old-growth`](greyhaven-old-growth.md) |
+| Branch levels: how many branches, where, how long, at what angle | `level_chain` in `mtree_tree.py`, `skeleton` in [`greyhaven_trees.py`](../adapters/blender/greyhaven_trees.py) | The Scots pines, snag and sapling of `greyhaven-pines`, the dead oak of `greyhaven-trees`, and [`greyhaven-old-growth`](https://github.com/moenarch-games/kit-nature/blob/main/kits/greyhaven-old-growth.md) |
 
 For a new tree, take the branch levels unless its bark must be one joined surface.
 
@@ -21,6 +21,6 @@ Before [#1381](https://github.com/moritzbrantner/asset-tooling/issues/1381) the 
 
 ## Wood that is not a tree
 
-These make loose pieces of wood and grow no tree, so MTree has no part in them: the logs, stumps and branch piles of [`greyhaven-deadwood`](greyhaven-deadwood.md) (from scans, #1495), and, drawn as bent tubes, the surface roots and fallen branches of `greyhaven-old-growth`, and the dead stubs and buttress roots of the giant pines (`bent_limb` in `greyhaven_trees.py`).
+These make loose pieces of wood and grow no tree, so MTree has no part in them: the logs, stumps and branch piles of [`greyhaven-deadwood`](https://github.com/moenarch-games/kit-nature/blob/main/kits/greyhaven-deadwood.md) (from scans, #1495), and, drawn as bent tubes, the surface roots and fallen branches of `greyhaven-old-growth`, and the dead stubs and buttress roots of the giant pines (`bent_limb` in `greyhaven_trees.py`).
 
-Two other recipes put new crowns on the Quaternius trunks of the [`greyhaven-nature` bundle](greyhaven-nature-bundle.md) (`broadleaf_crown.py`, `conifer_crown.py`), and the toy trees of `zoo-scenery` and [`raid-forest`](https://github.com/moenarch-games/raid-defense/blob/main/kits/raid-forest.md) are lathed shapes in another style. Neither grows a skeleton.
+Two other recipes put new crowns on the Quaternius trunks of the [`greyhaven-nature` bundle](https://github.com/moenarch-games/kit-nature/blob/main/kits/greyhaven-nature.md) (`broadleaf_crown.py`, `conifer_crown.py`), and the toy trees of `zoo-scenery` and [`raid-forest`](https://github.com/moenarch-games/raid-defense/blob/main/kits/raid-forest.md) are lathed shapes in another style. Neither grows a skeleton.

@@ -6,12 +6,16 @@ import { readAssetBundleTar } from "./asset-bundle-pack.js";
 import { sha256Bytes } from "./hash.js";
 
 /** Shared kits that have moved to a repository of their own (docs/kits-in-games.md). The others are releases of this one. */
-const REPOSITORIES: Record<string, string> = {
-  "combat-sounds": "moenarch-games/kit-effects",
-  "sandstone-kit": "moenarch-games/kit-places",
-  "siege-castle": "moenarch-games/kit-places",
-  "zoo-scenery": "moenarch-games/kit-places",
+const KIT_REPOSITORIES = {
+  "kit-characters": ["animal-animations", "humanoid-body-male", "humanoid-clothing", "humanoid-equipment"],
+  "kit-effects": ["combat-sounds"],
+  "kit-nature": [
+    "crag-kit", "greyhaven-deadwood", "greyhaven-forest-floor", "greyhaven-meadow", "greyhaven-nature", "greyhaven-old-growth", "greyhaven-pines", "greyhaven-terrain",
+    "greyhaven-trees", "ivy", "limestone-rocks", "moss", "river-stones", "surface-detail", "woodland-bushes",
+  ],
+  "kit-places": ["outpost-kit", "sandstone-kit", "siege-castle", "zoo-scenery"],
 };
+const REPOSITORIES: Record<string, string> = Object.fromEntries(Object.entries(KIT_REPOSITORIES).flatMap(([repository, kits]) => kits.map((kit) => [kit, `moenarch-games/${repository}`])));
 const downloads = (release: string) => `https://github.com/${REPOSITORIES[release] ?? "moritzbrantner/asset-tooling"}/releases/download`;
 const STORE = path.resolve(import.meta.dirname, "..", ".artifacts", "releases");
 

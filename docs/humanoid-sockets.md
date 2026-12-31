@@ -58,7 +58,7 @@ The Ranger bundle attaches each equipment entry's descriptor as `humanoid-item` 
 
 ### Item levels of detail
 
-An item entry with levels of detail (#467: the throwables) ships them as bundle variants of the entry (`default`, `lod1`, `lod2`) in the same frame. Its `default` descriptor then carries the optional `lodSelection` and `lods` fields together, in the [#457 screen-size format](greyhaven-nature-bundle.md#lod-metadata):
+An item entry with levels of detail (#467: the throwables) ships them as bundle variants of the entry (`default`, `lod1`, `lod2`) in the same frame. Its `default` descriptor then carries the optional `lodSelection` and `lods` fields together, in the [#457 screen-size format](https://github.com/moenarch-games/kit-nature/blob/main/kits/greyhaven-nature.md#lod-metadata):
 
 ```json
 "lodSelection": {"metric": "projected-bounding-sphere-height-fraction", "rule": "...", "referenceFovYDegrees": 60},

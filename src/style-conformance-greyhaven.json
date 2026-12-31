@@ -17,8 +17,7 @@
       "shooter-arena": "shooter",
       "shooter-combat-robot": "shooter",
       "shooter-robot-locomotion": "shooter",
-      "shooter-weapons": "shooter",
-      "zoo-scenery": "zoo"
+      "shooter-weapons": "shooter"
     }
   },
   "palette": {

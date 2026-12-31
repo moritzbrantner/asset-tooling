@@ -24,13 +24,23 @@ cp "$built"/* "$work/"
 files=()
 for file in "$work"/*; do [[ "${file##*/}" == SHA256SUMS* ]] || files+=("$file"); done
 
+# In batches: GitHub limits how fast files are added, and some kits have hundreds.
+upload() {
+  local i
+  for ((i = 0; i < ${#files[@]}; i += 40)); do
+    ((i == 0)) || sleep 45
+    gh release upload "$1" "${files[@]:i:40}" --clobber --repo "$repository"
+  done
+}
+
 newest="$(gh release list --repo "$repository" --limit 1000 --json tagName --jq '.[].tagName' | sed -nE "s/^$name-v([0-9]+)$/\1/p" | sort -n | tail -1)"
 if [[ -n "$newest" ]] && gh release download "$name-v$newest" --repo "$repository" --pattern SHA256SUMS --output - | cmp --silent - "$work/SHA256SUMS"; then
   echo "$name-v$newest already holds this build"
 else
   version="$name-v$(( ${newest:-0} + 1 ))"
-  gh release create "$version" "${files[@]}" --repo "$repository" --latest=false --title "$version" \
+  gh release create "$version" --repo "$repository" --latest=false --title "$version" \
     --notes "One build of \`$name\`, which stays as it is. Guide: https://github.com/$repository/blob/main/kits/$name.md"
+  upload "$version"
   # The checksum of the list comes last: Renovate moves no pin to a version that is still being filled.
   gh release upload "$version" "$work/SHA256SUMS" --repo "$repository"
   gh release upload "$version" "$work/SHA256SUMS.sha256" --repo "$repository"
@@ -38,4 +48,4 @@ fi
 gh release view "$name" --repo "$repository" --json tagName >/dev/null 2>&1 ||
   gh release create "$name" --repo "$repository" --latest=false --title "$name" \
     --notes "The newest build of \`$name\`, replaced in place; \`$name-v<N>\` are the builds that stay. Guide: https://github.com/$repository/blob/main/kits/$name.md"
-gh release upload "$name" "${files[@]}" --clobber --repo "$repository"
+upload "$name"

@@ -6,7 +6,7 @@ Weathered limestone monuments for Greyhaven's graveyards and memorial grounds ([
 - **Walls** are dressed stones in level courses, about twice as long as high, with joints that shift from course to course, each stone a touch lighter or darker than the next.
 - **Columns** stand on an Attic base (square plinth, torus, scotia, torus). Their shafts are drums with round-bottomed flutes between flat fillets, and a slight swelling. The porch columns carry Doric capitals.
 - **Pedestals, plinths and cornices** are turned from real moulding profiles. The mausoleums carry an architrave of two fasciae, a frieze and a projecting cornice under a pediment roof of stone slabs, raking cornices and a ridge stone. The sealed door is two panelled leaves in a moulded frame. The urn has gadroons and handles. The memorial wall has an inscribed tablet.
-- **Weathering:** broken corners and the snapped column are cut into the geometry. The bake adds cavity and crevice shading, a fine grain, lichen on exposed faces and soil colour gathering low. The painted moss is lighter than the gravestones', because the game lays the [moss](moss.md) and [ivy](ivy.md) kits over the stone.
+- **Weathering:** broken corners and the snapped column are cut into the geometry. The bake adds cavity and crevice shading, a fine grain, lichen on exposed faces and soil colour gathering low. The painted moss is lighter than the gravestones', because the game lays the [moss](https://github.com/moenarch-games/kit-nature/blob/main/kits/moss.md) and [ivy](https://github.com/moenarch-games/kit-nature/blob/main/kits/ivy.md) kits over the stone.
 
 ## Build
 
