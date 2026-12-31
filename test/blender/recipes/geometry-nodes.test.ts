@@ -571,6 +571,8 @@ test("an input of the wrong geometry kind is rejected before Blender runs, namin
       "Rain Streaks", "Soot Deposits", "Edge Wear", "Metal Oxidation", "Surface Scratches", "Raised Trim", "Warning Decal"
     ].map((name): [string,string,string,keyof typeof given] => [name, "Part", "mesh", "curve"]),
     ["Radial Repeat", "Part", "mesh", "curve"], ["Wheel Bounds", "Part", "mesh", "points"],
+    ["Climbing Stems", "Surface", "mesh", "curve"], ["Climbing Stems", "Feet", "points", "mesh"],
+    ["Ivy Leaves", "Stems", "curve", "mesh"], ["Ivy Leaves", "Leaf", "mesh", "points"],
     ...Array.from({ length: 12 }, (_, i): [string, string, string, keyof typeof given] => ["Fit Parts", `Piece ${i + 1}`, "mesh", i % 2 ? "curve" : "points"]),
   ];
   const listing = await listGeometryNodeGroups({ cacheDirectory: cache });
