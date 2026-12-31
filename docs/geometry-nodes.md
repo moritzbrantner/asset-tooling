@@ -456,6 +456,7 @@ Geometry Nodes make the geometry. Reducing it and baking its surface are operati
 | **Pack Atlas** | Mesh 1 [mesh], baked; Mesh 2 to Mesh 12 [mesh], optional; Atlas Size (2048, a power of two); Margin (2) | **Mesh 1** to **Mesh 12**: the same meshes on one shared material and atlas, their UVs moved. Empty where no mesh is connected. |
 | **Grade Stone** | Mesh 1 [mesh], with a base colour map; Mesh 2 to Mesh 12 [mesh], optional | **Mesh 1** to **Mesh 12**: the same meshes with their colour maps graded. Meshes with the same map keep sharing it. Empty where no mesh is connected. |
 | **Dress Leaves** | Mesh [mesh], a plant's loose leaves with UVs; Leaf (0: 0 hornbeam sprig, 1 oak sprig, 2 ivy leaf); Seed (0); Fit Cards (true) | **Mesh**: the leaves with a picture on every card, cut out and seen from both sides. See [Dress Leaves](#dress-leaves). |
+| **Join Plant** | Wood [mesh]; Leaves [mesh] | **Mesh**: the whole plant in one mesh, both with their materials. See [Join Plant](#join-plant). |
 
 They run `simplify` of [`high_to_low.py`](../adapters/blender/high_to_low.py) and `bake_level` of [`lod_bake.py`](../adapters/blender/lod_bake.py), the functions the [high-to-low module](high-to-low.md#the-module) runs for kits.
 
@@ -516,6 +517,17 @@ Bake last, pack after that, and grade the packed atlas. An object-space map hold
 The pictures are made by [`scripts/leaf-pictures.py`](../scripts/leaf-pictures.py) from leaf scans of [ambientCG](https://ambientcg.com) (CC0), pinned by digest, and lie beside the step in `mesh_operations/leaf_pictures`. For another kind, add its scan and its picture there and its name to `LEAF_PICTURES`.
 
 A material step such as Set Material cannot do this: it takes solid patterns that a bake turns into maps, and leaves are not baked.
+
+### Join Plant
+
+[Join Plant](../adapters/blender/mesh_operations/join_plant.py) puts a plant's **Wood** and its **Leaves** into one mesh. [Tree](#tree) and ivy give the two apart, because a graph often treats them differently. Join them last, where the plant is to be placed, scattered or opened in Worldgen as one piece:
+
+- a tree: Tree's Mesh, and Tree's Leaves or those of [Dress Leaves](#dress-leaves)
+- an ivy: Climbing Stems' Mesh, and Ivy Leaves or those of Dress Leaves
+
+Both keep their slots, UVs and pictures. Where a slot of the leaves has the name of one of the wood, as an ivy's stalks have, it is called `Climber Stem (leaves)`. The [levels of detail](#leaves-and-twigs) thin the leaves as leaves and the wood as wood, by half each.
+
+**Pieces of a run.** The meshes Dress Leaves and Join Plant take live on whole in what they make. So they are no pieces of their own in the levels of a Studio run, unless another step takes them too: a wood that a scatter places as well stays a piece. `carriedMeshes` of `asset-tooling/operations/geometry-nodes` names them for a run's nodes, and a step says so of its inputs with `carries` in `src/mesh-operations.ts`.
 
 ## World mesh sources
 
@@ -1358,6 +1370,7 @@ The optional final argument sets one profile for an input. For mixed runs, omit 
 | `foliage` | Masked materials, Plant and Flower, and the Infinigen plant and flower they took over from | Keep more faces and switch later to protect thin geometry. |
 | `leaves` | [Tree](#tree)'s **Leaves** and [Ivy Leaves](#ivy-leaves): loose cards or small leaf meshes | Simplify every leaf, down to one triangle, then keep one leaf for each group of neighbours and enlarge it. See [Leaves and twigs](#leaves-and-twigs). |
 | `twigs` | Tree's wood and [Climbing Stems](#climbing-stems) | A mesh of open tubes keeps their width and loses sides, then rings and the smallest stems. Wood that forks collapses as `foliage` does. |
+| `plant` | [Join Plant](#join-plant): wood and leaves in one mesh | The slots whose loose pieces have 12 triangles or fewer on average are thinned as `leaves`, the others reduced as `twigs`. |
 | `blade-canopy` | MTree's eight-corner leaf blades with a Leaves material | Simplify wood and use one triangle per blade at distance. Sample and enlarge surviving blades on dense canopies. |
 | Automatic bush of cards over a core | A Leaves_Core and Leaves_Bush material pair, including suffixed names | Thin and grow cards around the retained core, then fit two coloured hulls. |
 

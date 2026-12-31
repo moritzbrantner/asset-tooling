@@ -2,7 +2,7 @@ import { repairStockUVs } from "./stock-uv.ts";
 // Derive a separate render-engine kit from the static meshes in a Studio bake.
 import { getBounds, NodeIO, type Document, type Primitive } from "@gltf-transform/core";
 import { joinPrimitives, compactPrimitive, simplifyPrimitive, prune } from "@gltf-transform/functions";
-import { measureFoliageCoverage, thinLeaves, thinTubes, together, twoSided } from "./foliage-lods.ts";
+import { loosePieces, measureFoliageCoverage, thinLeaves, thinTubes, together, twoSided } from "./foliage-lods.ts";
 import { coverageScore, facadeFaces } from "./stock-fit.ts";
 import { MeshoptSimplifier, type SimplifierFlags } from "meshoptimizer";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
@@ -17,6 +17,7 @@ import {
 import { blenderScriptSpec } from "../src/blender-script-spec.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import type { AssetRef } from "../src/operations.js";
+import { carriedMeshes } from "../src/mesh-operations.ts";
 
 // These Blender recipes still depend on the untyped generation backend.
 const { generateLodLevel }: {
@@ -111,6 +112,8 @@ const profiles = {
   // A plant's loose leaves and its wood, in pieces of their own (scripts/foliage-lods.ts).
   leaves: { coverage: "cutout", switches: [6, 16, 60] },
   twigs: { coverage: "cutout", switches: [6, 16, 60] },
+  // Both in one mesh.
+  plant: { coverage: "cutout", switches: [6, 16, 60] },
   "blade-canopy": { coverage: "cutout", switches: [3, 6, 12] },
   "bush-cards": { coverage: "cutout", switches: [16, 48, 64] },
 } as const;
@@ -133,6 +136,7 @@ export const GROUP_PROFILES = {
   foliage: ["Infinigen Plant", "Plant", "Infinigen Flower", "Flower"],
   leaves: ["Tree/Leaves", "Ivy Leaves", "Dress Leaves"],
   twigs: ["Tree", "Climbing Stems"],
+  plant: ["Join Plant"],
   "blade-canopy": ["MTree"],
   baked: ["Rock Field"],
   "by-materials": [
@@ -178,7 +182,7 @@ type Plant = { bounds: { min: number[]; max: number[] }; built: Record<string, U
 // What a piece of a plant must keep by itself when it is judged with the rest of the plant. Another tree of the same
 // kind has .25 to .5.
 const ALONE = .5;
-const ofPlant = (profile?: string): profile is "leaves" | "twigs" => profile === "leaves" || profile === "twigs";
+const ofPlant = (profile?: string): profile is "leaves" | "twigs" | "plant" => profile === "leaves" || profile === "twigs" || profile === "plant";
 
 function profileFor(document: Document, requested?: Profile): Profile {
   const materials = document.getRoot().listMaterials();
@@ -489,6 +493,26 @@ export async function writeLevel(dir: string, key: string, variant: string, docu
 
 class CoverageError extends Error {}
 
+// Leaves are loose and small: a card has 2 triangles, a folded one 4, ivy's lobed leaf 11 and a stalk 6. A tree's wood
+// hangs together by the hundred, and a stem has some twenty.
+const LEAF_TRIANGLES = 12;
+
+/** A joined plant as its wood and its leaves again, told apart by how large a slot's loose pieces are. */
+async function plantParts(bytes: Uint8Array) {
+  const part = async (leafy: boolean) => {
+    const document = await io.readBinary(bytes);
+    for (const primitive of document.getRoot().listMeshes().flatMap(mesh => mesh.listPrimitives())) {
+      if (primitive.getIndices()!.getCount() / 3 / loosePieces(primitive).pieces.length <= LEAF_TRIANGLES !== leafy) primitive.dispose();
+    }
+    await document.transform(prune({ keepAttributes: true }));
+    if (!document.getRoot().listMeshes().length) throw new Error(`A joined plant without ${leafy ? "leaves" : "wood"} has the profile ${leafy ? "twigs" : "leaves"}`);
+    return document;
+  };
+  const wood = await part(false), leaves = await part(true);
+  // The triangles are those of the level before, which each part halves.
+  return { leaves, leafTriangles: documentTriangles(leaves), woodGlb: await io.writeBinary(wood), woodTriangles: documentTriangles(wood), wood: undefined as AssetRef | undefined };
+}
+
 async function buildPiece(work: string, dir: string, key: string, bytes: Buffer, requested?: Profile, nearShare = .65, plant?: Plant) {
   const input = await io.binaryToJSON(bytes);
   if (input.json.extensionsUsed?.includes("EXT_mesh_gpu_instancing")) {
@@ -511,6 +535,11 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
   const originalCount = documentTriangles(original);
   const firstEdge = bake ? highToLowMapEdge(surfaceArea(original), { max: 512 }) : 0;
   const source = (await storeAssetObject(work, { bytes, kind: "mesh", mediaType: "model/gltf-binary" })).asset;
+  const whole = profile === "plant" ? await plantParts(bytes) : undefined;
+  if (whole) {
+    twoSided(whole.leaves);
+    whole.wood = (await storeAssetObject(work, { bytes: whole.woodGlb, kind: "mesh", mediaType: "model/gltf-binary" })).asset;
+  }
   const documents: Record<string, Document> = {};
   const glbs: Record<string, Uint8Array> = {};
   const levels: Parameters<typeof lodChain>[0]["levels"] = [];
@@ -542,6 +571,21 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
         throw new Error(key + " incomplete surface bake at " + level);
       }
       maps.push({ level, size, recipe: result.recipe, rgba8Bytes: 3 * size * size * 4 });
+    } else if (whole) {
+      // Leaves and wood each lose their own half, so that neither pays for the other.
+      const leaves = await io.readBinary(await io.writeBinary(whole.leaves)), wood = await io.readBinary(whole.woodGlb);
+      let woodGlb: Uint8Array = whole.woodGlb;
+      if (level !== "lod0") {
+        const share = (count: number, last: number) => Math.floor(Math.min(count / 2 ** levels.length, last / 2));
+        await thinLeaves(leaves, share(documentTriangles(whole.leaves), whole.leafTriangles));
+        whole.leafTriangles = documentTriangles(leaves);
+        const count = documentTriangles(wood);
+        if (await thinTubes(wood, share(count, whole.woodTriangles))) woodGlb = await io.writeBinary(wood);
+        else ({ glb: woodGlb } = await reduce(work, whole.wood!, key + ".wood." + level, ratio, count, whole.woodTriangles));
+        whole.woodTriangles = documentTriangles(await io.readBinary(woodGlb));
+      }
+      glb = await together([woodGlb, await io.writeBinary(leaves)]);
+      document = await io.readBinary(glb);
     } else if (profile === "leaves") {
       document = await io.readBinary(bytes);
       twoSided(document);
@@ -668,7 +712,9 @@ async function* sources(run: string, requested?: Profile) {
   type Output = { socket?: string; key: string; glb: { path: string; sha256: string; byteLength: number }; summary?: { mesh?: { triangles: number } | null } };
   type Node = { id: string; group: string; outputs: Output[]; request?: { geometry?: Record<string, { glb: string } | null> } };
   const nodes: Node[] = geometry.nodes;
-  const pieces = nodes.flatMap(node => node.outputs.filter(output => (output.summary?.mesh?.triangles ?? 0) > 0)
+  // A mesh that lives on in a later step is no piece of its own: the plain leaves under the dressed ones, say.
+  const carried = carriedMeshes(nodes);
+  const pieces = nodes.flatMap(node => node.outputs.filter(output => (output.summary?.mesh?.triangles ?? 0) > 0 && !carried.has(output.glb.path))
     .map(output => ({ node, output, key: output.key === "mesh" ? node.id : node.id + "-" + output.key })));
   const load = async (key: string, { glb }: Output) => {
     const path = await realpath(resolve(root, glb.path));
@@ -795,6 +841,6 @@ if (import.meta.main) {
   } else if (run && target && process.argv.length <= 5 && (profile === undefined || isProfile(profile))) {
     console.log(await buildStudioLods(run, target, profile));
   } else {
-    throw new Error("Usage: bun scripts/studio-lods.ts RUN_DIR|MODEL.glb NEW_KIT_DIR [solid|stock|stock-fit|facade|terrain|baked|foliage|leaves|twigs|blade-canopy] or KIT_DIR NEW_DIR --fixed 0..3");
+    throw new Error("Usage: bun scripts/studio-lods.ts RUN_DIR|MODEL.glb NEW_KIT_DIR [solid|stock|stock-fit|facade|terrain|baked|foliage|leaves|twigs|plant|blade-canopy] or KIT_DIR NEW_DIR --fixed 0..3");
   }
 }

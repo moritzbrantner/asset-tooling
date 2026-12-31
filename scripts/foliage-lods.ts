@@ -41,7 +41,7 @@ function surface(positions: Accessor, corners: readonly number[]) {
  * The loose pieces of a primitive, each as the vertices of its triangles, with the place of every vertex. A GLB splits
  * a corner wherever its normal or UV differs, so triangles hang together by place and not by vertex.
  */
-function loosePieces(primitive: Primitive) {
+export function loosePieces(primitive: Primitive) {
   const positions = primitive.getAttribute("POSITION")!, indices = primitive.getIndices()!.getArray()!;
   const named = new Map<string, number>(), places = new Map<number, number>(), parents: number[] = [];
   for (const vertex of indices) {

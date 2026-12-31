@@ -13,6 +13,7 @@
 // is the cache key the receipt names.
 import { worldInputs, worldSourceNames, worldSources } from "./world-sources.js";
 import { CHECK_LEVELS, levelsCheck, meshOperations, meshOperationScans } from "./mesh-operations.js";
+export { carriedMeshes } from "./mesh-operations.js";
 import os from "node:os";
 import path from "node:path";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
