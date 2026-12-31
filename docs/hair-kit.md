@@ -8,7 +8,7 @@ The hair and beard kit (#517) ships hairstyles and beards as separate skinned pi
 ASSET_TOOLING_BLENDER=<blender> bun scripts/build-hair-kit.ts --out <directory>
 ```
 
-The build needs the hydrated `assets/authored/hair-kit.blend` and the Quaternius Universal Base Characters and Modular Character Outfits packs (`git lfs pull --include="assets/authored/hair-kit.blend,assets/canonical/quaternius.universal-base-characters-standard.*/**,assets/canonical/quaternius.modular-character-outfits-fantasy-standard.*/**"`). KTX2 encoding needs KTX-Software's `ktx` (`ASSET_TOOLING_KTX` or on `PATH`). It publishes the rolling release `hair-kit` (`hair.kit.tar`) from CI.
+The build needs the hydrated `assets/authored/hair-kit.blend` and the Quaternius Universal Base Characters and Modular Character Outfits packs (`git lfs pull --include="assets/authored/hair-kit.blend,assets/canonical/quaternius.universal-base-characters-standard.*/**,assets/canonical/quaternius.modular-character-outfits-fantasy-standard.*/**"`). KTX2 encoding needs KTX-Software's `ktx` (`ASSET_TOOLING_KTX` or on `PATH`). [kit-characters](https://github.com/moenarch-games/kit-characters/blob/main/kits/hair-kit.md) builds it with this script and publishes it as `hair-kit` (`hair.kit.tar`).
 
 ## Entries
 

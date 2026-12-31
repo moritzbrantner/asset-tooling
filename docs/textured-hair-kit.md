@@ -1,6 +1,6 @@
 # Textured hair kit
 
-Curly, coily and braided hairstyles for the humanlike games, mmorpg and arpg ([#557](https://github.com/moritzbrantner/asset-tooling/issues/557)). The catalogued hair is all straight; these pieces are original, shaped after how the hair actually grows and sits. They are separate from the young residents so adults can wear them too. The rolling release is `textured-hair-kit` (`textured-hair.kit.tar`), and no game places the kit yet.
+Curly, coily and braided hairstyles for the humanlike games, mmorpg and arpg ([#557](https://github.com/moritzbrantner/asset-tooling/issues/557)). The catalogued hair is all straight; these pieces are original, shaped after how the hair actually grows and sits. They are separate from the young residents so adults can wear them too. [kit-characters](https://github.com/moenarch-games/kit-characters/blob/main/kits/textured-hair-kit.md) builds it with this script and publishes it as `textured-hair-kit` (`textured-hair.kit.tar`).
 
 ```sh
 git lfs pull --include="assets/canonical/quaternius.universal-base-characters-standard.superhero-*-fullbody-*/**"
