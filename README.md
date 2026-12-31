@@ -296,8 +296,6 @@ The [undead of the crypt](docs/crypt-undead.md) are three skeletons, an executio
 
 The [halls of the crypt](docs/crypt-halls.md) are the stones, slabs, gate, fires and things ARPG lays its dungeon from, for a camera above walls without a roof.
 
-The [workings of Greyhaven](docs/greyhaven-workings.md) are what moves, breaks, hurts or is raised by magic in mmorpg's Greyhaven, and its camps, quarry, stockade and watchtowers.
-
 [Weapon recipes](docs/weapon-recipes.md) author an original arming sword and heater shield in the [humanlike style](docs/style-humanlike.md), each with a `grip` node at its origin. The [humanoid-sockets-v1](docs/humanoid-sockets.md) descriptor attaches them to the Ranger's hands, back and hip.
 
 For Maps' bounded, licensed real-world MVT/PMTiles candidates, see

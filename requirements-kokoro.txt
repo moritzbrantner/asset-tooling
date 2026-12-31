@@ -1714,9 +1714,9 @@ transformers==4.57.6 \
     # via
     #   -r requirements-kokoro.in
     #   kokoro
-typer==0.31.1 \
-    --hash=sha256:522f4f38e1ce9cc6a64a0b101e8cba74f24b474c31d9c499fcd5949ace805685 \
-    --hash=sha256:b5a177de8d2ecbb324e8793eaca60cfb7e732b50c07ccdaa6951874c3a954208
+typer==0.34.0 \
+    --hash=sha256:61cb083a192423e053bdf341f0d52b65112bf057681fffec5874fc4a301d19b9 \
+    --hash=sha256:68f2838437a9b34d51124d1959c34980bb04f7bd572741a870f400cf57437188
     # via
     #   spacy
     #   typer-slim
