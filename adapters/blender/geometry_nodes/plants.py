@@ -133,6 +133,10 @@ LENS = .05  # the centre is a ball squashed to this share of its height
 PETAL_ALONG, PETAL_ACROSS, CENTRE_RINGS, GRAIN_SIDES, CURVE_PARTS = 5, 16, 8, 6, 8
 (F_S_RADIUS, F_S_CENTRE, F_S_GRAIN, F_S_OUTER, F_S_INNER, F_S_WRINKLE, F_S_ROLL, F_S_GRAINS, F_S_PETALS, F_S_TOP, F_S_CURL) = (*range(0, 32, 4), 32, 40, 48)
 
+# How far over the ground a leaf rests with Foot on Ground, in metres at Scale 1: in the ground's own plane it would
+# flicker against level terrain (asset-tooling#1435).
+CLEARANCE = .002
+
 
 def build(c):
     paints = lambda slots: {name: material(name, rgb) for name, rgb in slots.items()}
@@ -201,7 +205,7 @@ def plant(c, materials):
         ("Detail", "How finely it is built: 1 as Infinigen builds it, with 20 rows of 5 faces to a leaf and 12 sides to a stalk and to the stem. 0.5 keeps the shape for about a quarter of the triangles. 0.25 takes about a twentieth and shows its edges from near.", 1, .05, 4),
     ]:
         c.socket(tree, name, "INPUT", "NodeSocketFloat", description, default, low, high)
-    c.socket(tree, "Foot on Ground", "INPUT", "NodeSocketBool", "Keeps the foot of the stem on the ground. A leaf that would hang below it hangs only as far as the ground, where its tip comes to rest. Off stands the plant on its lowest point, as Infinigen does: leaves that hang lower than the stem's foot then lift the stem off the ground, often by several centimetres.", True)
+    c.socket(tree, "Foot on Ground", "INPUT", "NodeSocketBool", "Keeps the foot of the stem on the ground. A leaf that would hang below it hangs only as far as the ground, where its tip comes to rest, two thousandths of Scale over it. Off stands the plant on its lowest point, as Infinigen does: leaves that hang lower than the stem's foot then lift the stem off the ground, often by several centimetres.", True)
     c.socket(tree, "Mesh", "OUTPUT", "NodeSocketGeometry", "The plant, its stem over the origin and the stem's foot on the ground, with nothing below the ground (see Foot on Ground). The material slots are " + " and ".join(SLOTS) + " (the stalks are Stem). The leaves have the UV map " + UV + ", across a leaf's width and from its foot to its tip.")
     b = c.Builder(tree)
     source = b.add("NodeGroupInput").outputs
@@ -334,12 +338,13 @@ def plant(c, materials):
     shaped = rotate(c, b, moved, turn_.outputs["Attribute"])
     hang = droop * long * far ** 2
     # Foot on Ground (asset-tooling#1344, the owner's decision of 2026-12-24, and not Infinigen's): the ground is at the
-    # stem's foot, and a leaf hangs only as far as the ground, so the lowest of its points comes to rest on it. Each leaf
-    # keeps the largest share of its own hang at which every point that is above the ground before the leaf hangs stays
-    # above it.
+    # stem's foot, and a leaf hangs only as far as the ground, so the lowest of its points comes to rest just
+    # over it (CLEARANCE). Each leaf keeps the largest share of its own hang at which every point that is above that
+    # before the leaf hangs stays above it.
     ground = lowest(c, b, stem)
-    above = b.split(b.position())[2] + b.split(shaped)[2] - ground  # of a point of the leaf before it hangs
-    under = b.gt(0, above)  # hanging less cannot lift such a point: `stood` lays it on the ground
+    rest = ground + CLEARANCE
+    above = b.split(b.position())[2] + b.split(shaped)[2] - rest  # of a point of the leaf before it hangs
+    under = b.gt(0, above)  # hanging less cannot lift such a point: `clear` does
     room = b.add("GeometryNodeFieldMinAndMax", data_type="FLOAT", domain="POINT")
     b.feed(room.inputs["Value"], under + (1 - under) * above / b.max(hang, 1e-9))
     b.feed(room.inputs["Group ID"], b.attribute("plant_leaf"))
@@ -350,10 +355,13 @@ def plant(c, materials):
     hung = b.add("GeometryNodeSetPosition")
     b.feed(hung.inputs["Geometry"], leaves.outputs["Geometry"])
     b.feed(hung.inputs["Offset"], shaped + b.xyz(0, 0, -(hang * c.F(b, held.outputs["Output"]))))
+    clear = b.add("GeometryNodeSetPosition")
+    b.feed(clear.inputs["Geometry"], hung.outputs["Geometry"])
+    b.feed(clear.inputs["Offset"], b.xyz(0, 0, b.max(0, rest - b.split(b.position())[2]) * value("Foot on Ground")))
 
     # Scaled, and stood on the ground: on the stem's foot, or on its lowest point as Infinigen stands it.
     whole = b.add("GeometryNodeTransform")
-    b.feed(whole.inputs["Geometry"], join(b, hung.outputs["Geometry"], stem))
+    b.feed(whole.inputs["Geometry"], join(b, clear.outputs["Geometry"], stem))
     b.feed(whole.inputs["Scale"], b.xyz(value("Scale"), value("Scale"), value("Scale")))
     stands = b.add("GeometryNodeSwitch", input_type="GEOMETRY")
     b.feed(stands.inputs["Switch"], source["Foot on Ground"])
