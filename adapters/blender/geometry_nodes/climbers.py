@@ -63,6 +63,7 @@ APART = 1000  # cells between the places where two stems look for their own poin
 SHORTEST = 4  # points of the shortest stem that stays
 THICK, THICK_SHOOT, THICK_LONG, THINNER = .0045, .0022, .0032, .7
 TAPER, KNOTS, KNOT_WAVE, LIFT = .8, .12, 1.9, .7
+REPEATS = 16  # of the bark's texture along a metre of stem
 MOST = 4000  # side shoots of one level
 BITS = 4096  # a step's number fits below this in the index of a seeded value
 
@@ -368,7 +369,8 @@ def ivy(c, green, bark):
     # A stalk is a tube of three sides from the stem to the leaf.
     line = b.add("GeometryNodeCurvePrimitiveLine")
     line.inputs["End"].default_value = (0, 0, 1)
-    stick = tube(c, b, b.store(line.outputs["Curve"], "radius", 1.0), 3, bark)
+    # It is built 1 m long and shrunk to about 3 cm, and its texture with it.
+    stick = tube(c, b, b.store(line.outputs["Curve"], "radius", 1.0), 3, bark, REPEATS * .03)
     stands = b.add("FunctionNodeAlignRotationToVector", axis="Z")
     b.feed(stands.inputs["Vector"], vec("ivy_stalk"))
     thick = b.attribute("size") * .006 + .0007
@@ -448,8 +450,8 @@ def bare_mesh(b, mesh):
 # --- Small steps both groups share -----------------------------------------------------------------------------------
 
 
-def tube(c, b, curves, sides, slot):
-    """Tubes round curves, as thick as their `radius` says, open at both ends. U runs round and V along, in the same scale."""
+def tube(c, b, curves, sides, slot, repeats=REPEATS):
+    """Tubes round curves, as thick as their `radius` says, open at both ends. U runs round once and V along, `repeats` to a metre."""
     curves = b.store(curves, "climb_v", c.F(b, b.add("GeometryNodeSplineParameter").outputs["Length"]))
     # An arc all the way round and not a circle: its last side has UVs of its own, and its two ends are joined after.
     round_ = b.add("GeometryNodeCurveArc", mode="RADIUS")
@@ -462,7 +464,7 @@ def tube(c, b, curves, sides, slot):
     b.feed(made.inputs["Curve"], curves)
     b.feed(made.inputs["Profile Curve"], profile)
     b.feed(made.inputs["Scale"], b.attribute("radius"))
-    mesh = b.store(made.outputs["Mesh"], UV, b.xyz(b.attribute("climb_u"), b.attribute("climb_v") * 16, 0), "FLOAT2", "CORNER")
+    mesh = b.store(made.outputs["Mesh"], UV, b.xyz(b.attribute("climb_u"), b.attribute("climb_v") * repeats, 0), "FLOAT2", "CORNER")
     joined = b.add("GeometryNodeMergeByDistance")
     b.feed(joined.inputs["Geometry"], mesh)
     b.feed(joined.inputs["Selection"], b.max(b.gt(1e-3, b.attribute("climb_u")), b.gt(b.attribute("climb_u"), .999)))

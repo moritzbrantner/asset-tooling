@@ -51,13 +51,17 @@ const vine = async (name: string, values: Values = {}) => stemsOf(await sidecar(
 const measured = (metrics: Record<string, number>) => ({ metrics }) as unknown as Measured;
 const seeds = (first: number, count: number) => Array.from({ length: count }, (_, i) => first + i);
 async function primitives(file: string) {
-  return (await new NodeIO().read(file)).getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives()).map((each) => ({ slot: each.getMaterial()?.getName(), triangles: each.getIndices()!.getCount() / 3, uv: each.getAttribute("TEXCOORD_0") }));
+  return (await new NodeIO().read(file)).getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives()).map((each) => {
+    // The parts of a mesh share one list of vertices, so a part has only those its triangles name.
+    const index = each.getIndices()!, uv = each.getAttribute("TEXCOORD_0"), own = uv ? Array.from({ length: index.getCount() }, (_, i) => uv.getElement(index.getScalar(i), [])) : [];
+    const bounds = (pick: (a: number, b: number) => number, from: number) => [0, 1].map((axis) => own.reduce((most, at) => pick(most, at[axis]!), from));
+    return { slot: each.getMaterial()?.getName(), triangles: index.getCount() / 3, uv: { low: bounds(Math.min, Infinity), high: bounds(Math.max, -Infinity) } };
+  });
 }
 
 test("a vine is listed, holds on to what it climbs, leaves no working attribute, and has the same bytes for the same seed", { skip, timeout: TIMEOUT }, warm(async () => {
-  const { groups } = await listGeometryNodeGroups({ cacheDirectory: path.join(await work(), "cache") });
   for (const name of ["Climbing Stems", "Ivy Leaves"]) {
-    const listed = groups.find((group) => group.name === name);
+    const listed = (await listGeometryNodeGroups({ cacheDirectory: path.join(await work(), "cache") })).groups.find((group) => group.name === name);
     assert.deepEqual([listed?.family, listed?.supported, listed?.diagnostics], ["climbers", true, []]);
   }
   const first = await climb("pillar", { Seed: 3 }), again = await climb("pillar", { Seed: 3 }, true), other = await climb("pillar", { Seed: 4 });
@@ -160,8 +164,9 @@ test("Ivy Leaves builds lobed leaves, cards or a leaf of one's own, with and wit
   assert.deepEqual(plain.mesh.attributes, [], "a leaf keeps nothing of its point");
   assert.deepEqual(plain.points.attributes.map(({ name }) => name).filter((name) => name.startsWith("ivy_")), []);
   for (const name of ["surface_normal", "direction", "size"]) assert.ok(plain.points.attributes.some((each) => each.name === name), name);
-  const [low, high] = [plain.leaf!.uv!.getMin([]), plain.leaf!.uv!.getMax([])];
-  assert.ok([...low, ...high].every((v) => v >= 0 && v <= 1) && high[1]! - low[1]! > .9, "a leaf fills its texture");
+  const { low, high } = plain.leaf!.uv, along = plain.stalk!.uv;
+  assert.ok([...low, ...high].every((v) => v > -1e-6 && v < 1 + 1e-6) && high[1]! - low[1]! > .9, `a leaf fills its texture: ${low} to ${high}`);
+  assert.ok(along.high[1]! - along.low[1]! < 1, `the bark repeats along a stalk: ${along.low} to ${along.high}`);
 
   const cards = await made({ Cards: true, Stalks: false });
   assert.deepEqual([cards.points.count, cards.leaf!.triangles, cards.stalk], [n, n * 4, undefined]);
