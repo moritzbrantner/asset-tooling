@@ -61,9 +61,11 @@ test("Dress Leaves puts sprigs on a tree's cards and leaves on ivy's, and later 
     // The picture: cut out, seen from both sides, with its own relief.
     const dressed = await part(oak.Mesh!.glb, "Oak Sprig"), look = dressed.getMaterial()!;
     assert.deepEqual([look.getAlphaMode(), look.getAlphaCutoff(), look.getDoubleSided(), look.getBaseColorFactor()], ["MASK", .5, true, [1, 1, 1, 1]]);
+    // render-engine reads PNG and KTX2, and no JPEG.
+    assert.deepEqual([look.getBaseColorTexture()!.getMimeType(), look.getNormalTexture()!.getMimeType()], ["image/png", "image/png"]);
     const pictures = new URL("../../../adapters/blender/mesh_operations/leaf_pictures/", import.meta.url);
     assert.deepEqual(Buffer.from(look.getBaseColorTexture()!.getImage()!), await readFile(new URL("oak-sprig.png", pictures)));
-    assert.deepEqual(Buffer.from(look.getNormalTexture()!.getImage()!), await readFile(new URL("oak-sprig-normal.jpg", pictures)));
+    assert.deepEqual(Buffer.from(look.getNormalTexture()!.getImage()!), await readFile(new URL("oak-sprig-normal.png", pictures)));
 
     // The cards: as many, on the same feet, now as wide for their length as the picture, each on one of its four cells.
     const before = cards(await part(tree.Leaves!.glb, "Leaf")), after = cards(dressed);

@@ -176,7 +176,7 @@ export const MESH_OPERATIONS: readonly MeshOperationDefinition[] = [
     modules: [],
     files: {
       pictures: `${LEAF_PICTURE_FILES}leaf-pictures.json`,
-      ...Object.fromEntries(LEAF_PICTURES.flatMap((name) => [[`${name}-colour`, `${LEAF_PICTURE_FILES}${name}.png`], [`${name}-normal`, `${LEAF_PICTURE_FILES}${name}-normal.jpg`]])),
+      ...Object.fromEntries(LEAF_PICTURES.flatMap((name) => [[`${name}-colour`, `${LEAF_PICTURE_FILES}${name}.png`], [`${name}-normal`, `${LEAF_PICTURE_FILES}${name}-normal.png`]])),
     },
   },
 ];

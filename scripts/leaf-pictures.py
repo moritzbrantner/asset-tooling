@@ -3,10 +3,10 @@
     uv run --with numpy==2.3.5 --with pillow==12.1.1 --with scipy==1.16.3 python scripts/leaf-pictures.py [--cache DIR]
 
 Each picture is a square of 2 x 2 cells, one card's leaf or sprig to a cell, with its foot in the middle of the lower
-edge: a PNG with the colour and the cut-out in its alpha, and a JPEG with the tangent-space normals (glTF's, +Y up). A
-cell is as wide as it is high whatever the card is; `aspect` in leaf-pictures.json says how wide the card must be for
-its length. Downloads are pinned by SHA-256. To add a kind, add its scan to SCANS and its picture to `pictures`, then
-list it in KINDS of src/mesh-operations.ts.
+edge: a PNG with the colour and the cut-out in its alpha, and one of half its size with the tangent-space normals
+(glTF's, +Y up). A cell is as wide as it is high whatever the card is; `aspect` in leaf-pictures.json says how wide the
+card must be for its length. Downloads are pinned by SHA-256. To add a kind, add its scan to SCANS and its picture to
+`pictures`, then list it in LEAF_PICTURES of src/mesh-operations.ts.
 """
 import argparse
 import hashlib
@@ -166,7 +166,8 @@ def save(name, cells):
     colour, alpha, normal = (np.concatenate([np.concatenate([cells[2 * row + column][part] for column in range(2)], 1) for row in range(2)]) for part in range(3))
     byte = lambda array: (array * 255 + .5).astype(np.uint8)
     Image.fromarray(byte(np.dstack([colour, alpha])), "RGBA").save(OUT / f"{name}.png", optimize=True)
-    Image.fromarray(byte(normal), "RGB").save(OUT / f"{name}-normal.jpg", quality=90)
+    # PNG, because render-engine reads no JPEG. The relief is soft, so half the size is enough.
+    Image.fromarray(byte(normal), "RGB").resize((CELL, CELL), Image.BOX).save(OUT / f"{name}-normal.png", optimize=True)
     return round(float((alpha > .5).mean()), 3)
 
 

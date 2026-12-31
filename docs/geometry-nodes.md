@@ -508,6 +508,10 @@ Bake last, pack after that, and grade the packed atlas. An object-space map hold
 
 ![Ivy: its plain leaves, and dressed](../review/dress-leaves/ivy.jpg)
 
+![In Worldgen, by day, at the closest level](../review/dress-leaves/worldgen.jpg)
+
+**What it costs.** 24 of Woodland's trees flown along the same route in Worldgen (RTX 3060 Ti, High, 1920 × 1080, three flights each in turn, 2026-12-31): the median GPU time of a frame is 5.76 to 5.83 ms with hornbeam and 5.75 to 5.86 ms with plain cards. The trees stood in one row, so a dense forest, where many cut-outs lie behind each other, is not measured. An idle Blender was open on the GPU. A kind of leaf takes about 7 MB of graphics memory uncompressed.
+
 The pictures are made by [`scripts/leaf-pictures.py`](../scripts/leaf-pictures.py) from leaf scans of [ambientCG](https://ambientcg.com) (CC0), pinned by digest, and lie beside the step in `mesh_operations/leaf_pictures`. For another kind, add its scan and its picture there and its name to `LEAF_PICTURES`.
 
 A material step such as Set Material cannot do this: it takes solid patterns that a bake turns into maps, and leaves are not baked.
