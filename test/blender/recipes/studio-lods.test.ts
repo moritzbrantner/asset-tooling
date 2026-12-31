@@ -383,14 +383,19 @@ test("a tree and an ivy build their levels, all of a plant at the same distances
     await grow("ivy", "Ivy Leaves", { Seed: 3 }, { Stems: stems.Stems! });
     // So few leaves that half of them, enlarged, are no longer where the leaves were. They are judged with their tree.
     await grow("sparse", "Tree", { Seed: 9, "Leaves per Point": 1 });
+    // The crowns of a grove in one mesh, as Instance on Points gives them beside its instances.
+    await io.write(join(root, "ground.glb"), plant({ Ground: { points: [[-6, 0, 6], [6, 0, 6], [6, 0, -6], [-6, 0, -6]], faces: [0, 1, 2, 0, 2, 3] } }));
+    const grove = await grow("grove", "Scatter on Surface", { Density: .03, Seed: 2 }, { Surface: { glb: join(root, "ground.glb") } });
+    await grow("crowns", "Instance on Points", {}, { Points: grove.Points!, Instance: tree.Leaves! });
     await writeFile(join(root, "geometry.json"), JSON.stringify({ schema: "procgen-studio.geometry-run.v1", nodes }));
 
     const kit = await buildStudioLods(root, join(root, "lods"));
     const { assets } = JSON.parse(await readFile(join(kit, "studio.json"), "utf8")) as { assets: { key: string; profile: string; silhouettesMeasured: string; silhouettesAlone?: number[]; lodChain: LodChain }[] };
     assert.deepEqual(Object.fromEntries(assets.map(asset => [asset.key, asset.profile])),
-      { tree: "twigs", "tree-leaves": "leaves", swaying: "leaves", stems: "twigs", ivy: "leaves", sparse: "twigs", "sparse-leaves": "leaves" });
+      { tree: "twigs", "tree-leaves": "leaves", swaying: "leaves", stems: "twigs", ivy: "leaves", sparse: "twigs", "sparse-leaves": "leaves", crowns: "leaves" });
     const chain = (key: string) => assets.find(asset => asset.key === key)!.lodChain, ends = (key: string) => chain(key).levels.map(level => level.referenceMaxDistance);
     assert.deepEqual([ends("tree-leaves"), ends("swaying"), ends("ivy")], [ends("tree"), ends("tree"), ends("stems")]);
+    assert.ok(ends("crowns")[0]! > 1.2 * ends("tree")[0]!, "a grove in one mesh switches farther out than its tree");
     for (const { key, lodChain: { levels }, silhouettesMeasured, silhouettesAlone } of assets) {
       const together = key === "sparse-leaves";
       assert.deepEqual([levels.length, silhouettesMeasured, silhouettesAlone?.length], [4, "by the covered share of each pixel" + (together ? ", with the rest of the plant" : ""), together ? 3 : undefined], key);
