@@ -82,7 +82,7 @@ A consumer that downloads a release file by file, because it needs files the tar
 
 `SHA256SUMS` lists the sha256 of every other file of its version, so one changed file changes the pin. The consumer checks the list against the pin and each file it downloads against the list. The publisher adds the list and its own `SHA256SUMS.sha256` after every other file, so Renovate cannot move a pin to a version that is still being filled. Only `<release>-v<N>` versions have the list, not the rolling releases. A version made before the lists gets one at the next publish that finds it current.
 
-The consumer's Renovate config extends `github>moritzbrantner/asset-tooling//renovate/asset-releases`. Renovate then finds the newer `<release>-v<N>`, reads the new sha256 from its `<release>.tar.sha256` or `SHA256SUMS.sha256`, rewrites the URL and hash, and merges the PR when the consumer's CI is green.
+The consumer's Renovate config extends `github>moritzbrantner/asset-tooling//renovate/asset-releases`. It covers the kits of `moenarch-games/kit-*` as well, whose versions [`scripts/publish-kit.sh`](docs/kits-in-games.md#kits-that-several-games-share) makes. Renovate then finds the newer `<release>-v<N>`, reads the new sha256 from its `<release>.tar.sha256` or `SHA256SUMS.sha256`, rewrites the URL and hash, and merges the PR when the consumer's CI is green.
 
 ### Releases no active consumer fetches
 
