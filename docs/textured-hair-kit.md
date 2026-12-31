@@ -1,6 +1,6 @@
 # Textured hair kit
 
-Curly, coily and braided hairstyles for the humanlike games, mmorpg and arpg ([#557](https://github.com/moritzbrantner/asset-tooling/issues/557)). The catalogued hair is all straight; these pieces are original, shaped after how the hair actually grows and sits. They are separate from the young residents so adults can wear them too. The rolling release is `textured-hair-kit` (`textured-hair.kit.tar`), and no game places the kit yet.
+Curly, coily and braided hairstyles for the humanlike games, mmorpg and arpg ([#557](https://github.com/moritzbrantner/asset-tooling/issues/557)). The catalogued hair is all straight; these pieces are original, shaped after how the hair actually grows and sits. They are separate from the young residents so adults can wear them too. [kit-characters](https://github.com/moenarch-games/kit-characters/blob/main/kits/textured-hair-kit.md) builds it with this script and publishes it as `textured-hair-kit` (`textured-hair.kit.tar`).
 
 ```sh
 git lfs pull --include="assets/canonical/quaternius.universal-base-characters-standard.superhero-*-fullbody-*/**"
@@ -52,7 +52,7 @@ The pieces carry no build or age morph targets yet: a figure's `build.lean` or `
 
 Two materials: `MI_Hair_Textured`, tinted with the material's base colour factor like the Ranger's hair, and `hair.tie`, a factor-only leather colour. Everything is opaque and single-sided. They share one procedural atlas, 1024 px, in three columns that each repeat along V: coils (two tiles wide, for the caps), ringlet strands and a three-strand plait (each wrapped once round a tube). The base colour is grey so the tint gives the colour (ETC1S), with a 512 px normal map (UASTC).
 
-Measured on the first build: 1.75 MB of texture memory, a 2.2 MB download and a 2.2 MB tar, against a `budget` of 2 materials, 2 MB and 3 MB (`releases/textured-hair-kit.json`). Characters ship no levels of detail (Decision 1.4.2), and hair has no collision.
+Measured on the first build: 1.75 MB of texture memory, a 2.2 MB download and a 2.2 MB tar, against a `budget` of 2 materials, 2 MB and 3 MB (`kits/textured-hair-kit.ts` in kit-characters). Characters ship no levels of detail (Decision 1.4.2), and hair has no collision.
 
 ## How it is built
 

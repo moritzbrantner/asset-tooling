@@ -10,7 +10,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { Document, NodeIO } from "@gltf-transform/core";
 import { resolveAssetObject, storeAssetObject } from "../../../src/asset-store.js";
 import { packSettlementRelease } from "../../../src/settlement-release-packing.js";
-import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
+import { kitBudget, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import { verifyAsset } from "../../../src/core.js";
@@ -74,7 +74,7 @@ test("the settlement spec runs the packaged recipe with the outpost kit recipe a
   assert.equal(spec.assetId, "settlement.props.cart");
   assert.deepEqual(Object.keys(spec.inputs).sort(), ["common", "outpost", "script"]);
   assert.deepEqual(new Set(Object.values(SETTLEMENT_FAMILY)), new Set(["market", "street", "dressing"]));
-  assert.equal(SETTLEMENT_RELEASE, "settlement-props", "one rolling release, never numbered");
+  assert.equal(SETTLEMENT_RELEASE, "settlement-props", "what mmorpg keeps it as");
 });
 
 test("the settlement-props-descriptor-v3 schema names the descriptor and its keys", async () => {
@@ -343,7 +343,7 @@ test("the settlement recipe builds verified props within budget that share the k
   try {
     const built = await buildSettlementProps({ outDir });
     await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
-    assert.deepEqual(kitBudgetViolations(await kitCost(built.bundleDir), KIT_BUDGETS[SETTLEMENT_RELEASE]!), []);
+    assert.deepEqual(kitBudgetViolations(await kitCost(built.bundleDir), kitBudget({ materials: 20, textureMemoryMB: 4, downloadMB: 6.5 })), []);
     const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
     const entries = manifest.assets.map((entry) => `${entry.key}#${entry.variant}`).sort();
     const fenceLevels = ["lod1"].map((variant) => `${settlementKey("fence")}#${variant}`);

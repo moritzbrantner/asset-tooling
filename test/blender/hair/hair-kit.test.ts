@@ -28,7 +28,6 @@ import {
   HAIR_FEMALE_VARIANT, HAIR_GEOMETRY, HAIR_HEAD_JOINT, HAIR_MORPH_EPSILON, HAIR_NEW_STYLES, HAIR_PACK_STYLES, HAIR_PACK_VARIANTS, HAIR_REFIT_STYLES,
   HAIR_RELEASE, HAIR_SOCKET, HAIR_TAR_NAME, HAIR_TINTS, bindToHead, buildHairKit, chainsFor, chainsForFit, compactMorphs, createHairKitAssetSpec, headRest,
 } from "../../../scripts/build-hair-kit.ts";
-import { ROLLING_RELEASES } from "../../../scripts/publish-release.ts";
 import { BLENDER_SUITES } from "../../../scripts/ci-plan.ts";
 
 const root = path.resolve(import.meta.dirname, "../../..");
@@ -52,9 +51,8 @@ test("the hair kit spec runs the packaged recipe on one output, from the authore
   assert.equal(spec.assetId, "hair.kit.beards");
   assert.deepEqual(Object.keys(spec.inputs).sort(), ["kit", "material", "script"]);
   assert.equal(createHairKitAssetSpec({ output: "hair-female", scriptSha256: "a".repeat(64), kitSha256: "b".repeat(64), materialSha256: "c".repeat(64), blenderVersion: "5.2.2" }).assetId, "hair.kit.hair-female");
-  assert.equal(HAIR_RELEASE, "hair-kit", "one rolling release, never numbered");
+  assert.equal(HAIR_RELEASE, "hair-kit", "what kit-characters publishes it as");
   assert.equal(HAIR_TAR_NAME, "hair.kit.tar");
-  assert.ok(ROLLING_RELEASES.some((r) => r.name === HAIR_RELEASE && r.script === "scripts/build-hair-kit.ts" && r.blender && r.lfs && r.ktx));
   assert.ok(BLENDER_SUITES.some((s) => s.suite === "hair" && s.ktx && s.lfs.includes(HAIR_GEOMETRY)));
   assert.deepEqual(PACK_KEYS, ["hair.buzzed", "hair.simple-parted", "hair.long"]);
   // #856 keeps every #517 id and tint and adds to them.
