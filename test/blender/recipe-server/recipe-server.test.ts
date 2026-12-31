@@ -25,12 +25,12 @@ import { RECIPE_FAMILIES, recipeServer } from "../../../scripts/recipe-server.ts
 const skip = process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to the pinned Blender and BLENDER_TESTS=1";
 const REPOSITORY = path.resolve(import.meta.dir, "../../..");
 
-/** A server over a repository of its own (saving writes nothing in this checkout) and a warm Blender. */
-async function serve(scratch: string, check: "first" | "always" | "off") {
+/** A server over a repository of its own (saving writes nothing in this checkout) and a warm Blender of `workers` processes. */
+async function serve(scratch: string, check: "first" | "always" | "off", workers = 2) {
   const root = path.join(scratch, "repository");
   await mkdir(path.join(root, "assets", "recipes"), { recursive: true });
   for (const family of RECIPE_FAMILIES) await writeFile(path.join(root, family.manifest), await readFile(path.join(REPOSITORY, family.manifest)));
-  const pool = await new WarmBlender({ workers: 2 }).start();
+  const pool = await new WarmBlender({ workers }).start();
   const installed = installWarmBlender(pool, { check });
   const handler = recipeServer({ root, work: path.join(scratch, "work"), warm: { pool, verdicts: installed.verdicts, check } });
   const post = async (pathname: string, body: unknown) => (await handler.fetch(new Request(`http://127.0.0.1:4175${pathname}`, { method: "POST", body: JSON.stringify(body) }))).json() as Promise<any>;
@@ -127,16 +127,19 @@ test("a preview's structure, bark and palette edits, accepted, are what the kit 
   }
 });
 
-test("a Scots pine height drag can be cancelled and the next preview reuses only matching builds", { skip, timeout: 1_500_000 }, async () => {
-  const scratch = await mkdtemp(path.join(os.tmpdir(), "recipe-server-pine-"));
-  const server = await serve(scratch, "off");
+test("a spruce height drag can be cancelled and the next preview reuses only matching builds", { skip, timeout: 1_500_000 }, async () => {
+  const scratch = await mkdtemp(path.join(os.tmpdir(), "recipe-server-spruce-"));
+  // One process, so the second level runs on the Blender that ran the first.
+  const server = await serve(scratch, "off", 1);
   try {
-    // A pine builds whole, one recipe run per level.
-    const request = { recipe: "greyhaven-pines", piece: "scots-pine", individual: 2, build: ["lod1", "lod2"], channel: "drag" };
+    // A pine builds whole, one recipe run per level. A spruce grows with MTree's mesher and leaf groups, and a process
+    // can import MTree's core only once: the second level takes the one the first imported (#1371).
+    const request = { recipe: "greyhaven-pines", piece: "spruce", individual: 2, build: ["lod1", "lod2"], channel: "drag" };
     const initial = await server.run(request);
     assert.equal(initial.status, "done", JSON.stringify(initial.error));
     assert.deepEqual(Object.keys(initial.outputs), ["lod1", "lod2"]);
-    assert.equal(initial.blender.length, 2);
+    assert.deepEqual(initial.blender.map((step: BlenderStep) => step.mode), ["warm", "warm"]);
+    assert.equal(server.pool.status().started, 1, "both levels ran on the same Blender process");
 
     const edited = { ...request, set: { height: 15.5 }, build: ["lod2"] };
     const dragged = await server.post("/api/runs", edited);
