@@ -79,7 +79,6 @@
     "scripts/stock-build.ts",
     "scripts/stock-review.ts",
     "test/stock-library.test.ts",
-    "test/regional-houses.test.ts",
     "scripts/stock-district.ts",
     "scripts/finish-stock.ts",
     "scripts/stock-walk.ts",

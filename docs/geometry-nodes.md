@@ -1368,7 +1368,7 @@ To add a finish, append a colour in FINISHES so existing numeric selections stay
 
 For arches, open containers and other compound contact surfaces, connect separate Part Bounds outputs to Fit Parts. Name the final node `collision`, `hit` or `hurt`. The finisher checks each direct input against the run’s Part Bounds outputs and records the local min/max of each named box in `parts.json`. Use the individual `boxes` for a `compound` shape. Its overall min/max enclose the gaps as well. The same geometry travels as one GLB for inspection. Each box contributes twelve triangles.
 
-Chamfered Stock's **Bevel** cuts a single flat chamfer before projecting UVs. The width is in local metres and is limited to 40% of the narrowest dimension at either end. Zero preserves the original square section. Use it where a corner catches light, such as a stone sill, porch beam or stair tread. A later Place Part scale stretches the chamfer too. The [regional houses](../examples/regional-houses/README.md) use it selectively alongside square framing, round flues and individually fitted arch stones.
+Chamfered Stock's **Bevel** cuts a single flat chamfer before projecting UVs. The width is in local metres and is limited to 40% of the narrowest dimension at either end. Zero preserves the original square section. Use it where a corner catches light, such as a stone sill, porch beam or stair tread. A later Place Part scale stretches the chamfer too. The [regional houses](https://github.com/moenarch-games/kit-houses/blob/main/houses/README.md) use it selectively alongside square framing, round flues and individually fitted arch stones.
 
 ### Surface Sides
 
@@ -1382,7 +1382,7 @@ Use this [mesh group](../adapters/blender/geometry_nodes/techniques.py) on a sur
 
 For a thin awning or banner, select 2 and leave Lining empty. This doubles the triangles, preserves corner UVs and keeps shared material settings unchanged. Enable backface culling in the renderer. The two faces occupy the same plane and the reverse view mirrors lettering. Supply a separate reverse print if it needs to read from both directions. An input with no mesh faces counts as empty.
 
-For an enclosure, reverse the plain shell with mode 1, then fit the interior trim with its usual normals. Feed that assembly to Lining on a second node set to 2, as in the [regional houses](../examples/regional-houses/README.md#choose-the-camera-side). This avoids duplicating the exterior fittings. The node does not infer a building's inside, add thickness, cut doorways or modify collision. Recheck both camera directions after any mesh reduction.
+For an enclosure, reverse the plain shell with mode 1, then fit the interior trim with its usual normals. Feed that assembly to Lining on a second node set to 2, as in the [regional houses](https://github.com/moenarch-games/kit-houses/blob/main/houses/README.md#choose-the-camera-side). This avoids duplicating the exterior fittings. The node does not infer a building's inside, add thickness, cut doorways or modify collision. Recheck both camera directions after any mesh reduction.
 
 ### Varied Array
 
