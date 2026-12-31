@@ -1,0 +1,23 @@
+{
+  "hornbeam-sprig": {
+    "aspect": 0.7561,
+    "covers": 0.408,
+    "source": "https://ambientcg.com/a/LeafSet014",
+    "sha256": "8065d616032cc3a2dfa7ff40ba716e483b7fc854ae8c8f03fa95ada2cb7fccc6",
+    "license": "CC0-1.0"
+  },
+  "oak-sprig": {
+    "aspect": 0.7561,
+    "covers": 0.428,
+    "source": "https://ambientcg.com/a/LeafSet016",
+    "sha256": "70993c9ff7a002ec78cab759fe153d37f2918463c3c320c3b963e524cee877b3",
+    "license": "CC0-1.0"
+  },
+  "ivy-leaf": {
+    "aspect": 1.0802,
+    "covers": 0.577,
+    "source": "https://ambientcg.com/a/LeafSet017",
+    "sha256": "33a80b2ea270fa14db3b423c59cb339eb1d52b76e889d707d5f1bfa887650f4b",
+    "license": "CC0-1.0"
+  }
+}

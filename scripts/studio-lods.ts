@@ -131,7 +131,7 @@ export const GROUP_PROFILES = {
     "Infinigen River", "River", "Infinigen Canyon", "Canyon", "Infinigen Volcano", "Volcano",
   ],
   foliage: ["Infinigen Plant", "Plant", "Infinigen Flower", "Flower"],
-  leaves: ["Tree/Leaves", "Ivy Leaves"],
+  leaves: ["Tree/Leaves", "Ivy Leaves", "Dress Leaves"],
   twigs: ["Tree", "Climbing Stems"],
   "blade-canopy": ["MTree"],
   baked: ["Rock Field"],
@@ -167,7 +167,8 @@ export function groupProfile(group: string, socket = "Mesh") {
 // are, and leaves grow on stems. Pieces of one plant switch at the same distances, so a crown never stands without its
 // twigs.
 const GROWN_ON: Record<string, string> = {
-  "Set Material": "Mesh", "Wind Weights": "Part", "Smooth By Angle": "Part", "Box Projection UV": "Part", "Ivy Leaves": "Stems",
+  "Set Material": "Mesh", "Wind Weights": "Part", "Smooth By Angle": "Part", "Box Projection UV": "Part", "Dress Leaves": "Mesh",
+  "Ivy Leaves": "Stems",
 };
 // The input whose copies a group sets down. Copies of leaves are leaves and copies of wood are wood, but a whole grove in
 // one mesh is a piece of its own: it is larger than the plant it came from and switches at its own distances.

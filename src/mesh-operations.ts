@@ -52,11 +52,17 @@ const LEVELS = ["Level 1", "Level 2", "Level 3"] as const;
 /** Pack Atlas's meshes. A group interface has no lists; the largest rock kits so far have eight to eleven pieces. */
 const ATLAS_MESHES = Array.from({ length: 12 }, (_, index) => `Mesh ${index + 1}`);
 
+/** The kinds of Dress Leaves, in the order of its Leaf setting and of leaf-pictures.json (scripts/leaf-pictures.py). */
+export const LEAF_PICTURES = ["hornbeam-sprig", "oak-sprig", "ivy-leaf"] as const;
+const LEAF_PICTURE_FILES = "adapters/blender/mesh_operations/leaf_pictures/";
+
 /** `operation` is the Python module with its code. `optional` names the geometry inputs a run may leave unconnected; every
  * other one is needed. */
 export type MeshOperationDefinition = {
   name: string; description: string; operation: string; inputs: GeometryNodeSocket[]; outputs: GeometryNodeSocket[];
   modules: Module[]; scans?: Record<string, string>; optional?: string[];
+  /** Files of its own beside its module, by the input name it reads them under. */
+  files?: Record<string, string>;
 };
 export const MESH_OPERATIONS: readonly MeshOperationDefinition[] = [
   {
@@ -156,6 +162,23 @@ export const MESH_OPERATIONS: readonly MeshOperationDefinition[] = [
     outputs: ATLAS_MESHES.map((name) => mesh(name, `${name} with its colour graded, empty when nothing is connected.`)),
     modules: ["stoneGrade", "atlasMeshes"], optional: ATLAS_MESHES.slice(1),
   },
+  {
+    name: "Dress Leaves",
+    operation: "adapters/blender/mesh_operations/dress_leaves.py",
+    description: "Put a picture of real leaves on every card of a plant's leaves, cut out and seen from both sides: a sprig for a tree, a leaf for ivy. Each card gets one of four pictures. Stalks keep their material.",
+    inputs: [
+      mesh("Mesh", "A plant's loose leaves with their UVs: Tree's Leaves, or Ivy Leaves with Cards."),
+      integer("Leaf", 0, 0, LEAF_PICTURES.length - 1, "0 is a sprig of hornbeam, 1 a sprig of oak, 2 a leaf of ivy."),
+      integer("Seed", 0, 0, 1000000, "Which of the four pictures each card gets."),
+      toggle("Fit Cards", true, "Make every card as wide for its length as its picture is. Without it a leaf is squeezed into the card it gets."),
+    ],
+    outputs: [mesh("Mesh", "The leaves with their pictures.")],
+    modules: [],
+    files: {
+      pictures: `${LEAF_PICTURE_FILES}leaf-pictures.json`,
+      ...Object.fromEntries(LEAF_PICTURES.flatMap((name) => [[`${name}-colour`, `${LEAF_PICTURE_FILES}${name}.png`], [`${name}-normal`, `${LEAF_PICTURE_FILES}${name}-normal.jpg`]])),
+    },
+  },
 ];
 
 /** Triangles and world bounds of a GLB. */
@@ -226,8 +249,9 @@ export async function meshOperations(definitions = MESH_OPERATIONS, read: (relat
   };
   const [digest, script, ...loaded] = await Promise.all([cataloguedDigests(), file(MESH_OPERATIONS_SCRIPT_PATH), ...Object.values(MODULES).map(file)]);
   const sources = Object.fromEntries(Object.keys(MODULES).map((name, index) => [name, loaded[index]!])) as Record<Module, File>;
-  const operations = await Promise.all(definitions.map(async ({ name, description, operation, inputs, outputs, modules: names, scans = {}, optional = [] }) => {
-    const modules: Record<string, File> = { operation: await file(operation), ...Object.fromEntries(names.map((module) => [module, sources[module]])) };
+  const operations = await Promise.all(definitions.map(async ({ name, description, operation, inputs, outputs, modules: names, scans = {}, optional = [], files = {} }) => {
+    const own = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([input, relative]) => [input, await file(relative)] as const)));
+    const modules: Record<string, File> = { operation: await file(operation), ...Object.fromEntries(names.map((module) => [module, sources[module]])), ...own };
     const group: GeometryNodeGroup = {
       name, description, inputs, outputs, role: "group", family: MESH_OPERATIONS_FAMILY,
       supported: true, diagnostics: [],

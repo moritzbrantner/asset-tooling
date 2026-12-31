@@ -87,3 +87,10 @@ The [anatomical humans](docs/anatomical-humans.md) are built with these pinned s
 - [handhold](https://github.com/Ozbrett/handhold), MIT: closes the villagers' hands on what they hold and solves their arms at build time. Only the resulting joint turns are kept.
 - [KIN-MUS UJI](https://doi.org/10.5281/zenodo.3469380), "A calibrated database of kinematics and EMG of the forearm and hand during activities of daily living" by N. Jarque-Bou, M. Vergara, J. L. Sancho-Bru, V. Gracia-Ibáñez and A. Roda-Sales, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): the villagers' grips follow its recordings of 22 people's hands. `adapters/blender/anatomical-humans/measured-hands.json` keeps, for twelve of its tasks, the median over the people of each one's median finger angles while handling the object; nothing else of it is included.
 - [NeDO](https://github.com/zhojyu/nedo) (Neural Deformable Optimizer), Apache-2.0: simulates the skirts at build time.
+
+## Leaf pictures
+
+The pictures of [Dress Leaves](docs/geometry-nodes.md#dress-leaves) in `adapters/blender/mesh_operations/leaf_pictures` are laid
+together by `scripts/leaf-pictures.py` from [ambientCG](https://ambientcg.com)'s
+[LeafSet014](https://ambientcg.com/a/LeafSet014), [LeafSet016](https://ambientcg.com/a/LeafSet016) and
+[LeafSet017](https://ambientcg.com/a/LeafSet017), CC0-1.0.
