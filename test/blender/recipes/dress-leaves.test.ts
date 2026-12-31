@@ -115,6 +115,27 @@ test("Dress Leaves puts sprigs on a tree's cards and leaves on ivy's, and later 
       assert.deepEqual([material.getAlphaMode(), material.getDoubleSided(), !!material.getNormalTexture()], ["MASK", true, true], level);
     }
 
+    // Without the plain leaves under them: they live on in the dressed ones.
+    assert.deepEqual(assets.map((asset: { key: string }) => asset.key).sort(), ["oak", "tree"]);
+
+    // Join Plant makes one piece of wood and leaves, with every triangle of both and their materials, and its levels too.
+    const triangles = async (glb: string) => (await parts(glb)).reduce((sum, each) => sum + each.getIndices()!.getCount() / 3, 0);
+    const names = async (glb: string) => (await parts(glb)).map(each => each.getMaterial()!.getName());
+    for (const [id, wood, leaves, slots] of [["whole", tree.Mesh!, oak.Mesh!, ["Bark", "Oak Sprig"]], ["vine", stems.Mesh!, ivy.Mesh!, ["Climber Stem", "Ivy Leaf", "Climber Stem (leaves)"]]] as const) {
+      const joined = (await run(id, "Join Plant", {}, { Wood: wood, Leaves: leaves })).Mesh!.glb;
+      assert.equal(await triangles(joined), await triangles(wood.glb) + await triangles(leaves.glb));
+      assert.deepEqual((await names(joined)).sort(), [...slots].sort());
+      assert.deepEqual(cards(await part(joined, slots[1]!)).map(card => card.uvs), cards(await part(leaves.glb, slots[1]!)).map(card => card.uvs), "a leaf shows another picture");
+    }
+    await writeFile(join(root, "geometry.json"), JSON.stringify({ schema: "procgen-studio.geometry-run.v1", nodes: nodes.filter(node => !["again", "squeezed", "swaying"].includes((node as { id: string }).id)) }));
+    const grove = await buildStudioLods(root, join(root, "whole-lods"));
+    const { assets: plants } = JSON.parse(await readFile(join(grove, "studio.json"), "utf8"));
+    assert.deepEqual(plants.map((asset: { key: string; profile: string; lodChain: { levels: unknown[] } }) => [asset.key, asset.profile, asset.lodChain.levels.length]), [["whole", "plant", 4], ["vine", "plant", 4]]);
+    for (const level of ["default", "lod1", "lod2", "lod3"]) {
+      const looks = (await parts(join(grove, `whole.${level}.gltf`))).map(each => [each.getMaterial()!.getName(), each.getMaterial()!.getAlphaMode()]).sort();
+      assert.deepEqual(looks, [["Bark", "OPAQUE"], ["Oak Sprig", "MASK"]], level);
+    }
+
     // What it cannot dress it names.
     await assert.rejects(run("wrong", "Dress Leaves", {}, { Mesh: { glb: join(root, "wall.glb") } }), /Dress Leaves: 'Mesh' has no (material slot|UV map)/);
   } finally {

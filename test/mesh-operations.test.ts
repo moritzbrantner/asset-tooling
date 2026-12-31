@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { MESH_OPERATIONS, MESH_OPERATIONS_SCRIPT_PATH, meshOperations } from "../src/mesh-operations.ts";
+import { carriedMeshes, MESH_OPERATIONS, MESH_OPERATIONS_SCRIPT_PATH, meshOperations } from "../src/mesh-operations.ts";
 
 const packaged = async (relative: string) => new Uint8Array(await readFile(new URL(`../${relative}`, import.meta.url)));
 const digests = async (...listed: Parameters<typeof meshOperations>) =>
@@ -54,4 +54,14 @@ test("editing a module moves the operations that load it, and editing the runner
     assert.deepEqual(await movedBy(`adapters/blender/${module}`), names, module);
   }
   assert.deepEqual(await movedBy(MESH_OPERATIONS_SCRIPT_PATH), ALL);
+});
+
+test("a mesh that lives on whole in a later step is no piece of its own, unless something else takes it too", () => {
+  const node = (group: string, geometry: Record<string, string>) => ({ group, request: { geometry: Object.fromEntries(Object.entries(geometry).map(([input, glb]) => [input, { glb }])) } });
+  const dressed = node("Dress Leaves", { Mesh: "leaves.glb" }), joined = node("Join Plant", { Wood: "wood.glb", Leaves: "dressed.glb" });
+  assert.deepEqual([...carriedMeshes([node("Tree", {}), dressed, joined])].sort(), ["dressed.glb", "leaves.glb", "wood.glb"]);
+  // A scatter places the bare wood as well, so the wood is still a piece.
+  assert.deepEqual([...carriedMeshes([dressed, joined, node("Scatter on Surface", { Instance: "wood.glb" })])].sort(), ["dressed.glb", "leaves.glb"]);
+  // A bake makes another mesh of what it takes, and a starter file has no request.
+  assert.deepEqual([...carriedMeshes([node("Bake Maps", { Detailed: "rock.glb", Mesh: "low.glb" }), {}])], []);
 });

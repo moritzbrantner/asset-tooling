@@ -63,6 +63,8 @@ export type MeshOperationDefinition = {
   modules: Module[]; scans?: Record<string, string>; optional?: string[];
   /** Files of its own beside its module, by the input name it reads them under. */
   files?: Record<string, string>;
+  /** The inputs whose mesh lives on whole in the output, which is then the piece to look at and to deliver. */
+  carries?: string[];
 };
 export const MESH_OPERATIONS: readonly MeshOperationDefinition[] = [
   {
@@ -173,13 +175,40 @@ export const MESH_OPERATIONS: readonly MeshOperationDefinition[] = [
       toggle("Fit Cards", true, "Make every card as wide for its length as its picture is. Without it a leaf is squeezed into the card it gets."),
     ],
     outputs: [mesh("Mesh", "The leaves with their pictures.")],
-    modules: [],
+    modules: [], carries: ["Mesh"],
     files: {
       pictures: `${LEAF_PICTURE_FILES}leaf-pictures.json`,
       ...Object.fromEntries(LEAF_PICTURES.flatMap((name) => [[`${name}-colour`, `${LEAF_PICTURE_FILES}${name}.png`], [`${name}-normal`, `${LEAF_PICTURE_FILES}${name}-normal.png`]])),
     },
   },
+  {
+    name: "Join Plant",
+    operation: "adapters/blender/mesh_operations/join_plant.py",
+    description: "Put a plant's wood and its leaves into one mesh, so that it is placed, scattered and drawn as one piece. Both keep their materials.",
+    inputs: [
+      mesh("Wood", "The wood: Tree's Mesh, or Climbing Stems' Mesh."),
+      mesh("Leaves", "The leaves: Tree's Leaves or Ivy Leaves, dressed or not."),
+    ],
+    outputs: [mesh("Mesh", "The whole plant, with the wood's slots first.")],
+    modules: [], carries: ["Wood", "Leaves"],
+  },
 ];
+
+/**
+ * The meshes of a run that live on whole in a later step's output (`carries`): a tree's plain leaves once they are dressed,
+ * its wood and leaves once they are joined. Given every node with its group and the GLB paths it took, by input, and
+ * returned as those paths. A mesh that another step takes for something else, such as a scatter, is not among them.
+ */
+export function carriedMeshes(nodes: Iterable<{ group?: string; request?: { geometry?: Record<string, { glb: string } | null> } }>): Set<string> {
+  const carries = new Map(MESH_OPERATIONS.map(({ name, carries: inputs = [] }) => [name, inputs]));
+  const carried = new Set<string>(), used = new Set<string>();
+  for (const { group = "", request } of nodes) {
+    for (const [input, given] of Object.entries(request?.geometry ?? {})) {
+      if (given) (carries.get(group)?.includes(input) ? carried : used).add(given.glb);
+    }
+  }
+  return new Set([...carried].filter((path) => !used.has(path)));
+}
 
 /** Triangles and world bounds of a GLB. */
 async function measure(glb: Uint8Array) {
