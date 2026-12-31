@@ -76,8 +76,15 @@ export type SoundBundleRecipe = {
   attenuation?: { minDistance: number; maxDistance: number };
   /** The archives and single files the clips come from, in the descriptor's order. */
   origins: readonly string[];
+  /** Origins that are not in the catalog, by id: the build fetches them. */
+  recordings?: Readonly<Record<string, SoundRecording>>;
   cues: readonly SoundCue[];
 };
+/**
+ * A CC0 recording that stays where it was published. The build fetches it once and checks it, so nothing of it is
+ * stored in a repository. `page` is where the licence can be read.
+ */
+export type SoundRecording = { title: string; author: string; url: string; page: string; sha256: string };
 
 export const kebab = (value: string) => value.replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/[_\s]+/g, "-").toLowerCase();
 /** The catalog source of an archive member: `<archive>.<file name in kebab case>-<extension>`. */

@@ -22,6 +22,7 @@ import {
   cueTag, fadeFrames, loopWindow, loudness, msToFrames, normaliseGain, peakOf, recipeSources, trimWindow,
   type SoundBundleRecipe, type SoundClip, type SoundCue, type SoundLayer, type SoundLoopWindow,
 } from "./sound-bundle.ts";
+import { fetchRecording, recordingMediaType } from "./sound-recordings.ts";
 
 type Json = Record<string, any>;
 const REPOSITORY_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -66,10 +67,18 @@ export async function buildSoundBundle(recipe: SoundBundleRecipe, { outDir, log 
     throw new Error(`${release}: origins must list exactly the archives and files its clips use: ${[...usedOrigins].join(", ")}`);
   }
 
-  log(`decode ${used.length} catalog sources to ${rules.sampleRate} Hz mono (audio.decode@1)`);
+  log(`decode ${used.length} sources to ${rules.sampleRate} Hz mono (audio.decode@1)`);
   const decoded = new Map<string, AssetRef>();
   for (const { id } of used) {
-    const source = (await importAssetCatalogStorageSource({ catalog, storage, sourceId: id, storageRoot: REPOSITORY_ROOT, objectStoreRoot: root })).asset as AssetRef;
+    const recording = recipe.recordings?.[id];
+    let source: AssetRef;
+    if (recording) {
+      const { title, author, page, url, sha256 } = recording, bytes = await fetchRecording(id, recording);
+      records.set(id, { id, title, license: { spdx: "CC0-1.0", evidenceUrl: page }, metadata: { author }, source: { url, sha256, byteLength: bytes.byteLength } });
+      source = (await storeAssetObject(root, { bytes, kind: "audio", mediaType: recordingMediaType(url) })).asset;
+    } else {
+      source = (await importAssetCatalogStorageSource({ catalog, storage, sourceId: id, storageRoot: REPOSITORY_ROOT, objectStoreRoot: root })).asset as AssetRef;
+    }
     decoded.set(id, output(await executeAudioDecodeOperation(root, { parameters: { sampleRate: rules.sampleRate, channels: 1 }, inputs: { source } })));
   }
 

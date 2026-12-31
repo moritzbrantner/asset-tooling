@@ -18,6 +18,7 @@ The bundle owns the clips, their licences and a suggested mix. The game owns pla
 - `release`, `recipeSource` and `descriptorSchema`. The tar, the descriptor and the bundle keys are named after the release.
 - `rules`: the sample rate, the peak target, the onset and tail thresholds, and the fade lengths. `SOUND_RULES` holds the defaults; a bundle overrides what it needs.
 - `origins`: the archives and single files the clips come from. The build fails if the list doesn't match what the clips use.
+- Optional `recordings`: origins that are not in the catalog, by id, each with its title, author, address, licence page and checksum. The build fetches them once into `.artifacts/recordings` ([`src/sound-recordings.ts`](../src/sound-recordings.ts)) and checks them, so a kit elsewhere stores no recording here. They must be CC0 as well.
 - `cues[]`: the cue kind, what it stands for, its game-audio fields (`bus`, `priority`, `maxVoices`, `cooldownMs`, `gainDb`, `pitchJitter`, `spatial`, optional `variants`), its duration range, optional `fades` that override the rules for that cue, an optional `loop`, and its clips.
 - Optional `attenuation`: the distance fade for spatial cues, written to the SoundManifest.
 - Each clip has one or more `layers`: a catalog source, an optional `regionMs` span of it, an `offsetMs` and a rational `gain`.
@@ -56,7 +57,7 @@ The tar is an [`audio-wav-v1`](asset-bundles.md#audio-wav-profile) package. Besi
 
 ## Adding a bundle
 
-1. Register and [promote](catalog.md#promoting-from-a-local-file) the sources. They must be CC0 and free without an account; try Kenney first. Tag each one with the bundle's name and the `sfx.*` tag of every cue that uses it.
+1. Name the sources as `recordings`, or register and [promote](catalog.md#promoting-from-a-local-file) them if several bundles share them. They must be CC0 and free without an account; try Kenney first. Tag each registered one with the bundle's name and the `sfx.*` tag of every cue that uses it.
 2. Write `src/<release>.ts` with the recipe, `scripts/build-<release>.ts` that passes it to `soundBundleCli`, and `releases/<release>.json` with `"lfs": true`.
 3. Add `test/hydrated/<release>.test.ts` using [`test/sound-bundle-checks.ts`](../test/sound-bundle-checks.ts), and `docs/<release>.md` listing every clip with its source.
 4. Mark the release as audio in `review/production-studio/releases.json` and `src/style-conformance-greyhaven.json`.
