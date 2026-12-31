@@ -126,7 +126,6 @@ test("a module in a directory a test names selects that test, not every suite", 
   // src/geometry-nodes.ts names the Geometry Nodes library directory and lists its family modules at runtime.
   for (const file of ["adapters/blender/geometry_nodes/starter.py", "adapters/blender/geometry_nodes/core.py"]) {
     expect(blenderTests([file]).recipes).toEqual(expect.arrayContaining(["test/blender/recipes/geometry-nodes.test.ts"]));
-    expect(blenderTests([file]).crag).toBeUndefined();
   }
 });
 
@@ -175,7 +174,7 @@ test("a review script runs its own kit's suite, or none, and nothing else reads 
   const scripts = readdirSync("adapters/blender").filter((name) => name.endsWith("_review.py")).map((name) => `adapters/blender/${name}`);
   const unread = scripts.filter((script) => !reached.has(script));
   // The whole suite, by the kit's name with or without "kit".
-  for (const [script, suite] of [["siege_castle", "siege-castle"], ["stunt_track", "stunt-track-kit"], ["household_kit", "household-kit"]] as const) {
+  for (const [script, suite] of [["stunt_track", "stunt-track-kit"], ["household_kit", "household-kit"]] as const) {
     expect(unread).toContain(`adapters/blender/${script}_review.py`);
     expect(blenderPlan([`adapters/blender/${script}_review.py`], undefined, SOURCES())).toEqual(blenderPlan([`test/blender/${suite}/suite.json`], undefined, SOURCES()));
   }
@@ -184,7 +183,7 @@ test("a review script runs its own kit's suite, or none, and nothing else reads 
   expect(blenderTests(["adapters/blender/grip_review.py"])).toHaveProperty("anatomical-humans");
   // Only a job its change picks has it in its digest, so a new review picture leaves the other jobs' passes alone.
   const digests = (file: string) => blenderPlan("all").filter((job) => inputFiles(job, undefined, new Map([[file, "100644 0"]]), SOURCES()).length > 0).map((job) => job.name);
-  expect(digests("adapters/blender/siege_castle_review.py")).toEqual(["siege-castle"]);
+  expect(digests("adapters/blender/stunt_track_review.py")).toEqual(["stunt-track-kit"]);
   // The rule holds because no recipe and no release build loads one.
   const builds = sourceClosure(ROLLING_RELEASES.map((release) => release.script), resolve("."));
   expect(unread.filter((script) => builds.includes(script))).toEqual([]);
@@ -264,7 +263,7 @@ test("a split suite runs one job per test file, each named after its file (#1315
   for (const each of oracles) expect(each).toMatchObject({ worldSources: "infinigen", lfs: "" });
   expect(new Set(all.map(({ name }) => name)).size).toBe(all.length);
   // Another suite is one job named after the suite.
-  expect(all.find(({ suite }) => suite === "moss")).toMatchObject({ name: "moss", tests: "test/blender/moss/" });
+  expect(all.find(({ suite }) => suite === "monuments")).toMatchObject({ name: "monuments", tests: "test/blender/monuments/" });
 
   // A change picks only the files that read it: the Town House's measuring code is not the Tree's.
   expect(blenderPlan(["test/blender/oracles/town-house-measure.ts"], undefined, SOURCES()).map(({ name }) => name)).toEqual(["oracles/town-house"]);
@@ -278,17 +277,17 @@ test("a split suite runs one job per test file, each named after its file (#1315
 
 test("one kit's own data runs only that kit's tests (#574)", () => {
   // A suite's suite.json runs that whole suite and no other.
-  expect(blenderTests(["test/blender/moss/suite.json"])).toEqual({ moss: ["test/blender/moss/"] });
+  expect(blenderTests(["test/blender/monuments/suite.json"])).toEqual({ monuments: ["test/blender/monuments/"] });
   // A release file (its runner needs and cost budget) runs the tests that build that release.
-  expect(blenderTests(["releases/ivy.json"])).toEqual({ kits: ["test/blender/kits/ivy.test.ts"] });
-  expect(blenderTests(["releases/river-stones.json"])).toEqual({ "river-stones": ["test/blender/river-stones/"] });
-  const plan = ciPlan(["releases/ivy.json", "test/blender/moss/suite.json"]);
+  expect(blenderTests(["releases/spike-traps.json"])).toEqual({ kits: ["test/blender/kits/spike-traps.test.ts"] });
+  expect(blenderTests(["releases/wolf-den.json"])).toEqual({ "wolf-den": ["test/blender/wolf-den/"] });
+  const plan = ciPlan(["releases/spike-traps.json", "test/blender/monuments/suite.json"]);
   expect(plan.os).toEqual(["ubuntu-latest"]);
   expect(plan["canonical-storage"] || plan["selected-bundle-consumer"] || plan.stability || plan.pages).toBe(false);
 });
 
 test("a pull request builds and loads the releases whose own sources it changed (#691)", () => {
-  expect(ciPlan(["releases/ivy.json"]).releases.map(({ release }) => release)).toEqual(["ivy"]);
+  expect(ciPlan(["releases/spike-traps.json"]).releases.map(({ release }) => release)).toEqual(["spike-traps"]);
   // The files every release shares are left to the publish job's check; so are full runs.
   expect(ciPlan(["bun.lock"]).releases).toEqual([]);
   expect(ciPlan(["scripts/pack-asset-bundle.ts"]).releases).toEqual([]);
@@ -298,13 +297,13 @@ test("a pull request builds and loads the releases whose own sources it changed 
 
 test("a release file the tree no longer holds counts as a change to the release loader", () => {
   expect(blenderTests(["releases/retired-kit.json"])).toEqual(blenderTests(["scripts/release-data.ts"]));
-  expect(Object.keys(blenderTests(["scripts/release-data.ts"]))).toEqual(expect.arrayContaining(["kits", "crag", "moss", "river-stones"]));
+  expect(Object.keys(blenderTests(["scripts/release-data.ts"]))).toEqual(expect.arrayContaining(["kits", "monuments", "wolf-den"]));
 });
 
 test("shared kit code still runs every kit it reaches", () => {
   const kitBundle = blenderTests(["src/kit-bundle.ts"]);
   expect(Object.keys(kitBundle).length).toBeGreaterThan(5);
-  expect(blenderTests(["scripts/report-kit-costs.ts"]).kits).toEqual(expect.arrayContaining(["test/blender/kits/ivy.test.ts", "test/blender/kits/sandstone-kit.test.ts"]));
+  expect(blenderTests(["scripts/report-kit-costs.ts"]).kits).toEqual(expect.arrayContaining(["test/blender/kits/spike-traps.test.ts", "test/blender/kits/gatherables.test.ts"]));
 });
 
 test("a push plans from its own diff, without the pull-request-only jobs", () => {
@@ -317,15 +316,15 @@ test("a push plans from its own diff, without the pull-request-only jobs", () =>
     };
     git("init", "-q");
     mkdirSync(join(repo, "releases"));
-    writeFileSync(join(repo, "releases/ivy.json"), "{}\n");
+    writeFileSync(join(repo, "releases/spike-traps.json"), "{}\n");
     git("add", ".");
     git("commit", "-qm", "before");
     const before = git("rev-parse", "HEAD");
-    writeFileSync(join(repo, "releases/ivy.json"), "{\"changed\": true}\n");
+    writeFileSync(join(repo, "releases/spike-traps.json"), "{\"changed\": true}\n");
     git("commit", "-qam", "after");
     const plan = classify([], { GITHUB_EVENT_NAME: "push", BEFORE: before, GITHUB_SHA: git("rev-parse", "HEAD") }, repo);
     expect(plan.os).toEqual(["ubuntu-latest"]);
-    expect(JSON.parse(plan.blender).include.map(({ tests }: { tests: string }) => tests)).toEqual(["test/blender/kits/ivy.test.ts"]);
+    expect(JSON.parse(plan.blender).include.map(({ tests }: { tests: string }) => tests)).toEqual(["test/blender/kits/spike-traps.test.ts"]);
     expect(plan.skipped).toEqual(SCOPED.filter((job) => job !== "blender-script"));
   } finally {
     rmSync(repo, { recursive: true, force: true });
@@ -416,16 +415,16 @@ test("a Blender job's inputs digest follows the files its tests read, the job's 
   // a day, and each would otherwise make every job run again after the next merge.
   for (const file of [
     "adapters/blender/outpost.py", "test/blender/fortress/suite.json", "test/blender/oracles/tree.test.ts", "src/browser/animation-viewer.ts",
-    "releases/ivy.json", ".github/workflows/pages.yml",
+    "releases/spike-traps.json", ".github/workflows/pages.yml",
   ]) {
     expect(inputsOf(corn, edited(file)).recipes, file).toBe(recipes!);
   }
 
   // A release's data file counts for the job that builds that release, as in the plan, and for no other.
-  const ivy = blenderPlan(["releases/ivy.json"], undefined, SOURCES());
-  expect(ivy.map(({ tests }) => tests)).toEqual(["test/blender/kits/ivy.test.ts"]);
-  expect(inputsOf(ivy, edited("releases/ivy.json")).kits).not.toBe(inputsOf(ivy).kits!);
-  expect(inputsOf(ivy, edited("releases/shooter-sounds.json")).kits).toBe(inputsOf(ivy).kits!);
+  const traps = blenderPlan(["releases/spike-traps.json"], undefined, SOURCES());
+  expect(traps.map(({ tests }) => tests)).toEqual(["test/blender/kits/spike-traps.test.ts"]);
+  expect(inputsOf(traps, edited("releases/spike-traps.json")).kits).not.toBe(inputsOf(traps).kits!);
+  expect(inputsOf(traps, edited("releases/shooter-sounds.json")).kits).toBe(inputsOf(traps).kits!);
 
   // The same suite with other tests is another job; every suite of a full run has a digest of its own.
   const all = inputsOf(blenderPlan("all"));
@@ -475,20 +474,20 @@ test("the planner hands every Blender job its inputs digest, and validate.yml sk
 });
 
 test("a release build's inputs digest follows its own sources and its job's steps, and validate.yml skips and records on it", () => {
-  const ivy = planEntry(rollingRelease("ivy"));
-  const digest = (tracked = BLOBS()) => withReleaseInputs([ivy], undefined, tracked, SOURCES())[0]!.inputs!;
+  const traps = planEntry(rollingRelease("spike-traps"));
+  const digest = (tracked = BLOBS()) => withReleaseInputs([traps], undefined, tracked, SOURCES())[0]!.inputs!;
   const before = digest();
   expect(before).toMatch(/^[0-9a-f]{64}$/);
   for (const file of [
-    "releases/ivy.json", rollingRelease("ivy").script, "package.json", "bun.lock", "adapters/blender/release.json", ".github/workflows/validate.yml",
+    "releases/spike-traps.json", rollingRelease("spike-traps").script, "package.json", "bun.lock", "adapters/blender/release.json", ".github/workflows/validate.yml",
     ".github/actions/build-release/action.yml", "scripts/publish-release.ts", "scripts/check-game-loaders.ts", "scripts/game-loaders/web-check.ts",
     "consumers/mmorpg-native/Cargo.lock", "scripts/install-ffmpeg.ts",
   ]) expect(digest(edited(file)), file).not.toBe(before);
   // Another release, a test and a document change nothing in this build.
-  for (const file of ["releases/moss.json", "test/blender/fortress/suite.json", "docs/cache.md", "adapters/blender/corn.py"]) expect(digest(edited(file)), file).toBe(before);
+  for (const file of ["releases/monuments.json", "test/blender/fortress/suite.json", "docs/cache.md", "adapters/blender/corn.py"]) expect(digest(edited(file)), file).toBe(before);
 
   // Every file that could pick a release is in its digest, so a skipped build could not have been picked by a new change.
-  for (const name of ["ivy", "stunt-track-kit", "greyhaven-nature", "shooter-sounds"]) {
+  for (const name of ["spike-traps", "stunt-track-kit", "monuments", "shooter-sounds"]) {
     const release = rollingRelease(name);
     const covered = new Set(releaseInputFiles(planEntry(release), undefined, BLOBS(), SOURCES()));
     const own = releaseSources(release);
@@ -497,8 +496,8 @@ test("a release build's inputs digest follows its own sources and its job's step
   }
 
   // The planner's output carries the digest; the job looks before it builds and records only as its last step.
-  const [planned] = JSON.parse(classify(["releases/ivy.json"]).releases) as { release: string; inputs: string }[];
-  expect(planned).toMatchObject({ release: "ivy", inputs: before });
+  const [planned] = JSON.parse(classify(["releases/spike-traps.json"]).releases) as { release: string; inputs: string }[];
+  expect(planned).toMatchObject({ release: "spike-traps", inputs: before });
   const workflow = readFileSync(".github/workflows/validate.yml", "utf8").replaceAll("\r\n", "\n");
   const steps = workflow.slice(workflow.indexOf("\n  release-consumer:"), workflow.indexOf("\n  blender-script:")).split(/\n      - /).slice(1);
   const lookup = steps.findIndex((step) => step.includes("id: passed"));
@@ -547,7 +546,7 @@ test("the macOS and Windows check jobs key on the files that pick those platform
   }
   // A kit, a document, the gallery, the catalog and a release run on Linux only, so a merge of one of those in
   // between leaves the other two platforms' passes standing.
-  for (const file of ["adapters/blender/corn.py", "docs/geometry-nodes.md", "src/browser/animation-viewer.ts", "catalog/storage.json", "releases/ivy.json", "test/blender/moss/suite.json"]) {
+  for (const file of ["adapters/blender/corn.py", "docs/geometry-nodes.md", "src/browser/animation-viewer.ts", "catalog/storage.json", "releases/spike-traps.json", "test/blender/monuments/suite.json"]) {
     expect(osPlan([file]), file).toEqual(["ubuntu-latest"]);
     expect(changed(file), file).toEqual([true, false, false]);
   }
@@ -599,10 +598,10 @@ test("a catalog change picks the suites that use the changed entries, not every 
   expect(added.scoped.get(SOURCES_FILE)).toEqual(added.scoped.get(STORAGE)!);
   expect(added.jobs).toEqual([]);
 
-  // The moss kit's scan: the moss suite, whole, and only the suites that use that scan.
+  // The mossy scan: the monuments suite, whole, and only the suites that use that scan.
   const scan = beforeAdding("poly-haven.mossy-rock-diff-2k-jpg");
   const picked = scopedPlan(scan.before, scan.now).jobs;
-  expect(picked.find(({ suite }) => suite === "moss")?.tests).toBe("test/blender/moss/");
+  expect(picked.find(({ suite }) => suite === "monuments")?.tests).toBe("test/blender/monuments/");
   expect(picked.length).toBeLessThan(20);
   expect(picked.map(({ suite }) => suite)).not.toContain("fortress");
 
@@ -632,10 +631,10 @@ test("a job's inputs digest follows the catalog entries it can use, so whatever 
     return Object.keys(current).filter((name) => earlier[name] !== current[name]);
   };
 
-  // The new sound changes no Blender job's digest; the moss scan changes the moss job's and leaves the fortress alone.
+  // The new sound changes no Blender job's digest; the mossy scan changes the monuments job's and leaves the fortress alone.
   expect(moved(beforeAdding("kenney.impact-sounds.footstep-concrete-000-ogg").before)).toEqual([]);
   const scan = moved(beforeAdding("poly-haven.mossy-rock-diff-2k-jpg").before);
-  expect(scan).toContain("moss");
+  expect(scan).toContain("monuments");
   expect(scan).not.toContain("fortress");
 
   // Every tenth stored source in turn: each suite the plan picks for it has a changed digest.

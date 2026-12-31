@@ -61,7 +61,7 @@ The UVs are world-scale per face (horizontal faces map X/Z; the others their hor
 
 ## Levels of detail
 
-Each piece ships `default` (LOD0), `lod1` and `lod2`, built by the same recipe in the same frame, so a consumer swaps them in place. `lod1` drops rubble, decals, bevels, quoins, corbels, slit surrounds, voussoir joints, braces, banner trims and the colour grid, and keeps the silhouette: merlons, buttresses, hoardings, the gatehouse, crowns, roofs and bartizans. `lod2` keeps the main masses, walkable tops, the roof openings, the roofs and the materials. The descriptor uses the greyhaven-nature format (#449, [greyhaven-nature-bundle.md](greyhaven-nature-bundle.md#lod-metadata)): a top-level `lodSelection` and per asset `lods: { boundingSphere, levels[] }`, switching at 60 m and 180 m at a 60° vertical FOV (`FORTRESS_LOD_DISTANCES`).
+Each piece ships `default` (LOD0), `lod1` and `lod2`, built by the same recipe in the same frame, so a consumer swaps them in place. `lod1` drops rubble, decals, bevels, quoins, corbels, slit surrounds, voussoir joints, braces, banner trims and the colour grid, and keeps the silhouette: merlons, buttresses, hoardings, the gatehouse, crowns, roofs and bartizans. `lod2` keeps the main masses, walkable tops, the roof openings, the roofs and the materials. The descriptor uses the greyhaven-nature format (#449, [greyhaven-nature-bundle.md](https://github.com/moenarch-games/kit-nature/blob/main/kits/greyhaven-nature.md#lod-metadata)): a top-level `lodSelection` and per asset `lods: { boundingSphere, levels[] }`, switching at 60 m and 180 m at a 60° vertical FOV (`FORTRESS_LOD_DISTANCES`).
 
 ## Descriptor `fortress-kit-descriptor-v1`
 

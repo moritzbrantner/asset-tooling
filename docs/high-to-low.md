@@ -272,7 +272,7 @@ Two kits from the audit's order, built locally on the managed Blender 5.2.2 (202
 
 Silhouette IoU rises from 0.992 to 0.995. In render-engine the wall is a little further from the source from behind (the bank side, 2.0 → 2.4) and at its end (3.3 → 3.8), where the source has least relief. For the engine numbers a review kit takes the source as full detail ([`engine/`](../review/high-to-low/engine/)). The same triangles look more like the source because the joints' depth, the worn coping and the occlusion now come from geometry 376 times denser. `lod2` stays the recipe's own ([why](greyhaven-masonry.md#high-to-low)).
 
-**The crag's outcrops** ([`crag-kit`](crag-kit.md#object-space-outcrops), the recipe route: `crag.py` calls `bake_level` with its sculpts in its own session). Each rock's sculpt is baked again in object space onto its LOD0's own UVs, shipped beside the tangent-space levels as `default.baked` and `lod1.baked`.
+**The crag's outcrops** ([`crag-kit`](https://github.com/moenarch-games/kit-nature/blob/main/kits/crag-kit.md#object-space-outcrops), the recipe route: `crag.py` calls `bake_level` with its sculpts in its own session). Each rock's sculpt is baked again in object space onto its LOD0's own UVs, shipped beside the tangent-space levels as `default.baked` and `lod1.baked`.
 
 ![buttress-1 in EEVEE: its 2.6 M-triangle sculpt, its 1,998-triangle LOD0, and LOD0 with the object-space map](../review/high-to-low/crag.kit.outcrop-buttress-1.object.material.jpg)
 

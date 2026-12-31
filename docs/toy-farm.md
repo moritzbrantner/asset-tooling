@@ -61,7 +61,7 @@ Metres, one tile is 1 m, +Y up, fronts look along +Z. The origin is the middle o
 
 ## Animals
 
-The [animal animation kit](animal-animations.md)'s cow and hen are painted after nature and stand oddly beside toy people. These are the toys: big heads, short legs, flat colours. They are on that kit's skeleton profiles, joint for joint, and their clips come from its gait tables and behaviours, planned for the toys' own legs. So the same names, the same catalogue and the same rules apply: what the build measures there (a planted foot that slides, a wrong speed, an open loop) fails the build here too.
+The [animal animation kit](https://github.com/moenarch-games/kit-characters/blob/main/kits/animal-animations.md)'s cow and hen are painted after nature and stand oddly beside toy people. These are the toys: big heads, short legs, flat colours. They are on that kit's skeleton profiles, joint for joint, and their clips come from its gait tables and behaviours, planned for the toys' own legs. So the same names, the same catalogue and the same rules apply: what the build measures there (a planted foot that slides, a wrong speed, an open loop) fails the build here too.
 
 | Animal | Looks (meshes `<animal>.<look>`) | Triangles | Height |
 | --- | --- | --- | --- |

@@ -17,7 +17,7 @@ import {
   PINES_DESCRIPTOR_ATTACHMENT, PINES_IMPOSTOR_MATERIAL, PINES_MATERIALS, PINES_RELEASE, PINE_IMPOSTOR_DISTANCE, PINE_LOD_DISTANCES, PINE_PIECES, PINE_SCATTER, PINE_SCATTER_TRIANGLES, PINE_TREES, PINE_TRIANGLES,
   PINE_INDIVIDUALS, buildGreyhavenPines, createPineSpec, pineImpostorParameters, pineIndividuals, pineKey, pineVariants, readPinesManifest,
 } from "../../../scripts/build-greyhaven-pines.ts";
-import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
+import { kitCost } from "../../../scripts/report-kit-costs.ts";
 import { OCTAHEDRAL_IMPOSTOR_SCHEMA } from "../../../src/impostor.js";
 const isTree = (piece: string) => (PINE_TREES as readonly string[]).includes(piece);
 
@@ -77,7 +77,6 @@ test("the recipe builds a verified kit on two atlases within its limits", {
     assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 4 + 3 * PINE_TREES.length * PINE_INDIVIDUALS - (PINE_INDIVIDUALS - 1));
     const cost = await kitCost(built.bundleDir);
     assert.deepEqual(cost.materials, [...PINES_MATERIALS, PINES_IMPOSTOR_MATERIAL].sort());
-    assert.deepEqual(kitBudgetViolations(cost, KIT_BUDGETS[PINES_RELEASE]!), []);
 
     const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, pineKey(PINE_PIECES[0]), "default", PINES_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
     assert.equal(descriptor.assets.length, PINE_TREES.length * PINE_INDIVIDUALS + PINE_SCATTER.length);

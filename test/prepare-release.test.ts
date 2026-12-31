@@ -47,16 +47,9 @@ describe("prepare-release", () => {
 
   test("the committed consumer list lets Renovate move every Zoo pin", async () => {
     const consumers = await loadConsumers();
-    for (const release of ["zoo-scenery", "procedural-materials"]) {
+    for (const release of ["procedural-materials"]) {
       expect(findConsumers(consumers, release).renovate.map((c) => c.repo)).toEqual(["moenarch-games/zoo"]);
     }
-  });
-
-  test("the committed consumer list keeps mmorpg on a version of the generic male body and lets arpg read it live", async () => {
-    const found = findConsumers(await loadConsumers(), "humanoid-body-male");
-    expect(found.pinned).toEqual([]);
-    expect(found.renovate.map((c) => c.repo)).toEqual(["moenarch-games/mmorpg"]);
-    expect(found.unpinned.map((c) => c.repo)).toContain("moenarch-games/arpg");
   });
 
   test("rewrites the tar sha256 after its anchor and copies pinned release files", async () => {
