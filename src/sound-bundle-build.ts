@@ -189,7 +189,7 @@ export async function buildSoundBundle(recipe: SoundBundleRecipe, { outDir, log 
   const exportRefPath = path.join(root, ASSET_BUNDLE_REF_FILE);
   await writeFile(exportRefPath, refEntry.bytes);
   const lineage = {
-    recipe: { source: recipe.recipeSource, sha256: sha256Bytes(await readFile(path.join(REPOSITORY_ROOT, recipe.recipeSource))) },
+    recipe: { source: recipe.recipeSource, sha256: sha256Bytes(await readFile(path.join(recipe.recipeRoot ?? REPOSITORY_ROOT, recipe.recipeSource))) },
     provenance: "CC0 catalog sources decoded with FFmpeg, then layered, trimmed, faded or looped, and normalised with the builtin PCM-16 operations",
     release, tar: { sha256: packed.sha256 as string, byteLength: packed.byteLength as number },
     descriptor: descriptorAsset, soundManifest: soundManifestAsset,

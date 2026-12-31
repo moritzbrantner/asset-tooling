@@ -47,7 +47,7 @@ describe("prepare-release", () => {
 
   test("the committed consumer list lets Renovate move every Zoo pin", async () => {
     const consumers = await loadConsumers();
-    for (const release of ["zoo-scenery", "zoo-effects", "zoo-animals"]) {
+    for (const release of ["zoo-scenery", "procedural-materials"]) {
       expect(findConsumers(consumers, release).renovate.map((c) => c.repo)).toEqual(["moenarch-games/zoo"]);
     }
   });

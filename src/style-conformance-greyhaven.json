@@ -9,12 +9,7 @@
       "combat-sounds": "audio only",
       "maps-shortbread": "map tiles, no meshes",
       "combat-effects": "arpg's sprites",
-      "zoo-effects": "the zoo's sprites",
-      "zoo-ambience": "audio only",
-      "zoo-hud": "the zoo's flat icons and HUD frames, no meshes",
-      "zoo-sounds": "audio only",
-      "shooter-sounds": "audio only",
-      "raid-effects": "raid-defense's sprites"
+      "shooter-sounds": "audio only"
     },
     "skip": "[./](collision|clips|wear-masks|impostor-[a-z0-9-]+)$",
     "geometryOnly": {
@@ -23,7 +18,6 @@
       "shooter-combat-robot": "shooter",
       "shooter-robot-locomotion": "shooter",
       "shooter-weapons": "shooter",
-      "zoo-animals": "zoo",
       "zoo-scenery": "zoo"
     }
   },
@@ -88,7 +82,7 @@
       { "class": "effect", "match": "^(spell-effects|strike-effects|reward-effects|feedback-kits)/" },
       { "class": "terrain-material", "match": "^(greyhaven-terrain|procedural-materials)/" },
       { "class": "character", "match": "^(humanoid-|hair-kit|textured-hair-kit|young-residents|resident-clothing|redbrand-kit)" },
-      { "class": "creature", "match": "^(greyhaven-wildlife|greyhaven-farm-animals|greyhaven-ambient-animals|greyhaven-monsters|mounts|zoo-animals|shooter-combat-robot|shooter-robot-locomotion)/" },
+      { "class": "creature", "match": "^(greyhaven-wildlife|greyhaven-farm-animals|greyhaven-ambient-animals|greyhaven-monsters|mounts|shooter-combat-robot|shooter-robot-locomotion)/" },
       { "class": "interactable", "match": "^(gatherables|discoveries)/" },
       { "class": "ground-cover", "match": "^(greyhaven-meadow|greyhaven-forest-floor|greyhaven-marsh-plants|moss|ivy)/|[./-](fern|needle-litter|pebbles)" },
       { "class": "tree", "match": "^greyhaven-(trees|pines)/|[./-](ancient-|tree[./])" },

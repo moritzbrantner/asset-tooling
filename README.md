@@ -96,7 +96,6 @@ As of 2026-12-24, 16 of 79 rolling releases have no active consumer:
 - `gravestones`
 - `greyhaven-marsh-plants`
 - `puzzle-tiles`
-- `raid-effects`
 - `resident-clothing`
 - `reward-effects`
 - `settlement-bridges`
@@ -105,7 +104,6 @@ As of 2026-12-24, 16 of 79 rolling releases have no active consumer:
 - `village-garden`
 - `villagers`
 - `young-residents`
-- `zoo-hud`
 
 Before removing anything, check the uses the register leaves out. These are not games, so a publish does not wait for them:
 
@@ -288,26 +286,6 @@ The [selected-bundle adoption example](examples/selected-bundle/README.md) consu
 [Modular fence pieces](docs/fence-kit.md) supply native end/straight/corner/tee GLBs, declared edge ports with quarter-turn rotation, and a reference layout evaluator for connection checks. The [fence and wall kit](docs/fence-wall-kit.md) (#143) builds rail fences and a stone wall in end, straight, corner, tee and cross pieces. Their ports share one cross-section with an identity, so every joint meets in the same edge loop with matching normals and UVs at any quarter turn. It has a typed manifest, component builds that keep the other pieces when one changes, and a review kit that render-engine draws.
 
 The [household kit](docs/household-kit.md) is a house, its furniture and garden, and a woman and a man with everyday clothes and movements, for Household.
-
-The [Tidefall kit](docs/tidefall-kit.md) is two heroes, two lane soldiers, towers and cores that break and fall, an island and spell effects, each in the colours of two teams, for Tidefall.
-
-The [Arcania board](docs/arcania-board.md) is a tabletop for Arcania: painted miniatures in parts, eighteen beasts and engines with their movements, buildings, wells and a terrace over a gorge, all in colour slots the game paints itself.
-
-The [Levant mounts](docs/levant-mounts.md) are a riding dromedary with an archer's tack and sockets for its rider, for Crusader.
-
-The [undead of the crypt](docs/crypt-undead.md) are three skeletons, an executioner and a hulk with their movements, put together from the figure, garment and arms releases, for ARPG.
-
-The [halls of the crypt](docs/crypt-halls.md) are the stones, slabs, gate, fires and things ARPG lays its dungeon from, for a camera above walls without a roof.
-
-The [field round a siege](docs/siege-field.md) is Siege's country in one small download: Greyhaven's trees, bushes, rocks, reeds and ground at the size a camera above them needs, a camp, a causeway of brushwood and planks, and 32 movements for its people.
-
-The [battle army](docs/battle-army.md) is a levy, a spearman, an archer and a mounted knight with their movements, light enough for battles of thousands, for Medieval.
-
-The [wasteland field](docs/wasteland-field.md) is the land round the wasteland kit's camps: the layers of its ground, what grows and lies about, how its people move, a crow and a dog, for Dustline.
-
-The [country round a railway](docs/railway-country.md) is the land of Railhead: Greyhaven's trees, bushes, reeds and ground thinned for a camera 70 m and farther away, hedges, crops and what stands on a farm.
-
-The [people of a railway](docs/railway-people.md) are sixteen people of 1838 with 21 movements, the animals of a pasture, a cart, barrows and luggage, for Railhead.
 
 [Weapon recipes](docs/weapon-recipes.md) author an original arming sword and heater shield in the [humanlike style](docs/style-humanlike.md), each with a `grip` node at its origin. The [humanoid-sockets-v1](docs/humanoid-sockets.md) descriptor attaches them to the Ranger's hands, back and hip.
 

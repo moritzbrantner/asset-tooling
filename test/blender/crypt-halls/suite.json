@@ -1,9 +1,0 @@
-{
-  "note": "The halls of ARPG's crypt: one Blender run that bakes their atlas from two catalogued scans, and the KTX2 textures.",
-  "timeout": 25,
-  "ktx": true,
-  "lfs": [
-    "assets/canonical/poly-haven.rock-boulder-dry-*/**",
-    "assets/canonical/poly-haven.old-planks-02-diff-*/**"
-  ]
-}

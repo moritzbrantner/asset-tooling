@@ -1,8 +1,0 @@
-{
-  "note": "The land round Dustline's camps: one Blender run, seven catalogued scans as KTX2, and clips and animals from the live releases.",
-  "timeout": 25,
-  "ktx": true,
-  "lfs": [
-    "assets/canonical/poly-haven.*-1k-jpg/**"
-  ]
-}

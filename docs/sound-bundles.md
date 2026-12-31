@@ -5,8 +5,8 @@ A sound bundle is a set of CC0 clips, one-shots or loops, packed as one rolling 
 | Release | Recipe | Consumer |
 | --- | --- | --- |
 | [`combat-sounds`](combat-sounds.md) | [`src/combat-sounds.ts`](../src/combat-sounds.ts) | mmorpg; made for arpg |
-| [`zoo-sounds`](zoo-sounds.md) | [`src/zoo-sounds.ts`](../src/zoo-sounds.ts) | Zoo ([zoo#121](https://github.com/moenarch-games/zoo/issues/121)) |
-| [`zoo-ambience`](zoo-ambience.md) | [`src/zoo-ambience.ts`](../src/zoo-ambience.ts) | made for Zoo: looping beds and music |
+| [`zoo-sounds`](https://github.com/moenarch-games/zoo/blob/main/kits/zoo-sounds.md) | [`kits/zoo-sounds.ts`](https://github.com/moenarch-games/zoo/blob/main/kits/zoo-sounds.ts) | Zoo ([zoo#121](https://github.com/moenarch-games/zoo/issues/121)) |
+| [`zoo-ambience`](https://github.com/moenarch-games/zoo/blob/main/kits/zoo-ambience.md) | [`kits/zoo-ambience.ts`](https://github.com/moenarch-games/zoo/blob/main/kits/zoo-ambience.ts) | made for Zoo: looping beds and music |
 | [`shooter-sounds`](shooter-sounds.md) | [`src/shooter-sounds.ts`](../src/shooter-sounds.ts) | made for Shooter |
 
 The bundle owns the clips, their licences and a suggested mix. The game owns playback, which event plays which cue, voice limits at runtime and spatialisation.

@@ -1,6 +1,0 @@
-{
-  "note": "The Levant mounts: one Blender run that bakes the dromedary and its tack, and the KTX2 textures.",
-  "timeout": 20,
-  "ktx": true,
-  "lfs": []
-}
