@@ -278,7 +278,7 @@ def part_tree(c, title, function, names, kinds, returns, given):
 
 
 def build(c):
-    materials = {name: material(name, rgb) for name, rgb in SLOTS.items()}
+    materials = {name: c.material(name, rgb, .6) for name, rgb in SLOTS.items()}
     return {TABLE: lambda: table(c, materials), CHAIR: lambda: chair(c, materials), BENCH: lambda: bench(c, materials), SOFA: lambda: sofa(c, materials)}
 
 
@@ -365,7 +365,7 @@ def seat_tree(c):
         s.sized("Front Dip", once((0, 1), C_DIP) ** 2 * FRONT_DIP, FRONT_DIP_MIDDLE) * depth,
     )
     built = add(b, "GeometryNodeTransform", {"Geometry": pan, "Translation": b.xyz(0, 0, height)}).outputs["Geometry"]
-    pan = switch(b, s.source["Rounded"], built, rounded(c, b, built, b.min(.5, s.ranged("Seat Rounding", SEAT_ROUND, C_ROUND)) * thickness))
+    pan = b.switch(s.source["Rounded"], built, rounded(c, b, built, b.min(.5, s.ranged("Seat Rounding", SEAT_ROUND, C_ROUND)) * thickness))
 
     # The back stands half the seat's thickness deep in it, where no rounding of the seat uncovers its foot.
     sink, over = thickness * .5, s.ranged("Back Height", BACK_HEIGHT, C_BACK_HEIGHT)
@@ -380,16 +380,16 @@ def seat_tree(c):
         c, b, width, over + sink, slat_width, slat_depth, count, SLAT_SIDES[0] + (SLAT_SIDES[1] - SLAT_SIDES[0]) * square, rail_height,
         (b.min(.5, s.ranged("Rail Edge", RAIL_EDGE, C_RAIL_EDGE)) * slat_depth, corner, corner),
     )
-    slatted = join(b, paint(b, slats, materials["Slats"]), paint(b, rail, materials["Back"]))
+    slatted = b.join(paint(b, slats, materials["Slats"]), paint(b, rail, materials["Back"]))
     panel_depth = s.sized("Panel Thickness", s.bell(PANEL_DEPTH, C_PANEL), PANEL_DEPTH[0])
     panel = panel_back(c, b, width, over + sink, panel_depth, s.sized("Panel Rise", s.bell(PANEL_RISE, C_RISE), PANEL_RISE[0]))
     solid = b.gt(s.chosen("Back", 1 + b.gt(once((0, sum(BACKS)), C_BACK), BACKS[0])), 1.5)
     back = seated(
-        c, b, switch(b, solid, slatted, paint(b, panel, materials["Back"])), rear, width * .5, height - sink, over + sink, s.sized("Back Lean", s.bell(LEAN, C_LEAN), LEAN[0]),
+        c, b, b.switch(solid, slatted, paint(b, panel, materials["Back"])), rear, width * .5, height - sink, over + sink, s.sized("Back Lean", s.bell(LEAN, C_LEAN), LEAN[0]),
         s.placed("Back Curve", s.bell(BACK_CURVE, C_CURVE), BACK_CURVE[0]) * (CURVE * -1) * over,
     )
     # A panel is rounded by a share of its depth; slats and their rail only have their edges broken.
-    back = switch(b, s.source["Rounded"], back, rounded(c, b, back, b.mix(solid, EDGE_BREAK, b.min(.5, s.ranged("Panel Rounding", PANEL_ROUND, C_PANEL_ROUND)) * panel_depth)))
+    back = b.switch(s.source["Rounded"], back, rounded(c, b, back, b.mix(solid, EDGE_BREAK, b.min(.5, s.ranged("Panel Rounding", PANEL_ROUND, C_PANEL_ROUND)) * panel_depth)))
     out = b.add("NodeGroupOutput")
     for name, result in (("Seat", paint(b, pan, materials["Seat"])), ("Back", back), ("Sink", sink), ("Pan", built)):
         b.feed(out.inputs[name], result)
@@ -424,9 +424,9 @@ def chair(c, materials):
         c, b, depth * spread, width * spread, height - sink, s.ranged("Leg Thickness", CHAIR_LEG, C_LEG), 0, s.shifted("Splay", SPLAY, C_SPLAY),
         s.chosen("Stretchers", 1 + b.floor(once((0, STRETCHERS), C_STRETCHERS))) - 1, 1 - s.shifted("Stretcher Height", RAISED, C_RAISED),
     )
-    legs = switch(b, s.source[FITTED], legs, under_seat(c, b, legs, pan, sink))
+    legs = b.switch(s.source[FITTED], legs, under_seat(c, b, legs, pan, sink))
     # Infinigen creases every sharp edge of the whole chair.
-    finished(c, b, s, creased(c, b, join(b, seat, back, paint(b, legs, materials["Chair Legs"]))))
+    finished(c, b, s, creased(c, b, b.join(seat, back, paint(b, legs, materials["Chair Legs"]))))
     return tree
 
 
@@ -474,13 +474,13 @@ def bench(c, materials):
     grid = grid_legs(c, b, long, across, under, s.ranged("Grid Margin", GRID_MARGIN, B_MARGIN), spacing, square)
     pick = once((0, sum(BENCH_BASES)), B_BASE)
     base = s.chosen("Base", 1 + b.gt(pick, BENCH_BASES[0]) + b.gt(pick, BENCH_BASES[0] + BENCH_BASES[1]))
-    stand = switch(b, b.gt(base, 2.5), switch(b, b.gt(base, 1.5), legs, frames), grid)
+    stand = b.switch(b.gt(base, 2.5), b.switch(b.gt(base, 1.5), legs, frames), grid)
     # A grid's legs are mapped in metres, so one that is made shorter is mapped along its new height.
     fitted = under_seat(c, b, stand, pan, sink)
-    stand = switch(b, s.source[FITTED], stand, switch(b, b.gt(base, 2.5), fitted, upright_uv(c, b, fitted, b.gt(under, square))))
+    stand = b.switch(s.source[FITTED], stand, b.switch(b.gt(base, 2.5), fitted, upright_uv(c, b, fitted, b.gt(under, square))))
     # Infinigen creases nothing of a bench as a whole, because it does not subdivide it. For Subdivision the sharp
     # edges are creased as a chair's are.
-    finished(c, b, s, creased(c, b, join(b, seat, back, paint(b, stand, materials["Bench Legs"]))))
+    finished(c, b, s, creased(c, b, b.join(seat, back, paint(b, stand, materials["Bench Legs"]))))
     return tree
 
 
@@ -573,7 +573,7 @@ def sofa(c, materials):
         sized("Seat Crown", once(SEAT_CROWN, O_SEAT_CROWN) + plush * PLUSH_CROWN, centre["Seat Crown"]), sized("Back Crown", once(BACK_CROWN, O_BACK_CROWN) + plush * PLUSH_CROWN, centre["Back Crown"]),
         ranged("Piping Thickness", PIPING, O_PIPING) * piped,
     )
-    whole = join(b, paint(b, body, materials["Sofa Body"]), paint(b, seats, materials["Sofa Seat"]), paint(b, backs, materials["Sofa Back"]), paint(b, cord, materials["Sofa Piping"]))
+    whole = b.join(paint(b, body, materials["Sofa Body"]), paint(b, seats, materials["Sofa Seat"]), paint(b, backs, materials["Sofa Back"]), paint(b, cord, materials["Sofa Piping"]))
     whole = add(b, "GeometryNodeMergeByDistance", {"Geometry": whole, "Distance": WELD}).outputs["Geometry"]
     # Infinigen's sofa has its rear face on X = 0. The groups stand over the origin.
     whole = add(b, "GeometryNodeTransform", {"Geometry": whole, "Translation": b.xyz(depth * -.5, 0, 0)}).outputs["Geometry"]
@@ -635,11 +635,11 @@ def table(c, materials):
         placed("Pedestal Column", COLUMN, S_COLUMN), placed("Pedestal Hollow", HOLLOW, S_HOLLOW), sized("Pedestal Neck", NECK, S_NECK),
     )
     frames = two_frames(c, b, length, depth, under, LEG_LEAST + FRAME * share * shorter, b.gt(chosen("Floor Rail", 1 + b.gt(RAIL, once((0, 1), S_RAIL))), 1.5), FRAME_SPAN, 1)
-    stand = switch(b, b.gt(base, 2.5), switch(b, b.gt(base, 1.5), legs, column), frames)
+    stand = b.switch(b.gt(base, 2.5), b.switch(b.gt(base, 1.5), legs, column), frames)
     # Infinigen creases a base's sharp edges and leaves the top's alone: its loops are what keeps the slab's shape.
     stand = creased(c, b, stand)
 
-    finished(c, b, s, join(b, paint(b, slab, materials["Table Top"]), paint(b, stand, materials["Table Base"])))
+    finished(c, b, s, b.join(paint(b, slab, materials["Table Top"]), paint(b, stand, materials["Table Base"])))
     return tree
 
 
@@ -718,9 +718,7 @@ def finished(c, b, s, geometry):
         finer = add(b, "GeometryNodeTransform", {"Geometry": finer, "Scale": b.xyz(*[s.value("Scale")] * 3)}).outputs["Geometry"]
     lowest = add(b, "GeometryNodeAttributeStatistic", {"Geometry": finer, "Attribute": b.split(b.position())[2]}, data_type="FLOAT", domain="POINT")
     stood = add(b, "GeometryNodeSetPosition", {"Geometry": finer, "Offset": b.xyz(0, 0, -c.F(b, lowest.outputs["Min"]))}).outputs["Geometry"]
-    b.feed(b.add("NodeGroupOutput").inputs["Mesh"], clean(b, shaded(c, b, stood), "furniture_*"))
-
-
+    b.feed(b.add("NodeGroupOutput").inputs["Mesh"], b.clean(shaded(c, b, stood), "furniture_*"))
 
 
 @part("geometry", "number")
@@ -975,7 +973,7 @@ def sofa_frame(
     _, _, z = b.split(b.position())
     right = add(b, "GeometryNodeSetPosition", {"Geometry": right, "Offset": b.xyz(0, b.min(z - arm_high, 0) * slope, 0)}).outputs["Geometry"]
     left = add(b, "GeometryNodeFlipFaces", {"Mesh": add(b, "GeometryNodeTransform", {"Geometry": right, "Scale": (1, -1, 1)}).outputs["Geometry"]}).outputs["Mesh"]
-    return join(b, under, behind, right, left), seats, backs, join(b, seat_cord, back_cord)
+    return b.join(under, behind, right, left), seats, backs, b.join(seat_cord, back_cord)
 
 
 @part("numbers", "number", "number", "number", "numbers", returns=("geometry", "geometry"))
@@ -997,7 +995,7 @@ def cushion(c, b, size, radius, crown, piping, anchor):
     lift = b.cos(x / size[0] * math.pi) * b.cos(y / size[1] * math.pi) * crown * b.gt(b.abs(z), boxing * .5 - ON_SIDE)
     body = add(b, "GeometryNodeSetPosition", {"Geometry": body, "Offset": b.xyz(0, 0, b.math("SIGN", z) * lift)}).outputs["Geometry"]
     # The cord is swept along the seams. It is no part of the cushion's surface, so it has no crease to pass on.
-    rims = clean(b, add(b, "GeometryNodeMeshToCurve", {"Mesh": body, "Selection": seam}).outputs["Curve"], "furniture_crease")
+    rims = b.clean(add(b, "GeometryNodeMeshToCurve", {"Mesh": body, "Selection": seam}).outputs["Curve"], "furniture_crease")
     ring = add(b, "GeometryNodeCurvePrimitiveCircle", {"Resolution": PIPING_SIDES, "Radius": piping * PIPING_WIDER}, mode="RADIUS").outputs["Curve"]
     cord = add(b, "GeometryNodeSwitch", {"Switch": piped, "True": add(b, "GeometryNodeCurveToMesh", {"Curve": rims, "Profile Curve": ring}).outputs["Mesh"]}, input_type="GEOMETRY").outputs["Output"]
     move = b.xyz(*(extent * .5 - extent * share for extent, share in zip(size, anchor)))
@@ -1030,7 +1028,7 @@ def sofa_arm(c, b, half, length, thick, high, kind, flare, sweep_, crease, body_
     across = curved(c, b, flare, ranged_to(c, b, z, (FLARE_MAP[0][0], high), FLARE_MAP[1]), FLARE_CURVE)
     along = curved(c, b, sweep_, ranged_to(c, b, x, *SWEEP_MAP), SWEEP_CURVE)
     angular = add(b, "GeometryNodeSetPosition", {"Geometry": slab, "Offset": b.xyz(0, across * (y - half), along * z)}).outputs["Geometry"]
-    return switch(b, b.gt(kind, 2.5), switch(b, b.gt(kind, 1.5), square, join(b, roll, square)), angular)
+    return b.switch(b.gt(kind, 2.5), b.switch(b.gt(kind, 1.5), square, b.join(roll, square)), angular)
 
 
 def ranged_to(c, b, value, source, target):
@@ -1097,7 +1095,7 @@ def pedestal(c, b, height, top, foot, column, hollow, neck):
     lid = add(b, "GeometryNodeCurvePrimitiveLine", {"Start": b.xyz(0, height, 0), "End": b.xyz(top, height, 0)}).outputs["Curve"]
     sole = add(b, "GeometryNodeCurvePrimitiveLine", {"Start": b.xyz(foot, 0, 0), "End": (0, 0, 0)}).outputs["Curve"]
     # The outline's X is added to the radius of the circle it is turned round, which is 1.
-    outline = add(b, "GeometryNodeTransform", {"Geometry": join(b, lid, body, sole), "Translation": (-1, 0, 0), "Scale": (1 / RING_SHRINK, -1, 1)}).outputs["Geometry"]
+    outline = add(b, "GeometryNodeTransform", {"Geometry": b.join(lid, body, sole), "Translation": (-1, 0, 0), "Scale": (1 / RING_SHRINK, -1, 1)}).outputs["Geometry"]
     circle = add(b, "GeometryNodeCurvePrimitiveCircle", {"Resolution": TURNS, "Radius": 1}, mode="RADIUS").outputs["Curve"]
     return add(b, "GeometryNodeMergeByDistance", {"Geometry": sweep(c, b, circle, outline, False), "Distance": 1e-5}).outputs["Geometry"]
 
@@ -1226,7 +1224,7 @@ def slab(c, b, sheet, offset):
     }, data_type="FLOAT2", domain="CORNER").outputs["Geometry"]
     # The sheet stays where it was as one face of the solid; what was pulled out of it is turned to face outwards.
     turned = add(b, "GeometryNodeFlipFaces", {"Mesh": sides}).outputs["Mesh"]
-    return add(b, "GeometryNodeMergeByDistance", {"Geometry": join(b, sheet, turned), "Distance": 1e-5}).outputs["Geometry"]
+    return add(b, "GeometryNodeMergeByDistance", {"Geometry": b.join(sheet, turned), "Distance": 1e-5}).outputs["Geometry"]
 
 
 def polygon(c, b, width, aspect, fillet):
@@ -1276,7 +1274,7 @@ def standing(c, b, places, leg, height, splay, stretcher=None, step=None, drop=N
     # Crossing rails would each be built twice, once from either end: the first half of the legs start them.
     across = b.math("COMPARE", count / step, 2, .001)
     wanted = (1 - across * (1 - b.math("LESS_THAN", b.index(), b.floor(count / 2)))) * b.gt(far, 1e-6)
-    return join(b, realized(b, starts, stretcher, level, b.xyz(1, 1, far), wanted), legs)
+    return b.join(realized(b, starts, stretcher, level, b.xyz(1, 1, far), wanted), legs)
 
 
 def sweep(c, b, rail, profile, caps):
@@ -1338,10 +1336,6 @@ def either(c, b, condition, no, yes):
     return c.F(b, add(b, "GeometryNodeSwitch", {"Switch": condition, "False": no, "True": yes}, input_type="FLOAT").outputs["Output"])
 
 
-def switch(b, condition, no, yes):
-    return add(b, "GeometryNodeSwitch", {"Switch": condition, "False": no, "True": yes}, input_type="GEOMETRY").outputs["Output"]
-
-
 def paint(b, geometry, slot):
     """Blender's own cube and realized instances bring an empty material slot along: that one becomes the part's. A
     mesh without a slot gets one. `slot` is a material, or the socket a group is handed one through."""
@@ -1359,28 +1353,3 @@ def shaded(c, b, geometry):
     turn = c.F(b, b.add("GeometryNodeInputMeshEdgeAngle").outputs["Unsigned Angle"])
     faces = add(b, "GeometryNodeSetShadeSmooth", {"Mesh": geometry, "Shade Smooth": True}, domain="FACE").outputs["Mesh"]
     return add(b, "GeometryNodeSetShadeSmooth", {"Mesh": faces, "Shade Smooth": b.gt(math.radians(SHARP), turn)}, domain="EDGE").outputs["Mesh"]
-
-
-def join(b, *parts):
-    made = b.add("GeometryNodeJoinGeometry")
-    for part in reversed(parts):  # a later link comes first in the joined geometry
-        b.feed(made.inputs["Geometry"], part)
-    return made.outputs["Geometry"]
-
-
-def clean(b, geometry, pattern):
-    made = b.add("GeometryNodeRemoveAttribute")
-    b.feed(made.inputs["Geometry"], geometry)
-    made.inputs["Pattern Mode"].default_value = "Wildcard"
-    made.inputs["Name"].default_value = pattern
-    return made.outputs["Geometry"]
-
-
-def material(name, rgb):
-    made = bpy.data.materials.new(name)
-    made.diffuse_color = (*rgb, 1)
-    if made.node_tree:
-        shader = made.node_tree.nodes["Principled BSDF"]
-        shader.inputs["Base Color"].default_value = made.diffuse_color
-        shader.inputs["Roughness"].default_value = .6
-    return made

@@ -70,8 +70,6 @@ volcano.
 """
 import math
 
-import bpy
-
 FAMILY = "landforms"
 RIVER, CANYON, VOLCANO = "River", "Canyon", "Volcano"
 GROUPS = (RIVER, CANYON, VOLCANO)
@@ -249,17 +247,6 @@ def normal(b, slot_a, slot_b):
     return radius * b.cos(b.seeded(0, 2 * math.pi, slot_b, index=0))
 
 
-def material(name, colour):
-    """One plain material, so a viewer shows the part. Rock Field and the bakes put their own in its place."""
-    made = bpy.data.materials.new(name)
-    made.diffuse_color = (*colour, 1)
-    if made.node_tree:
-        shader = made.node_tree.nodes["Principled BSDF"]
-        shader.inputs["Base Color"].default_value = made.diffuse_color
-        shader.inputs["Roughness"].default_value = .91
-    return made
-
-
 def raise_sheet(c, b, mesh, x, y, relief, source, parts):
     """Fit `relief` to Height from the lowest point, shade it flat or smooth and give each part its material. `parts`
     are (name, colour, select): the first is the whole sheet, with no `select`, and each later one takes the faces
@@ -275,7 +262,7 @@ def raise_sheet(c, b, mesh, x, y, relief, source, parts):
     for name, colour, select in parts:
         paint = b.add("GeometryNodeSetMaterial")
         b.feed(paint.inputs["Geometry"], geometry)
-        paint.inputs["Material"].default_value = material(name, colour)
+        paint.inputs["Material"].default_value = c.material(name, colour, .91)
         if select is not None:
             b.feed(paint.inputs["Selection"], select(share))
         geometry = paint.outputs["Geometry"]

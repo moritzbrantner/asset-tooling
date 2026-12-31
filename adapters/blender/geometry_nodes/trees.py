@@ -13,8 +13,6 @@ The other proportions are those measured on Modular Tree's output in test/blende
 """
 import math
 
-import bpy
-
 FAMILY = "trees"
 TREE = "Tree"
 GROUPS = (TREE,)
@@ -112,7 +110,7 @@ def build(c):
     c.socket(tree, "Mesh", "OUTPUT", "NodeSocketGeometry", "The wood, standing at the origin: one surface where limbs are joined, a closed tube for every other limb. One material slot, Bark, and the UV map UVMap: U goes once round a limb, V along it, as long as the limb is thick round. Point attribute: level, 0 for the trunk.")
     c.socket(tree, "Foliage", "OUTPUT", "NodeSocketGeometry", "Points on the bark of the last level's limbs and of every limb thinner than Foliage Radius, from each limb's foot on. surface_normal is where a leaf points, direction where the limb goes, radius the limb's. away is which way the parent's bark looks at a limb's foot, and zero at every other point.")
     c.socket(tree, "Leaves", "OUTPUT", "NodeSocketGeometry", "Leaf cards on the points of Foliage: flat, of two triangles each, with their stalks on the points. One material slot, Leaf, and the UV map UVMap: U goes across a leaf, V from its stalk to its tip.")
-    bark_material, leaf_material = material(BARK, BARK_COLOUR), material(LEAF, LEAF_COLOUR)
+    bark_material, leaf_material = c.material(BARK, BARK_COLOUR, .8), c.material(LEAF, LEAF_COLOUR, .8)
     b = c.Builder(tree)
     source = b.add("NodeGroupInput").outputs
     b.seed = source["Seed"]
@@ -123,7 +121,7 @@ def build(c):
     root = b.add("GeometryNodePoints")
     root.inputs["Count"].default_value = 1
     root = b.store(starts(b, root.outputs[0], b.xyz(0, 0, 1), value("Height"), value("Trunk Radius")), "tree_sides", value("Sides"))
-    levels = zone(b, value("Levels") + 1, {"Starts": root, "Wood": None, "Foliage": None})
+    levels = b.zone(value("Levels") + 1, {"Starts": root, "Wood": None, "Foliage": None})
     level = levels.step
     trunk = b.gt(.5, level)
     joints = value("Joints")
@@ -150,7 +148,7 @@ def build(c):
     parts = b.max(1, b.min(MOST_PARTS, nearest(detail / ring)))  # of a hole in this level's limbs
 
     # A level's limbs, then their forks, then the forks' forks.
-    forks = zone(b, 1 + (1 - trunk) * FORKS, {"Starts": levels.inside["Starts"], "Limbs": None, "Roots": None})
+    forks = b.zone(1 + (1 - trunk) * FORKS, {"Starts": levels.inside["Starts"], "Limbs": None, "Roots": None})
     # Fields that the rest of the level reads too: what comes out of a part in this zone stays in it.
     limb, length, thick = (b.attribute(name) for name in ("tree_limb", "tree_length", "tree_thick"))
     rings, kept, at = b.attribute("tree_rings"), b.attribute("tree_kept"), b.attribute("tree_ring")
@@ -199,11 +197,11 @@ def build(c):
         b.feed(onto.inputs["Selection"], on_bark_too)
         rim = b.store(b.store(b.store(onto.outputs["Geometry"], "tree_ring", .5), "radius", b.max(THINNEST, thick)), "tree_v", b.attribute("tree_v0"))
         curves = b.add("GeometryNodePointsToCurves")
-        b.feed(curves.inputs["Points"], join(b, points, rim))
+        b.feed(curves.inputs["Points"], b.join(rim, points))
         b.feed(curves.inputs["Curve Group ID"], limb)
         b.feed(curves.inputs["Weight"], at)
-        forks.out("Limbs", join(b, forks.inside["Limbs"], curves.outputs[0]))
-        forks.out("Roots", join(b, forks.inside["Roots"], begun))
+        forks.out("Limbs", b.join(curves.outputs[0], forks.inside["Limbs"]))
+        forks.out("Roots", b.join(begun, forks.inside["Roots"]))
     # Forks, as Modular Tree's BranchFunction splits a limb (grow_node_once and get_split_direction, ported under the
     # licence above). Every ring that grows another may split, with the same chance per metre. The split starts
     # somewhere between that ring and the next and is as long as the limb has left from the next ring on.
@@ -453,7 +451,7 @@ def build(c):
         b.feed(made.inputs["Switch"], joined)
         b.feed(made.inputs["False"], skinned)
         b.feed(made.inputs["True"], left_out.outputs["Geometry"])
-        levels.out("Wood", join(b, levels.inside["Wood"], b.store(made.outputs["Output"], "level", level, "INT")))
+        levels.out("Wood", b.join(b.store(made.outputs["Output"], "level", level, "INT"), levels.inside["Wood"]))
 
     with b.part("trees.Next Starts", "The next level's starts, with their direction, length and radius."):
         sunk = b.min(bark / b.max(.3, b.sin(angle)), b.max(0, far - trunk * bark * CHILD * b.sin(angle)) / b.max(.1, b.cos(angle)))
@@ -490,7 +488,7 @@ def build(c):
         spots = b.store(spots, "direction", here, "FLOAT_VECTOR")
         outward = b.attribute("surface_normal", vector=True)
         flat = b.vmath("NORMALIZE", outward - here * b.vmath("DOT_PRODUCT", outward, here))
-        levels.out("Foliage", join(b, levels.inside["Foliage"], b.set_position(spots, b.position() + flat * b.attribute("radius"))))
+        levels.out("Foliage", b.join(b.set_position(spots, b.position() + flat * b.attribute("radius")), levels.inside["Foliage"]))
     leaves = levels.result["Foliage"]
 
     # Leaf cards: as many on each point as are asked for, each one face with its stalk on the point. It is laid as the
@@ -548,7 +546,7 @@ def build(c):
         b.feed(weld.inputs["Geometry"], levels.result["Wood"])
         b.feed(weld.inputs["Selection"], b.gt(b.attribute("tree_weld"), .5))
         weld.inputs["Distance"].default_value = WELD
-        passes = zone(b, joined * SMOOTH_PASSES, {"Wood": weld.outputs["Geometry"]})
+        passes = b.zone(joined * SMOOTH_PASSES, {"Wood": weld.outputs["Geometry"]})
         ends, both = b.add("GeometryNodeInputMeshEdgeVertices"), b.add("GeometryNodeFieldOnDomain", data_type="FLOAT_VECTOR", domain="EDGE")
         b.feed(both.inputs["Value"], c.V(b, ends.outputs["Position 1"]) + c.V(b, ends.outputs["Position 2"]))
         passes.out("Wood", b.set_position(passes.inside["Wood"], b.mix(b.attribute("tree_ease") * joints, b.position(), c.V(b, both.outputs["Value"]) - b.position())))
@@ -557,32 +555,12 @@ def build(c):
         b.feed(wood.inputs["False"], levels.result["Wood"])
         b.feed(wood.inputs["True"], passes.result["Wood"])
         smooth = b.add("GeometryNodeSetShadeSmooth", domain="FACE")
-        b.feed(smooth.inputs["Geometry"], clean(b, wood.outputs["Output"]))
+        b.feed(smooth.inputs["Geometry"], b.clean(wood.outputs["Output"], "tree_*"))
     out = b.add("NodeGroupOutput")
     b.feed(out.inputs["Mesh"], smooth.outputs["Geometry"])
-    b.feed(out.inputs["Foliage"], clean(b, leaves))
-    b.feed(out.inputs["Leaves"], clean(b, cards))
+    b.feed(out.inputs["Foliage"], b.clean(leaves, "tree_*"))
+    b.feed(out.inputs["Leaves"], b.clean(cards, "tree_*"))
     return {TREE: tree}
-
-
-class zone:
-    """A repeat zone that carries geometries: `inside` within it, `out` to hand one on, `result` after it."""
-
-    def __init__(self, b, iterations, items):
-        self.b, start, self.end = b, b.add("GeometryNodeRepeatInput"), b.add("GeometryNodeRepeatOutput")
-        start.pair_with_output(self.end)
-        self.end.repeat_items.clear()
-        for name, first in items.items():
-            self.end.repeat_items.new("GEOMETRY", name)
-            if first is not None:
-                b.feed(start.inputs[name], first)
-        b.feed(start.inputs["Iterations"], iterations)
-        self.inside = {name: start.outputs[name] for name in items}
-        self.result = {name: self.end.outputs[name] for name in items}
-        self.step = type(b.const(0))(b, start.outputs["Iteration"])
-
-    def out(self, name, geometry):
-        self.b.feed(self.end.inputs[name], geometry)
 
 
 def starts(b, points, way, length, thick, sunk=0, grown=0, span=0, foot=0, out=None):
@@ -594,17 +572,6 @@ def starts(b, points, way, length, thick, sunk=0, grown=0, span=0, foot=0, out=N
                               ("tree_grown", grown, "FLOAT"), ("tree_span", span, "FLOAT"), ("tree_foot", foot, "FLOAT")):
         points = b.store(points, name, field, kind)
     return points
-
-
-def material(name, rgb):
-    """A material of one plain colour, for a slot."""
-    made = bpy.data.materials.new(name)
-    made.diffuse_color = (*rgb, 1)
-    if made.node_tree:
-        shader = made.node_tree.nodes["Principled BSDF"]
-        shader.inputs["Base Color"].default_value = made.diffuse_color
-        shader.inputs["Roughness"].default_value = .8
-    return made
 
 
 def before(b, field, group):
@@ -653,18 +620,3 @@ def along(b, limbs, metres, kind, field, output):
     b.feed(made.inputs["Length"], metres + b.attribute("tree_sunk"))
     b.feed(made.inputs["Curve Index"], b.attribute("tree_limb"))
     return made.outputs[output]
-
-
-def join(b, one, other):
-    made = b.add("GeometryNodeJoinGeometry")
-    for part in (one, other):
-        b.feed(made.inputs["Geometry"], part)
-    return made.outputs["Geometry"]
-
-
-def clean(b, geometry):
-    made = b.add("GeometryNodeRemoveAttribute")
-    b.feed(made.inputs["Geometry"], geometry)
-    made.inputs["Pattern Mode"].default_value = "Wildcard"
-    made.inputs["Name"].default_value = "tree_*"
-    return made.outputs["Geometry"]

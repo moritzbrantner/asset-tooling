@@ -30,8 +30,6 @@ The ported code is under this licence (licenses/treegen-studio-MIT.txt, THIRD_PA
 """
 import math
 
-import bpy
-
 FAMILY = "climbers"
 STEMS, IVY = "Climbing Stems", "Ivy Leaves"
 GROUPS = (STEMS, IVY)
@@ -81,7 +79,7 @@ CARD = .54  # half the width of a card, as TreeGen Studio cuts its leaf cards
 
 
 def build(c):
-    paints = {name: material(name, rgb) for name, rgb in COLOURS.items()}
+    paints = {name: c.material(name, rgb, .6) for name, rgb in COLOURS.items()}
     return {STEMS: lambda: stems(c, paints[WOOD]), IVY: lambda: ivy(c, paints[LEAF], paints[WOOD])}
 
 
@@ -123,7 +121,7 @@ def stems(c, bark):
     b.feed(foot.inputs["Position"], source["Foot"])
     given = b.add("GeometryNodeAttributeDomainSize", component="POINTCLOUD")
     b.feed(given.inputs["Geometry"], source["Feet"])
-    feet = switch(b, b.gt(c.F(b, given.outputs["Point Count"]), .5), foot.outputs["Points"], source["Feet"])
+    feet = b.switch(b.gt(c.F(b, given.outputs["Point Count"]), .5), foot.outputs["Points"], source["Feet"])
     at = b.position()
     beside = b.max(b.gt(proximity(c, b, surface, at)[1], FIND_ON), b.gt(b.split(faces(surface, at))[2], LEVEL))
     looks = at + up * (beside * FIND_UP)
@@ -153,7 +151,7 @@ def stems(c, bark):
     ):
         tips = b.store(tips, name, field, kind)
 
-    levels = zone(b, value("Levels") + 1, {"Tips": tips, "Trail": None})
+    levels = b.zone(value("Levels") + 1, {"Tips": tips, "Trail": None})
     level = levels.step
     tips = levels.inside["Tips"]
     hand = b.gt(.5, b.seeded(0, 1, S_HAND, b.attribute("climb_id"))) * 2 - 1
@@ -163,7 +161,7 @@ def stems(c, bark):
     limits = b.add("GeometryNodeAttributeStatistic", data_type="FLOAT", domain="POINT")
     b.feed(limits.inputs["Geometry"], tips)
     b.feed(limits.inputs["Attribute"], b.attribute("climb_limit"))
-    steps = zone(b, b.math("CEIL", c.F(b, limits.outputs["Max"]) / STEP), {"Tips": tips, "Trail": join(b, levels.inside["Trail"], tips)})
+    steps = b.zone(b.math("CEIL", c.F(b, limits.outputs["Max"]) / STEP), {"Tips": tips, "Trail": b.join(levels.inside["Trail"], tips)})
     number_ = steps.step + 1
     grown, trail = grow_step(c, b, surface, up, steps.inside["Tips"], steps.inside["Trail"], number_, spread_, branching, level, value("Levels"))
     steps.out("Tips", grown)
@@ -224,13 +222,13 @@ def stems(c, bark):
     thin = b.add("GeometryNodeDeleteGeometry", domain="POINT")
     b.feed(thin.inputs["Geometry"], curves)
     b.feed(thin.inputs["Selection"], b.gt(b.modulo(nth, 2), .5) * b.gt(long - 1.5, nth))
-    curves = clean(b, thin.outputs["Geometry"])
+    curves = b.clean(thin.outputs["Geometry"], "climb_*")
 
     main = b.gt(.5, b.attribute("level"))
     parts = b.add("GeometryNodeSeparateGeometry", domain="CURVE")
     b.feed(parts.inputs["Geometry"], curves)
     b.feed(parts.inputs["Selection"], main)
-    wood = join(b, tube(c, b, parts.outputs["Selection"], value("Sides"), bark), tube(c, b, parts.outputs["Inverted"], b.max(3, value("Sides") - 2), bark))
+    wood = b.join(tube(c, b, parts.outputs["Selection"], value("Sides"), bark), tube(c, b, parts.outputs["Inverted"], b.max(3, value("Sides") - 2), bark))
     out = b.add("NodeGroupOutput")
     b.feed(out.inputs["Stems"], curves)
     b.feed(out.inputs["Mesh"], wood)
@@ -294,7 +292,7 @@ def grow_step(c, b, surface, up, tips, trail, number, spread_, branching, level,
     tips = b.set_position(tips, to)
     tips = b.store(tips, "climb_step", number)
     tips = b.store(tips, "climb_shoot", b.gt(0, b.attribute("climb_next")) * b.gt(levels - .5, level))
-    trail = join(b, trail, tips)
+    trail = b.join(trail, tips)
     # The next side shoot leaves on the other side.
     shoots, hand = b.attribute("climb_shoot"), b.attribute("climb_hand")
     every = b.seeded(*SHOOT_EVERY, S_EVERY, own * BITS + number) * (1 + level * .5) / branching
@@ -362,8 +360,8 @@ def ivy(c, green, bark):
     b.feed(lies.inputs["Secondary Axis"], vec("direction"))
     own = b.add("GeometryNodeAttributeDomainSize", component="MESH")
     b.feed(own.inputs["Geometry"], source["Leaf"])
-    blade = switch(b, source["Cards"], lobed(c, b, green), card(c, b, green))
-    blade = switch(b, b.gt(c.F(b, own.outputs["Face Count"]), .5), blade, source["Leaf"])
+    blade = b.switch(source["Cards"], lobed(c, b, green), card(c, b, green))
+    blade = b.switch(b.gt(c.F(b, own.outputs["Face Count"]), .5), blade, source["Leaf"])
     leaves = placed(b, b.set_position(points, b.position() + vec("ivy_stalk")), blade, lies.outputs["Rotation"], b.attribute("size"))
 
     # A stalk is a tube of three sides from the stem to the leaf.
@@ -375,10 +373,10 @@ def ivy(c, green, bark):
     b.feed(stands.inputs["Vector"], vec("ivy_stalk"))
     thick = b.attribute("size") * .006 + .0007
     stalks = placed(b, points, stick, stands.outputs["Rotation"], b.xyz(thick, thick, b.vmath("LENGTH", vec("ivy_stalk"))))
-    stalks = switch(b, value("Stalks") * b.gt(value("Stalk"), 0), None, stalks)
+    stalks = b.switch(value("Stalks") * b.gt(value("Stalk"), 0), None, stalks)
     result = b.add("NodeGroupOutput")
-    b.feed(result.inputs["Mesh"], bare_mesh(b, join(b, leaves, stalks)))
-    b.feed(result.inputs["Foliage"], clean(b, points, "ivy_*"))
+    b.feed(result.inputs["Mesh"], bare_mesh(b, b.join(leaves, stalks)))
+    b.feed(result.inputs["Foliage"], b.clean(points, "ivy_*"))
     return tree
 
 
@@ -444,7 +442,7 @@ def bare_mesh(b, mesh):
         b.feed(gone.inputs["Geometry"], mesh)
         gone.inputs["Name"].default_value = name
         mesh = gone.outputs["Geometry"]
-    return clean(b, mesh, "ivy_*")
+    return b.clean(mesh, "ivy_*")
 
 
 # --- Small steps both groups share -----------------------------------------------------------------------------------
@@ -470,7 +468,7 @@ def tube(c, b, curves, sides, slot, repeats=REPEATS):
     b.feed(joined.inputs["Selection"], b.max(b.gt(1e-3, b.attribute("climb_u")), b.gt(b.attribute("climb_u"), .999)))
     joined.inputs["Distance"].default_value = 1e-5
     smooth = b.add("GeometryNodeSetShadeSmooth", domain="FACE")
-    b.feed(smooth.inputs["Geometry"], clean(b, joined.outputs["Geometry"]))
+    b.feed(smooth.inputs["Geometry"], b.clean(joined.outputs["Geometry"], "climb_*"))
     paint = b.add("GeometryNodeSetMaterial")
     b.feed(paint.inputs["Geometry"], smooth.outputs["Geometry"])
     paint.inputs["Material"].default_value = slot
@@ -536,58 +534,3 @@ def kept(b, points, selection):
     b.feed(made.inputs["Geometry"], points)
     b.feed(made.inputs["Selection"], selection)
     return made.outputs["Selection"]
-
-
-def switch(b, which, no, yes):
-    made = b.add("GeometryNodeSwitch", input_type="GEOMETRY")
-    b.feed(made.inputs["Switch"], which)
-    for name, geometry in (("False", no), ("True", yes)):
-        if geometry is not None:
-            b.feed(made.inputs[name], geometry)
-    return made.outputs["Output"]
-
-
-def join(b, one, other):
-    made = b.add("GeometryNodeJoinGeometry")
-    for part in (other, one):  # a later link comes first in the joined geometry
-        b.feed(made.inputs["Geometry"], part)
-    return made.outputs["Geometry"]
-
-
-def clean(b, geometry, pattern="climb_*"):
-    made = b.add("GeometryNodeRemoveAttribute")
-    b.feed(made.inputs["Geometry"], geometry)
-    made.inputs["Pattern Mode"].default_value = "Wildcard"
-    made.inputs["Name"].default_value = pattern
-    return made.outputs["Geometry"]
-
-
-class zone:
-    """A repeat zone that carries geometries: `inside` within it, `out` to hand one on, `result` after it."""
-
-    def __init__(self, b, iterations, items):
-        self.b, start, self.end = b, b.add("GeometryNodeRepeatInput"), b.add("GeometryNodeRepeatOutput")
-        start.pair_with_output(self.end)
-        self.end.repeat_items.clear()
-        for name, first in items.items():
-            self.end.repeat_items.new("GEOMETRY", name)
-            if first is not None:
-                b.feed(start.inputs[name], first)
-        b.feed(start.inputs["Iterations"], iterations)
-        self.inside = {name: start.outputs[name] for name in items}
-        self.result = {name: self.end.outputs[name] for name in items}
-        self.step = type(b.const(0))(b, start.outputs["Iteration"])
-
-    def out(self, name, geometry):
-        self.b.feed(self.end.inputs[name], geometry)
-
-
-def material(name, rgb):
-    """A material of one plain colour, for a slot."""
-    made = bpy.data.materials.new(name)
-    made.diffuse_color = (*rgb, 1)
-    if made.node_tree:
-        shader = made.node_tree.nodes["Principled BSDF"]
-        shader.inputs["Base Color"].default_value = made.diffuse_color
-        shader.inputs["Roughness"].default_value = .6
-    return made
