@@ -21,8 +21,6 @@ ridge is made. test/blender/oracles/town-house.test.ts measures Town House again
 import functools
 import math
 
-import bpy
-
 FAMILY = "buildings"
 HOUSE, PLAN, DOOR, WINDOW, WINDOWS, WALLS = "Town House", "House Plan", "Door", "Window", "Windows", "Walls"
 TIMBER, STONES, BOXES, ROOF, DORMERS, CHIMNEYS, JOIN = "Timber Frame", "Wall Stones", "Flower Boxes", "Roof", "Dormers", "Chimneys", "Join Parts"
@@ -111,7 +109,6 @@ UNEVEN_PLASTER, UNEVEN_STONE, UNEVEN_VARIES = .0077, .0115, .5
  BAND_GIRTH, POST_GIRTH) = range(30)
 
 
-
 class Part:
     """One part group and what every part is made with: points that carry named fields, a template stamped on each
     point and placed by those fields, paint by material slot, and the mapping that stands what was laid out flat on its
@@ -146,13 +143,6 @@ class Part:
 
     def value(self, name): return self.c.F(self.b, self.source[name])
 
-    def either(self, test, yes, no):
-        """`yes` where the test holds and `no` where it does not: exactly one of the two, in one node."""
-        made = self.b.add("ShaderNodeMix", data_type="FLOAT", clamp_factor=False)
-        for socket, value in ((0, test), (2, no), (3, yes)):
-            self.b.feed(made.inputs[socket], value)
-        return self.c.F(self.b, made.outputs[0])
-
     def same(self, a, k):
         """Whether two whole numbers are the same."""
         made = self.b.add("FunctionNodeCompare", data_type="FLOAT", operation="EQUAL")
@@ -160,8 +150,6 @@ class Part:
         self.b.feed(made.inputs["B"], k)
         made.inputs["Epsilon"].default_value = .5
         return self.c.F(self.b, made.outputs["Result"])
-
-    def whole(self, a): return self.b.floor(a + .5)
 
     def fields(self, *names):
         made = tuple(self.b.attribute("house_" + name) for name in names)
@@ -192,11 +180,7 @@ class Part:
         return made.outputs["Selection"]
 
     def join(self, parts):
-        made = self.b.add("GeometryNodeJoinGeometry")
-        # A multi-input socket lists its links last made first; made in reverse, the parts join in the order given.
-        for part in reversed(parts):
-            self.b.feed(made.inputs["Geometry"], part)
-        return made.outputs["Geometry"]
+        return self.b.join(*parts)
 
     def stamp(self, geometry, template):
         """The template on every point, which hands its fields on. The template's own places are in house_t."""
@@ -292,7 +276,7 @@ class Part:
 
     def beams(self, geometry):
         """The boxes stamped on beams, laid flat. Returns them and how far along its beam each point is, from 0 to 1."""
-        b, either = self.b, self.either
+        b, either = self.b, self.b.either
         t = b.split(b.attribute("house_t", vector=True))
         (u0, v0, width), (u1, v1, _) = (b.split(b.attribute("house_" + name, vector=True)) for name in ("from", "to"))
         near, far, chamfer = b.split(b.attribute("house_deep", vector=True))
@@ -361,7 +345,7 @@ class Kit:
 
     def __init__(self, c):
         self.c, self.shared = c, {}
-        self.materials = {name: material(name, rgb) for name, rgb in SLOTS.items()}
+        self.materials = {name: c.material(name, rgb, .8) for name, rgb in SLOTS.items()}
         for name, make in (("fold", fold_tree), ("opening", opening_tree), ("surface", surface_tree)):
             self.shared[name] = make(self)
 
@@ -408,7 +392,7 @@ def opening_tree(kit):
         p.socket(name, "float", f"The opening's {name.lower()}, a number or a field of the points.")
     p.socket("Geometry", "geometry", "The opening's mesh, laid flat (house_at).", out=True)
     b = p.start()
-    either, same, value, points = p.either, p.same, p.value, p.source["Points"]
+    either, same, value, points = p.b.either, p.b.same, p.value, p.source["Points"]
     u, low, high, pane, frame, foot, bar, relief, depth = (value(name) for name in ("Place", "Low", "High", "Pane", "Frame", "Foot", "Bar", "Relief", "Depth"))
     across_panes, down_panes, hold, held = (value(name) for name in ("Panes Across", "Panes Down", "Hold", "Held"))
     k = p.fields("k")
@@ -490,7 +474,7 @@ def house_plan(part):
     p.socket("Outline", "geometry", "The plan to look at: every bay's rectangle on its wall, a closed curve each. No part reads it.", out=True)
     b = p.start()
     b.seed = p.source["Seed"]
-    value, either, whole = p.value, p.either, p.whole
+    value, either, whole = p.value, p.b.either, p.b.whole
 
     floors, ground, storey_height = value("Floors"), value("Ground Height"), value("Floor Height")
     size = lambda share: storey_height * share
@@ -583,7 +567,7 @@ def door(part):
     p.socket("Mesh", "geometry", "The door in its bay, with the material slots Door and Frame.", out=True)
     p.socket("Bays", "geometry", "The bays, the door's own marked as taken (house_open, house_door) with its opening (house_pane, house_sill, house_head).", out=True)
     b = p.start()
-    either, same, bays = p.either, p.same, p.source["Bays"]
+    either, same, bays = p.b.either, p.b.same, p.source["Bays"]
     p.seeded_by(bays)
     upper, side, bay, count, taken, storey = p.fields("upper", "side", "bay", "bays", "open", "storey")
     room, headroom, height, left, wide, bottom = p.fields("room", "headroom", "high", "left", "wide", "low")
@@ -623,13 +607,13 @@ def window(part):
         p.socket(name, kind, description, default, low, high)
     p.socket("Mesh", "geometry", "The window upright, its glass towards -Y (glTF +Z) and the middle of its sill at the origin, with the material slots Frame, Glass and Shutter. Its corners say how it is made another size (window_fit), its faces what size it is (window_size).", out=True)
     b = p.start()
-    either, value = p.either, p.value
+    either, value = p.b.either, p.value
     wide, tall, frame, relief = value("Width"), value("Height"), value("Frame"), value("Relief")
     frame_out = frame * (FRAME_OUT / FRAME) * relief
     made = p.use(
         "opening", Points=p.points(1, {}), Place=0, Low=0, High=tall, Pane=wide, Frame=frame, Foot=frame, Bar=value("Bar"), Relief=relief,
         Depth=frame_out - value("Reveal"), Panes_Across=value("Panes Across"), Panes_Down=value("Panes Down"), Hold=0, Held=0)["Geometry"]
-    made = p.paint(made, "Glass", p.same(p.fields("part"), 1))
+    made = p.paint(made, "Glass", p.b.same(p.fields("part"), 1))
 
     # The sill board, and to either side a shutter with two ledges: boxes, each from one share of the opening to another.
     k = p.fields("k")
@@ -672,7 +656,7 @@ def windows(part):
     p.socket("Bays", "geometry", "The bays, those with a window marked as taken (house_open) with their opening (house_pane, house_sill, house_head) and the width of its frame (house_frame).", out=True)
     p.socket("Sills", "geometry", "The bays and gable openings that got a window here, each a point at the middle of its sill.", out=True)
     b = p.start()
-    either, same, value, bays = p.either, p.same, p.value, p.source["Bays"]
+    either, same, value, bays = p.b.either, p.b.same, p.value, p.source["Bays"]
     p.seeded_by(p.join([bays, p.source["Gable Bays"]]))
 
     def faces(mesh):
@@ -737,7 +721,7 @@ def walls(part):
     p.socket("Bays", "geometry", "The bays of a plan, after Door and Windows took theirs: where a bay is marked as taken, the wall is left open.")
     p.socket("Mesh", "geometry", "The walls up to the eaves, with the material slots Ground Wall and Wall.", out=True)
     b = p.start()
-    either, same, bays = p.either, p.same, p.source["Bays"]
+    either, same, bays = p.b.either, p.b.same, p.source["Bays"]
     p.seeded_by(bays)
     upper, floor, side, bay, count, is_open, attic = p.fields("upper", "floor", "side", "bay", "bays", "open", "attic")
     left, wide, bottom, height, pane, sill, head, ground, eave = p.fields("left", "wide", "low", "high", "pane", "sill", "head", "ground", "eave")
@@ -785,7 +769,7 @@ def timber_frame(part):
     p.socket("Relief", "float", "How far the timbers stand out. 1 is a thirty-second of the floor height for a post.", 1, .1, 3)
     p.socket("Mesh", "geometry", "The timbers, with the material slot Trim.", out=True)
     b = p.start()
-    either, same, bays, relief = p.either, p.same, p.source["Bays"], p.value("Relief")
+    either, same, bays, relief = p.b.either, p.b.same, p.source["Bays"], p.value("Relief")
     p.seeded_by(bays)
     upper, floor, side, bay, count, is_open, attic, storey, half = p.fields("upper", "floor", "side", "bay", "bays", "open", "attic", "storey", "half")
     left, wide, bottom, height, sill, frame, ground, jetty, k = p.fields("left", "wide", "low", "high", "sill", "frame", "ground", "jetty", "k")
@@ -837,7 +821,7 @@ def wall_stones(part):
     p.socket("Stones", "float", "Stones to a square metre of blank ground-floor wall.", 1.2, 0, 4)
     p.socket("Mesh", "geometry", "The stones, with the material slot Stone.", out=True)
     b = p.start()
-    either, whole, bays = p.either, p.whole, p.source["Bays"]
+    either, whole, bays = p.b.either, p.b.whole, p.source["Bays"]
     p.seeded_by(bays)
     upper, is_open, is_door, storey, left, wide, bottom, height, sill, frame, k = p.fields("upper", "open", "door", "storey", "left", "wide", "low", "high", "sill", "frame", "k")
     size = lambda share: storey * share
@@ -869,7 +853,7 @@ def flower_boxes(part):
     p.socket("Flower Boxes", "float", "The share of the upper windows with a flower box under them.", .45, 0, 1)
     p.socket("Mesh", "geometry", "The boxes, with the material slots Planter, Leaves and Flowers.", out=True)
     b = p.start()
-    either, sills = p.either, p.source["Sills"]
+    either, sills = p.b.either, p.source["Sills"]
     p.seeded_by(sills)
     upper, attic, storey, left, wide, bottom, pane, sill, frame, k = p.fields("upper", "attic", "storey", "left", "wide", "low", "pane", "sill", "frame", "k")
     own = p.own()
@@ -907,7 +891,7 @@ def roof(part):
     p.socket("Dormer Places", "geometry", "A point on the roof for the foot of every dormer's front, with the roof above it (house_rise) and the metres from it to the ridge (house_run).", out=True)
     p.socket("Chimney Places", "geometry", "A point on the roof for every chimney stack, with the ridge's height (house_ridge).", out=True)
     b = p.start()
-    either, same, whole, value, eaves = p.either, p.same, p.whole, p.value, p.source["Eaves"]
+    either, same, whole, value, eaves = p.b.either, p.b.same, p.b.whole, p.value, p.source["Eaves"]
     p.seeded_by(eaves)
     storey = p.single(eaves, "house_storey")
     size = lambda share: storey * share
@@ -1009,7 +993,7 @@ def roof(part):
 
 def pick(p, k, *values):
     """The one of `values` that the whole number `k` picks."""
-    return values[0] if len(values) == 1 else p.either(p.same(k, len(values) - 1), values[-1], pick(p, k, *values[:-1]))
+    return values[0] if len(values) == 1 else p.b.either(p.b.same(k, len(values) - 1), values[-1], pick(p, k, *values[:-1]))
 
 
 def dormers(part):
@@ -1017,7 +1001,7 @@ def dormers(part):
     p.socket("Places", "geometry", "The places for dormers, as Roof hands them on.")
     p.socket("Mesh", "geometry", "The dormers, with the material slots Wall, Dormer Roof, Frame and Glass.", out=True)
     b = p.start()
-    same, places = p.same, p.source["Places"]
+    same, places = p.b.same, p.source["Places"]
     p.seeded_by(places)
     storey, front_at, room, k = p.fields("storey", "run", "rise", "k")
     slope = room / b.max(front_at, .01)
@@ -1049,7 +1033,7 @@ def chimneys(part):
     p.socket("Places", "geometry", "The places for chimneys, as Roof hands them on.")
     p.socket("Mesh", "geometry", "The stacks, with the material slot Chimney.", out=True)
     b = p.start()
-    either, places = p.either, p.source["Places"]
+    either, places = p.b.either, p.source["Places"]
     storey, ridge, k = p.fields("storey", "ridge", "k")
     made = p.stamp(p.copies(p.keep(places, {"foot": b.position()}), 2), b.add("GeometryNodeMeshCube").outputs["Mesh"])
     tx, ty, tz = b.split(b.attribute("house_t", vector=True))
@@ -1075,7 +1059,7 @@ def join_parts(part):
     for number, name in enumerate(SLOTS):
         made = b.add("GeometryNodeSetMaterial")
         b.feed(made.inputs["Geometry"], slots)
-        b.feed(made.inputs["Selection"], p.same(b.index(), number))
+        b.feed(made.inputs["Selection"], p.b.same(b.index(), number))
         made.inputs["Material"].default_value = p.materials[name]
         slots = made.outputs["Geometry"]
     joined = p.join([slots] + [p.source[f"Part {number}"] for number in range(1, JOINED + 1)])
@@ -1153,13 +1137,3 @@ PARTS = (
     (PLAN, house_plan), (DOOR, door), (WINDOW, window), (WINDOWS, windows), (WALLS, walls), (TIMBER, timber_frame), (STONES, wall_stones),
     (BOXES, flower_boxes), (ROOF, roof), (DORMERS, dormers), (CHIMNEYS, chimneys), (JOIN, join_parts),
 )
-
-
-def material(name, rgb):
-    made = bpy.data.materials.new(name)
-    made.diffuse_color = (*rgb, 1)
-    if made.node_tree:
-        shader = made.node_tree.nodes["Principled BSDF"]
-        shader.inputs["Base Color"].default_value = made.diffuse_color
-        shader.inputs["Roughness"].default_value = .8
-    return made

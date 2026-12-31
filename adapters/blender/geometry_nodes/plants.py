@@ -38,8 +38,6 @@ The ported code is under this licence (licenses/infinigen-BSD-3-Clause.txt, THIR
 """
 import math
 
-import bpy
-
 FAMILY = "plants"
 PLANT, FLOWER = "Plant", "Flower"
 GROUPS = (PLANT, FLOWER)
@@ -139,7 +137,7 @@ CLEARANCE = .002
 
 
 def build(c):
-    paints = lambda slots: {name: material(name, rgb) for name, rgb in slots.items()}
+    paints = lambda slots: {name: c.material(name, rgb, .65) for name, rgb in slots.items()}
     green, coloured = paints(SLOTS), paints(FLOWER_SLOTS)
     return {PLANT: lambda: plant(c, green), FLOWER: lambda: flower(c, coloured)}
 
@@ -316,7 +314,7 @@ def plant(c, materials):
     stalked = b.add("GeometryNodeSwitch", input_type="GEOMETRY")
     b.feed(stalked.inputs["Switch"], b.gt(stalk, 0))
     b.feed(stalked.inputs["False"], b.store(leaf, "plant_stalk", 0))
-    b.feed(stalked.inputs["True"], join(b, b.store(shrunk.outputs["Geometry"], "plant_stalk", 0), b.store(paint(b, narrow.outputs["Geometry"], materials["Plant Stem"]), "plant_stalk", 1)))
+    b.feed(stalked.inputs["True"], b.join(b.store(shrunk.outputs["Geometry"], "plant_stalk", 0), b.store(paint(b, narrow.outputs["Geometry"], materials["Plant Stem"]), "plant_stalk", 1)))
     one = b.store(stalked.outputs["Output"], "plant_local", b.position(), "FLOAT_VECTOR")
     placed = b.add("GeometryNodeInstanceOnPoints")
     b.feed(placed.inputs["Points"], feet)
@@ -362,13 +360,13 @@ def plant(c, materials):
 
     # Scaled, and stood on the ground: on the stem's foot, or on its lowest point as Infinigen stands it.
     whole = b.add("GeometryNodeTransform")
-    b.feed(whole.inputs["Geometry"], join(b, clear.outputs["Geometry"], stem))
+    b.feed(whole.inputs["Geometry"], b.join(clear.outputs["Geometry"], stem))
     b.feed(whole.inputs["Scale"], b.xyz(value("Scale"), value("Scale"), value("Scale")))
     stands = b.add("GeometryNodeSwitch", input_type="GEOMETRY")
     b.feed(stands.inputs["Switch"], source["Foot on Ground"])
     b.feed(stands.inputs["False"], stood(c, b, whole.outputs["Geometry"]))
     b.feed(stands.inputs["True"], stood(c, b, whole.outputs["Geometry"], ground=ground * value("Scale")))
-    b.feed(b.add("NodeGroupOutput").inputs["Mesh"], clean(b, shaded(c, b, stands.outputs["Output"]), "plant_*"))
+    b.feed(b.add("NodeGroupOutput").inputs["Mesh"], b.clean(shaded(c, b, stands.outputs["Output"]), "plant_*"))
     return tree
 
 
@@ -464,12 +462,12 @@ def flower(c, materials):
 
     # Scaled, and stood on the ground.
     whole = b.add("GeometryNodeTransform")
-    b.feed(whole.inputs["Geometry"], join(b, pushed.outputs["Geometry"], paint(b, disc, materials["Flower Centre"]), grains.outputs["Geometry"]))
+    b.feed(whole.inputs["Geometry"], b.join(pushed.outputs["Geometry"], paint(b, disc, materials["Flower Centre"]), grains.outputs["Geometry"]))
     b.feed(whole.inputs["Scale"], b.xyz(value("Scale"), value("Scale"), value("Scale")))
     faceted = b.add("GeometryNodeSetShadeSmooth", domain="FACE")  # as Infinigen's
     b.feed(faceted.inputs["Geometry"], stood(c, b, whole.outputs["Geometry"]))
     faceted.inputs["Shade Smooth"].default_value = False
-    b.feed(b.add("NodeGroupOutput").inputs["Mesh"], clean(b, faceted.outputs["Geometry"], "plant_*"))
+    b.feed(b.add("NodeGroupOutput").inputs["Mesh"], b.clean(faceted.outputs["Geometry"], "plant_*"))
     return tree
 
 
@@ -634,28 +632,3 @@ def shaded(c, b, geometry):
     b.feed(made.inputs["Geometry"], geometry)
     b.feed(made.inputs["Shade Smooth"], b.gt(4.5, c.F(b, b.add("GeometryNodeCornersOfFace").outputs["Total"])))
     return made.outputs["Geometry"]
-
-
-def join(b, *parts):
-    made = b.add("GeometryNodeJoinGeometry")
-    for part in reversed(parts):  # a later link comes first in the joined geometry
-        b.feed(made.inputs["Geometry"], part)
-    return made.outputs["Geometry"]
-
-
-def clean(b, geometry, pattern):
-    made = b.add("GeometryNodeRemoveAttribute")
-    b.feed(made.inputs["Geometry"], geometry)
-    made.inputs["Pattern Mode"].default_value = "Wildcard"
-    made.inputs["Name"].default_value = pattern
-    return made.outputs["Geometry"]
-
-
-def material(name, rgb):
-    made = bpy.data.materials.new(name)
-    made.diffuse_color = (*rgb, 1)
-    if made.node_tree:
-        shader = made.node_tree.nodes["Principled BSDF"]
-        shader.inputs["Base Color"].default_value = made.diffuse_color
-        shader.inputs["Roughness"].default_value = .65
-    return made

@@ -424,3 +424,78 @@ class Builder:
         self.feed(start.inputs["Iterations"], iterations)
         inside = {name: F(self, start.outputs[name]) for name, _ in items}
         return start, end, inside, F(self, start.outputs["Iteration"])
+
+    def join(self, *parts):
+        """Several geometries as one, in the order given."""
+        made = self.add("GeometryNodeJoinGeometry")
+        for part in reversed(parts):  # a multi-input socket lists its links last made first
+            self.feed(made.inputs["Geometry"], part)
+        return made.outputs["Geometry"]
+
+    def switch(self, which, no, yes):
+        """One geometry or another. None is an empty one."""
+        made = self.add("GeometryNodeSwitch", input_type="GEOMETRY")
+        for name, value in (("Switch", which), ("False", no), ("True", yes)):
+            if value is not None:
+                self.feed(made.inputs[name], value)
+        return made.outputs["Output"]
+
+    def clean(self, geometry, pattern):
+        """The geometry without the attributes whose names match `pattern`, such as "tree_*"."""
+        made = self.add("GeometryNodeRemoveAttribute")
+        self.feed(made.inputs["Geometry"], geometry)
+        made.inputs["Pattern Mode"].default_value = "Wildcard"
+        made.inputs["Name"].default_value = pattern
+        return made.outputs["Geometry"]
+
+    def either(self, test, yes, no):
+        """`yes` where the test holds and `no` where it does not: exactly one of the two, in one node."""
+        made = self.add("ShaderNodeMix", data_type="FLOAT", clamp_factor=False)
+        for socket, value in ((0, test), (2, no), (3, yes)):
+            self.feed(made.inputs[socket], value)
+        return F(self, made.outputs[0])
+
+    def same(self, a, k):
+        """Whether two whole numbers are the same."""
+        made = self.add("FunctionNodeCompare", data_type="FLOAT", operation="EQUAL")
+        self.feed(made.inputs["A"], a)
+        self.feed(made.inputs["B"], k)
+        made.inputs["Epsilon"].default_value = .5
+        return F(self, made.outputs["Result"])
+
+    def whole(self, a): return self.floor(a + .5)
+
+    def zone(self, iterations, items):
+        return Zone(self, iterations, items)
+
+
+class Zone:
+    """A repeat zone that carries geometries: `inside` within it, `out` to hand one on, `result` after it, and the
+    number of the repetition as `step`."""
+
+    def __init__(self, b, iterations, items):
+        self.b, start, self.end = b, b.add("GeometryNodeRepeatInput"), b.add("GeometryNodeRepeatOutput")
+        start.pair_with_output(self.end)
+        self.end.repeat_items.clear()
+        for name, first in items.items():
+            self.end.repeat_items.new("GEOMETRY", name)
+            if first is not None:
+                b.feed(start.inputs[name], first)
+        b.feed(start.inputs["Iterations"], iterations)
+        self.inside = {name: start.outputs[name] for name in items}
+        self.result = {name: self.end.outputs[name] for name in items}
+        self.step = F(b, start.outputs["Iteration"])
+
+    def out(self, name, geometry):
+        self.b.feed(self.end.inputs[name], geometry)
+
+
+def material(name, rgb, roughness):
+    """A material of one plain colour, for a slot, so that a viewer shows the part."""
+    made = bpy.data.materials.new(name)
+    made.diffuse_color = (*rgb, 1)
+    if made.node_tree:
+        shader = made.node_tree.nodes["Principled BSDF"]
+        shader.inputs["Base Color"].default_value = made.diffuse_color
+        shader.inputs["Roughness"].default_value = roughness
+    return made
