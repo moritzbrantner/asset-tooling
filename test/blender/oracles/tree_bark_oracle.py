@@ -12,9 +12,9 @@ import sys
 from pathlib import Path
 
 root, out, height, spread, density, *seeds = sys.argv[sys.argv.index("--") + 1:]
-adapters = Path(root) / "adapters/blender"
-mtree_wood = runpy.run_path(str(adapters / "world_sources.py"))["mtree_wood"]
-seeded_unit = runpy.run_path(str(adapters / "seeded.py"))["seeded_unit"]
+# Whole paths, not the directory: scripts/source-closure.ts reads a directory as everything in it.
+mtree_wood = runpy.run_path(str(Path(root) / "adapters/blender/world_sources.py"))["mtree_wood"]
+seeded_unit = runpy.run_path(str(Path(root) / "adapters/blender/seeded.py"))["seeded_unit"]
 wheel = Path(root) / ".asset-tooling/world-sources/mtree.whl"
 trees = []
 for seed in map(int, seeds):
