@@ -1,4 +1,0 @@
-{
-  "script": "scripts/build-icon-kit.ts",
-  "args": ["--set", "assets/icon-sets/ability-icons"]
-}

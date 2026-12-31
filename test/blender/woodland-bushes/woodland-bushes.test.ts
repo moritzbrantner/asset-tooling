@@ -16,7 +16,7 @@ import {
   WOODLAND_BUSH_MATERIALS, WOODLAND_BUSH_PIECES, WOODLAND_BUSH_TRIANGLES, buildWoodlandBushes, createWoodlandBushSpec, readWoodlandBushInputs, resolveWoodlandBushRecipe, validateWoodlandBushRecipe,
 } from "../../../scripts/build-woodland-bushes.ts";
 import { OCTAHEDRAL_IMPOSTOR_SCHEMA } from "../../../src/impostor.js";
-import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
+import { kitCost } from "../../../scripts/report-kit-costs.ts";
 
 test("the bush spec runs the packaged recipe for exactly one piece", () => {
   const inputs = Object.fromEntries(["script", "trees", "orchard", "lod", "mtreeTree", "mtreeArchive", "bark", "barkNormal"]
@@ -123,7 +123,6 @@ test("the recipe builds a verified kit on one atlas within its limits", {
     assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 4 + 3 * WOODLAND_BUSH_PIECES.length);
     const cost = await kitCost(built.bundleDir);
     assert.deepEqual(cost.materials, [...WOODLAND_BUSH_MATERIALS, WOODLAND_BUSH_IMPOSTOR.material]);
-    assert.deepEqual(kitBudgetViolations(cost, KIT_BUDGETS[WOODLAND_BUSHES_RELEASE]!), []);
 
     const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, WOODLAND_BUSH_PIECES[0]!.key, "default", WOODLAND_BUSHES_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
     assert.equal(descriptor.assets.length, WOODLAND_BUSH_PIECES.length);

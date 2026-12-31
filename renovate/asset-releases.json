@@ -1,17 +1,16 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Moves a consumer's <release>.pin.json to the newest immutable <release>-v<N> build of an asset-tooling rolling release (README \"Following a release with Renovate\"). Extend it as github>moritzbrantner/asset-tooling//renovate/asset-releases.",
+  "description": "Moves a consumer's <release>.pin.json to the newest immutable <release>-v<N> build of a rolling release of asset-tooling or of a moenarch-games/kit-* repository (README \"Following a release with Renovate\"). Extend it as github>moritzbrantner/asset-tooling//renovate/asset-releases.",
   "customManagers": [
     {
       "customType": "regex",
       "description": "The release name, the versioned tar URL and its sha256, in that order, as consumers.json pinFile entries write them; or the versioned SHA256SUMS URL and its sha256, for a consumer that downloads a release file by file.",
       "managerFilePatterns": ["/(^|/)[^/]+\\.pin\\.json$/"],
       "matchStrings": [
-        "\"release\":\\s*\"(?<depName>[a-z0-9-]+)\",\\s*\"tarUrl\":\\s*\"https://github\\.com/moritzbrantner/asset-tooling/releases/download/(?<currentValue>[a-z0-9-]+-v\\d+)/[^\"]+\",\\s*\"tarSha256\":\\s*\"(?<currentDigest>[0-9a-f]{64})\"",
-        "\"release\":\\s*\"(?<depName>[a-z0-9-]+)\",\\s*\"filesUrl\":\\s*\"https://github\\.com/moritzbrantner/asset-tooling/releases/download/(?<currentValue>[a-z0-9-]+-v\\d+)/SHA256SUMS\",\\s*\"filesSha256\":\\s*\"(?<currentDigest>[0-9a-f]{64})\""
+        "\"release\":\\s*\"(?<depName>[a-z0-9-]+)\",\\s*\"tarUrl\":\\s*\"https://github\\.com/(?<packageName>moritzbrantner/asset-tooling|moenarch-games/kit-[a-z]+)/releases/download/(?<currentValue>[a-z0-9-]+-v\\d+)/[^\"]+\",\\s*\"tarSha256\":\\s*\"(?<currentDigest>[0-9a-f]{64})\"",
+        "\"release\":\\s*\"(?<depName>[a-z0-9-]+)\",\\s*\"filesUrl\":\\s*\"https://github\\.com/(?<packageName>moritzbrantner/asset-tooling|moenarch-games/kit-[a-z]+)/releases/download/(?<currentValue>[a-z0-9-]+-v\\d+)/SHA256SUMS\",\\s*\"filesSha256\":\\s*\"(?<currentDigest>[0-9a-f]{64})\""
       ],
       "datasourceTemplate": "github-release-attachments",
-      "packageNameTemplate": "moritzbrantner/asset-tooling",
       "versioningTemplate": "regex:^{{{depName}}}-v(?<major>\\d+)$"
     }
   ],
@@ -19,10 +18,10 @@
     {
       "description": "Every asset build is a new major version of its release; the consumer's own CI is the gate, so these merge on green without dashboard approval.",
       "matchDatasources": ["github-release-attachments"],
-      "matchPackageNames": ["moritzbrantner/asset-tooling"],
+      "matchPackageNames": ["moritzbrantner/asset-tooling", "moenarch-games/kit-*"],
       "dependencyDashboardApproval": false,
       "automerge": true,
-      "commitMessageTopic": "asset-tooling release {{depName}}"
+      "commitMessageTopic": "kit {{depName}}"
     }
   ]
 }

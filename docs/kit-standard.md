@@ -26,11 +26,11 @@ Never use paid sources or generators, or raw Mixamo (Decisions 6.1.4 and 6.1.7).
 
 | Kind of kit | Template | How it's made |
 | --- | --- | --- |
-| Modular buildings and hard surfaces | [`sandstone.py`](../adapters/blender/sandstone.py), `scripts/build-sandstone-kit.ts` | Hand-editable `.blend` geometry in `assets/authored/`, procedural atlas (Decision 3.1.3) |
-| Natural rock and fallen wood | [`rock_scan.py`](../adapters/blender/rock_scan.py) and the rock kits ([rock scans](rock-scans.md), #1139), [`greyhaven_deadwood.py`](greyhaven-deadwood.md) (#1495) | CC0 photogrammetry scans, single or scattered, fitted to the piece's bounds and baked onto a decimated game mesh, then packed into an atlas |
-| Sculpted natural objects | The Geometry Nodes [rock steps](geometry-nodes.md#bedded-rock) ([`src/rock-steps.ts`](../src/rock-steps.ts)), or a graph saved in Studio ([limestone](limestone-rocks.md#edit)), [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py), and the outcrop steps in `scripts/build-crag-kit.ts` | Dense sculpt baked onto a decimated game mesh, then packed into an atlas: for a shape no scan has. These are the high-to-low templates; their bakes are still tangent space until #1029's slice 3 |
+| Modular buildings and hard surfaces | [`sandstone.py`](https://github.com/moenarch-games/kit-places/blob/main/kits/recipes/sandstone.py), `kits/sandstone-kit.ts` there | Hand-editable `.blend` geometry in `assets/authored/`, procedural atlas (Decision 3.1.3) |
+| Natural rock and fallen wood | [`rock_scan.py`](../adapters/blender/rock_scan.py) and the rock kits ([rock scans](rock-scans.md), #1139), [`greyhaven_deadwood.py`](https://github.com/moenarch-games/kit-nature/blob/main/kits/greyhaven-deadwood.md) (#1495) | CC0 photogrammetry scans, single or scattered, fitted to the piece's bounds and baked onto a decimated game mesh, then packed into an atlas |
+| Sculpted natural objects | The Geometry Nodes [rock steps](geometry-nodes.md#bedded-rock) ([`src/rock-steps.ts`](../src/rock-steps.ts)), or a graph saved in Studio ([limestone](https://github.com/moenarch-games/kit-nature/blob/main/kits/limestone-rocks.md#edit)), [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py), and the outcrop steps in `scripts/build-crag-kit.ts` | Dense sculpt baked onto a decimated game mesh, then packed into an atlas: for a shape no scan has. These are the high-to-low templates; their bakes are still tangent space until #1029's slice 3 |
 | Trees and foliage | [`mtree_tree.py`](../adapters/blender/mtree_tree.py) ([MTree](mtree.md), the golden standard since #1138), `conifer_crown.py`, `nature_lod.py` | MTree grows the trunk and branches as one UV-mapped mesh and scatters the leaf cards; the kits shade, cull and level the crown |
-| Creatures that keep a CC0 mesh | [`wildlife_coat.py`](../adapters/blender/wildlife_coat.py) ([the rule](#creatures-and-characters)) | The source's own triangles, rig and clips under a painted, baked coat |
+| Creatures that keep a CC0 mesh | [`wildlife_coat.py`](https://github.com/moenarch-games/mmorpg/blob/develop/kits/recipes/wildlife_coat.py) ([the rule](#creatures-and-characters)) | The source's own triangles, rig and clips under a painted, baked coat |
 | Small scripted props | `settlement_props.py` | Blender recipe using the `Builder` from `outpost.py` |
 
 4. Make a quick mockup first and look at it at the game camera, beside what the game already has. Change the look while it's cheap to change.
@@ -55,7 +55,7 @@ Batched scenery draws once per material, so material count is the limit that mat
 
 ### Baked or layered surfaces
 
-The owner decided on 2026-11-11 (#567), based on the [limestone-rocks surface trial](limestone-rocks.md):
+The owner decided on 2026-11-11 (#567), based on the [limestone-rocks surface trial](https://github.com/moenarch-games/kit-nature/blob/main/kits/limestone-rocks.md):
 - **Layered** for scatter-scale natural stone: rocks, scree, cliffs and river stones. Ship the meshes with per-vertex surface masks over the shared tileable material library, as `limestone-rocks --surface layered` does. Weathering levels are mask thresholds, not extra atlases. If a kit needs its strata back, it may add one small normal map per piece.
 - **Baked** for hero and modular pieces seen close up, such as monuments and buildings, and for foliage cards.
 
@@ -113,15 +113,15 @@ The numbers are for animals seen from 12 m and come from [the research on #1324]
 
 Shell fur, whole-body cards, strands, tiling detail normals and sheen add nothing at one pixel per centimetre.
 
-**Use the module.** [`adapters/blender/skinned_bake.py`](../adapters/blender/skinned_bake.py) holds the paint, the unwrap, the bake and the weight limit. A recipe declares it as its Python input `bake` and calls `inputs.load_source("bake")`; its header lists the steps. Five recipes use it:
+**Use the module.** [`adapters/blender/skinned_bake.py`](../adapters/blender/skinned_bake.py) holds the paint, the unwrap, the bake and the weight limit. A recipe declares it as its Python input `bake` and calls `inputs.load_source("bake")`; its header lists the steps. Recipes that use it:
 
-- [`monsters.py`](../adapters/blender/monsters.py) bakes sculpts of its own. Its game meshes are decimated sculpts from before this rule, so take the bake from it and not the mesh.
-- [`wildlife_coat.py`](../adapters/blender/wildlife_coat.py) keeps a CC0 animal's mesh, rig and clips and gives it a painted coat. It is the pattern for an animal whose mesh is already good. Add an animal to its `COATS`.
-- [`wildlife_beasts.py`](../adapters/blender/wildlife_beasts.py) builds a boar, a bear, a badger, a lynx and a ram from nothing on the shared quadruped, their halves sharing the atlas. It is the pattern for a new four-legged animal.
-- [`wildlife_sculpts.py`](../adapters/blender/wildlife_sculpts.py) fits a mesh of rings along the bones to a sculpt or a CC0 model (`Skin`, `fitted`) and bakes that source onto it. It is the pattern for a body the quadruped does not fit, such as a salamander or a spider.
-- [`wildlife_bodies.py`](../adapters/blender/wildlife_bodies.py) builds the bog toad, cave bat and marsh adder from nothing round rigs of their own: rings along the bones first, then a rounded, painted copy of them as the bake source. It is the pattern for an original animal the quadruped does not fit.
+- [`monsters.py`](https://github.com/moenarch-games/mmorpg/blob/develop/kits/recipes/monsters.py) bakes sculpts of its own. Its game meshes are decimated sculpts from before this rule, so take the bake from it and not the mesh.
+- [`wildlife_coat.py`](https://github.com/moenarch-games/mmorpg/blob/develop/kits/recipes/wildlife_coat.py) keeps a CC0 animal's mesh, rig and clips and gives it a painted coat. It is the pattern for an animal whose mesh is already good. Add an animal to its `COATS`.
+- [`wildlife_beasts.py`](https://github.com/moenarch-games/mmorpg/blob/develop/kits/recipes/wildlife_beasts.py) builds a boar, a bear, a badger, a lynx and a ram from nothing on the shared quadruped, their halves sharing the atlas. It is the pattern for a new four-legged animal.
+- [`wildlife_sculpts.py`](https://github.com/moenarch-games/mmorpg/blob/develop/kits/recipes/wildlife_sculpts.py) fits a mesh of rings along the bones to a sculpt or a CC0 model (`Skin`, `fitted`) and bakes that source onto it. It is the pattern for a body the quadruped does not fit, such as a salamander or a spider.
+- [`wildlife_bodies.py`](https://github.com/moenarch-games/mmorpg/blob/develop/kits/recipes/wildlife_bodies.py) builds the bog toad, cave bat and marsh adder from nothing round rigs of their own: rings along the bones first, then a rounded, painted copy of them as the bake source. It is the pattern for an original animal the quadruped does not fit.
 
-**Use the shared quadruped.** [`adapters/blender/quadruped.py`](../adapters/blender/quadruped.py), declared as the input `rig`, holds rules 1 and 2 for four legs: the 26-joint skeleton, the constraint layer, the bake to clips with its foot-slide, joint-jump and ground checks, and the mesh builder. A new animal gives it joint positions, body sections and a coat; [how the boar and bear](greyhaven-wildlife.md#bear-and-boar-on-the-shared-quadruped-961) and [the badger, lynx and ram](greyhaven-wildlife.md#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298) do it.
+**Use the shared quadruped.** [`adapters/blender/quadruped.py`](../adapters/blender/quadruped.py), declared as the input `rig`, holds rules 1 and 2 for four legs: the 26-joint skeleton, the constraint layer, the bake to clips with its foot-slide, joint-jump and ground checks, and the mesh builder. A new animal gives it joint positions, body sections and a coat; [how the boar and bear](https://github.com/moenarch-games/mmorpg/blob/develop/kits/greyhaven-wildlife.md#bear-and-boar-on-the-shared-quadruped-961) and [the badger, lynx and ram](https://github.com/moenarch-games/mmorpg/blob/develop/kits/greyhaven-wildlife.md#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298) do it.
 
 **Review** with [`scripts/review-creature.py`](../scripts/review-creature.py), one row per GLB (before and after): the game camera's own pixels, zoomed in, zoomed in without the normal map, and the wireframe. A review script of a kit's own calls `wireframe_tile` from [`scripts/review_wireframe.py`](../scripts/review_wireframe.py) for that last tile. `--strips 10` shows every clip as a strip.
 
@@ -138,7 +138,7 @@ Shell fur, whole-body cards, strands, tiling detail normals and sheen add nothin
 - Ship LODs as `lod1`, `lod2` variants in the same frame, with the `lodSelection` and per-piece `lods` descriptor format of the crag and nature kits. A level only exists if it has at most half the triangles of the one before, so a very simple piece may have none.
 - Set switch points as distances, not screen-size ratios, which turn small objects into hulls right next to the camera. Keep full detail to at least 60 m and the last level beyond 180 m, at the 60° reference FOV. Those are the distances for a piece up to 1 m across. A larger piece's swap is more visible at the same distance, so new kits scale them with the piece's widest side, up to four times, using `scaledLodDistances` in `src/kit-bundle.ts`. Derive each level's `minScreenSize` from the piece's own bounding sphere (`build-spike-traps.ts` is the example).
 - **Kit LOD policy (#960).** A piece a game draws in numbers also declares a `lodChain` (`lod1`–`lod3` at about 50, 25 and 10 %, an impostor for vegetation and small far props, tiers, and the silhouette measured at each switch) and passes `checkLodChain`. See [the policy](levels-of-detail.md#kit-lod-policy); kits adopt it one per issue. A tree, pine or bush ends in an [octahedral impostor](impostors.md) baked by `mesh.impostor.octahedral@1` (`buildKitImpostor`), not in crossed planes, with its frame about its size on screen where it takes over.
-- **Scatter exception.** Walk-through card scatter (`collision: "none"` ground cover such as grass, flowers, reeds, ferns and litter) keeps full detail to 40 m and its reduced level to 60 m, and is not drawn beyond 60 m. The 60 m is fixed and doesn't scale with the piece's size: overlapping cut-out cards cost far more in overdraw than in triangles. Such a kit ships `default` and `lod1` only, and each piece's descriptor entry says `maxDistance: 60` beside its `lods`. `scatterLods` and `SCATTER_LOD_SELECTION` in `src/kit-bundle.ts` write both (`build-greyhaven-meadow.ts` is the example). Solid props, bushes and trees keep the general rule.
+- **Scatter exception.** Walk-through card scatter (`collision: "none"` ground cover such as grass, flowers, reeds, ferns and litter) keeps full detail to 40 m and its reduced level to 60 m, and is not drawn beyond 60 m. The 60 m is fixed and doesn't scale with the piece's size: overlapping cut-out cards cost far more in overdraw than in triangles. Such a kit ships `default` and `lod1` only, and each piece's descriptor entry says `maxDistance: 60` beside its `lods`. `scatterLods` and `SCATTER_LOD_SELECTION` in `src/kit-bundle.ts` write both (`greyhaven-meadow.ts` in kit-nature is the example). Solid props, bushes and trees keep the general rule.
 
 ### Collision
 
@@ -202,6 +202,8 @@ Generated surfaces should follow how the real thing is made. Weird proportions a
 - **Live Blender is shared.** Work in a new scene, never change or delete other scenes (they may be unsaved), and switch the window back afterwards.
 
 ## Wiring it in
+
+A new kit is wired into the repository it lives in: see [kits in games](kits-in-games.md). The steps below are for the kits that are still here.
 
 1. **Build script:** `scripts/build-<kit>.ts` using `src/kit-bundle.ts` and `runKitCli`.
 2. **Release:** add `releases/<release>.json` with its `script` and the `blender`, `lfs` and `ktx` flags it needs, plus its `budget`. Don't edit `scripts/publish-release.ts` or `scripts/report-kit-costs.ts`: they read every file there, and CI then plans only this kit's tests and release (#574).

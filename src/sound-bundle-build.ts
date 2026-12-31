@@ -16,12 +16,14 @@ import { executeAudioFadeOperation, executeAudioGainOperation, executeAudioMixOp
 import { canonicalJson } from "./canonical.js";
 import { createAssetCatalog } from "./catalog.js";
 import { importAssetCatalogStorageSource } from "./catalog-storage.js";
+import { extractZipMember } from "./catalog-zip.js";
 import { sha256Bytes } from "./hash.js";
 import type { AssetOperationResult, AssetRef } from "./operations.js";
 import {
   cueTag, fadeFrames, loopWindow, loudness, msToFrames, normaliseGain, peakOf, recipeSources, trimWindow,
   type SoundBundleRecipe, type SoundClip, type SoundCue, type SoundLayer, type SoundLoopWindow,
 } from "./sound-bundle.ts";
+import { fetchRecording, recordingMediaType } from "./sound-recordings.ts";
 
 type Json = Record<string, any>;
 const REPOSITORY_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -66,10 +68,20 @@ export async function buildSoundBundle(recipe: SoundBundleRecipe, { outDir, log 
     throw new Error(`${release}: origins must list exactly the archives and files its clips use: ${[...usedOrigins].join(", ")}`);
   }
 
-  log(`decode ${used.length} catalog sources to ${rules.sampleRate} Hz mono (audio.decode@1)`);
+  log(`decode ${used.length} sources to ${rules.sampleRate} Hz mono (audio.decode@1)`);
   const decoded = new Map<string, AssetRef>();
-  for (const { id } of used) {
-    const source = (await importAssetCatalogStorageSource({ catalog, storage, sourceId: id, storageRoot: REPOSITORY_ROOT, objectStoreRoot: root })).asset as AssetRef;
+  for (const { id, archive, path: member } of used) {
+    const origin = archive ?? id, recording = recipe.recordings?.[origin];
+    let source: AssetRef;
+    if (recording) {
+      const { title, author, page, url, sha256 } = recording, fetched = await fetchRecording(origin, recording), bytes = archive ? extractZipMember(fetched, member) : fetched;
+      const record = { title, license: { spdx: "CC0-1.0", evidenceUrl: page }, metadata: { author } };
+      records.set(origin, { ...record, id: origin, source: { url, sha256, byteLength: fetched.byteLength } });
+      if (archive) records.set(id, { ...record, id, title: `${title}: ${path.basename(member)}`, archiveMember: { archive, path: member }, source: { sha256: sha256Bytes(bytes), byteLength: bytes.byteLength } });
+      source = (await storeAssetObject(root, { bytes, kind: "audio", mediaType: recordingMediaType(archive ? member : url) })).asset;
+    } else {
+      source = (await importAssetCatalogStorageSource({ catalog, storage, sourceId: id, storageRoot: REPOSITORY_ROOT, objectStoreRoot: root })).asset as AssetRef;
+    }
     decoded.set(id, output(await executeAudioDecodeOperation(root, { parameters: { sampleRate: rules.sampleRate, channels: 1 }, inputs: { source } })));
   }
 
@@ -189,7 +201,7 @@ export async function buildSoundBundle(recipe: SoundBundleRecipe, { outDir, log 
   const exportRefPath = path.join(root, ASSET_BUNDLE_REF_FILE);
   await writeFile(exportRefPath, refEntry.bytes);
   const lineage = {
-    recipe: { source: recipe.recipeSource, sha256: sha256Bytes(await readFile(path.join(REPOSITORY_ROOT, recipe.recipeSource))) },
+    recipe: { source: recipe.recipeSource, sha256: sha256Bytes(await readFile(path.join(recipe.recipeRoot ?? REPOSITORY_ROOT, recipe.recipeSource))) },
     provenance: "CC0 catalog sources decoded with FFmpeg, then layered, trimmed, faded or looped, and normalised with the builtin PCM-16 operations",
     release, tar: { sha256: packed.sha256 as string, byteLength: packed.byteLength as number },
     descriptor: descriptorAsset, soundManifest: soundManifestAsset,

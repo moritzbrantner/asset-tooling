@@ -9,11 +9,6 @@ import {
   DETAIL_MAPS, DETAIL_MAP_SIZE, DETAIL_MAP_TABLE, GREYHAVEN_MOSS, RUIN_MOSS_MASK, SURFACE_DETAIL_FIELDS_SCHEMA, SURFACE_DETAIL_RELEASE,
   detailHeightAt, generateDetailMap, kitSurfaceDetail, metresPerUv, mossCoverage, vertexMaskValue, writeVertexMasks, type KitSurfaceDetailSpec,
 } from "../src/surface-detail.ts";
-import { SURFACE_DETAIL_TAR, mapRow } from "../scripts/build-surface-detail.ts";
-import { KIT_BUDGETS } from "../scripts/report-kit-costs.ts";
-import { ROLLING_RELEASES } from "../scripts/publish-release.ts";
-import { MONUMENT_KIT, MONUMENT_MATERIALS } from "../scripts/build-monuments.ts";
-import { SHRINE_MASONRY_KIT, SHRINE_SURFACE_DETAIL } from "../scripts/build-shrine-kit.ts";
 
 /**
  * The first 16 hex digits of each map's canonical RGBA8 normal at 512 px. A change here changes the released pixels:
@@ -75,20 +70,10 @@ describe("surface-detail maps", () => {
         expect(detailHeightAt(map, u + 1, v)).toBeCloseTo(detailHeightAt(map, u, v), 6);
         expect(detailHeightAt(map, u, v + 1)).toBeCloseTo(detailHeightAt(map, u, v), 6);
       }
-      const row = mapRow(map, generateDetailMap(map, 128).normal);
       expect(normalMeanSlope(generateDetailMap(map, 128).normal).pass).toBe(true);
-      expect(row.key).toBe(`surface-detail.${map}`);
     }
   }, 30_000);
 
-  test("one rolling release with a budget, built by its own script", () => {
-    const release = ROLLING_RELEASES.find((entry) => entry.name === SURFACE_DETAIL_RELEASE)!;
-    expect(release.script).toBe("scripts/build-surface-detail.ts");
-    expect(release.ktx).toBe(true);
-    expect(release.blender ?? false).toBe(false);
-    expect(KIT_BUDGETS[SURFACE_DETAIL_RELEASE]!.materials).toBe(DETAIL_MAPS.length);
-    expect(SURFACE_DETAIL_TAR).toBe("surface-detail.tar");
-  });
 });
 
 describe("surface-detail masks and fields", () => {
@@ -176,10 +161,4 @@ describe("surface-detail masks and fields", () => {
     expect(stone.detailNormal.uvScale).toBeLessThan(entries["kit.large"]!.stone!.uvScale);
   });
 
-  test("the ruins (monuments) and the shrine declare their stone's detail and moss", () => {
-    expect(Object.keys(MONUMENT_KIT.surfaceDetail!.materials).sort()).toEqual([...MONUMENT_MATERIALS].sort());
-    expect(SHRINE_MASONRY_KIT.surfaceDetail).toBe(SHRINE_SURFACE_DETAIL);
-    expect(SHRINE_SURFACE_DETAIL.materials["shrine-rock"]!.moss).toBeUndefined();
-    for (const spec of [MONUMENT_KIT.surfaceDetail!, SHRINE_SURFACE_DETAIL]) for (const detail of Object.values(spec.materials)) expect(DETAIL_MAPS).toContain(detail.map);
-  });
 });

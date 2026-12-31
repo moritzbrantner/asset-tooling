@@ -18,7 +18,6 @@ import {
   CLASS_MESHES, COMMONER_MESHES, GARMENT_FAMILIES, GARMENT_MESHES, isModelled, GARMENT_PALETTE, GARMENT_SLOTS, GARMENT_TEXTURES, GARMENT_ZONES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT,
   HUMANOID_CLOTHING_RELEASE, TEXTURES_VARIANT, familyTexturesKey, garmentMeshKey, zoneOf,
 } from "../../../scripts/humanoid-clothing-library.ts";
-import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
 const examples = JSON.parse(await readFile(new URL("../../../review/humanoid-clothing/examples.json", import.meta.url), "utf8"));
 
@@ -205,9 +204,6 @@ test("the recipe builds a verified library of every mesh on both bodies and ever
       for (const material of document.getRoot().listMaterials()) assert.ok(material.getBaseColorTexture() && material.getNormalTexture(), `${family}/${material.getName()}`);
     }
     assert.ok(manifest.assets.some((entry) => entry.key === familyTexturesKey("cloth") && entry.variant === TEXTURES_VARIANT));
-    const budget = KIT_BUDGETS[HUMANOID_CLOTHING_RELEASE];
-    assert.ok(budget, "the release declares a budget");
-    assert.deepEqual(kitBudgetViolations(await kitCost(built.bundleDir), budget), []);
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }

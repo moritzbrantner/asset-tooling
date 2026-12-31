@@ -10,7 +10,7 @@ from a .blend) and the game mesh from a .glb or .gltf with PNG or JPEG maps: a r
 because Blender reads no KTX2.
 
 ``crag-outcrop`` rebuilds a crag kit outcrop's sculpt and its procedural material with adapters/blender/cliff_outcrop.py
-(the crag's five scans, scripts/build-crag-kit.ts's ``CRAG_OUTCROP_SOURCES``) as the source, and reads the game mesh
+(the crag's five scans, kit-nature's crag-kit.ts ``CRAG_OUTCROP_SOURCES``) as the source, and reads the game mesh
 from ``--game``: the outcrop's level as the kit build baked it, before the atlas and the KTX2 pass.
 
 Options:
@@ -57,7 +57,7 @@ GREY = (0.42, 0.42, 0.42)
 SAMPLES = 32
 MARGIN = 8  # pixels around the piece's projected bounds in the game frame
 
-# The crag outcrops' scans (scripts/build-crag-kit.ts CRAG_OUTCROP_SOURCES).
+# The crag outcrops' scans (kit-nature's crag-kit.ts CRAG_OUTCROP_SOURCES).
 OUTCROP_TEXTURES = {
     "rockColour": "assets/canonical/poly-haven.rock-face-03-diff-2k-jpg/rock_face_03_diff_2k.jpg",
     "rockHeight": "assets/canonical/poly-haven.rock-face-03-disp-2k-jpg/rock_face_03_disp_2k.jpg",

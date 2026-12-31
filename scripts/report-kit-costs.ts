@@ -8,7 +8,7 @@ import path from "node:path";
 import { readFile, stat } from "node:fs/promises";
 import { ImageUtils } from "@gltf-transform/core";
 import { ktx2Size } from "./pack-downloads.ts";
-import { readReleaseData } from "./release-data.ts";
+import { readReleaseData, type ReleaseBudgetData } from "./release-data.ts";
 
 export const KIT_COST_SCHEMA = "kit-cost-report-v1";
 
@@ -20,13 +20,13 @@ const MB = 1024 * 1024;
  * when these limits were set (2026-11-08), so they can only get cheaper.
  */
 export const KIT_BUDGETS: Record<string, KitBudget> = Object.fromEntries(
-  readReleaseData(path.resolve(import.meta.dir, "..")).flatMap(([name, { budget }]) => budget
-    ? [[name, { materials: budget.materials, textureMemoryBytes: budget.textureMemoryMB * MB, downloadBytes: budget.downloadMB * MB,
-      ...(budget.maxTriangles === undefined ? {} : { maxTriangles: budget.maxTriangles }),
-      ...(budget.maxDrawCalls === undefined ? {} : { maxDrawCalls: budget.maxDrawCalls }),
-    }]]
-    : []),
+  readReleaseData(path.resolve(import.meta.dir, "..")).flatMap(([name, { budget }]) => budget ? [[name, kitBudget(budget)]] : []),
 );
+
+/** A kit's `budget`, as its release file or its build script states it, in the units of a KitCost. */
+export function kitBudget({ textureMemoryMB, downloadMB, ...limits }: ReleaseBudgetData): KitBudget {
+  return { ...limits, textureMemoryBytes: textureMemoryMB * MB, downloadBytes: downloadMB * MB };
+}
 
 export type KitEntryCost = { key: string; variant: string; materials: number; drawCalls: number; triangles: number };
 export type KitCost = {

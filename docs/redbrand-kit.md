@@ -6,7 +6,7 @@ The Redbrand faction kit (#517) dresses mmorpg's Redbrand Hollow bandits. They w
 ASSET_TOOLING_BLENDER=<blender> bun scripts/build-redbrand-kit.ts --out <directory>
 ```
 
-The build needs the hydrated `assets/authored/redbrand-kit.blend` and the Quaternius Universal Base Characters and Modular Character Outfits packs (`git lfs pull --include="assets/authored/redbrand-kit.blend,assets/canonical/quaternius.universal-base-characters-standard.*/**,assets/canonical/quaternius.modular-character-outfits-fantasy-standard.*/**"`). KTX2 encoding needs KTX-Software's `ktx` (`ASSET_TOOLING_KTX` or on `PATH`). It publishes the rolling release `redbrand-kit` (`redbrand.kit.tar`) from CI.
+The build needs the hydrated `assets/authored/redbrand-kit.blend` and the Quaternius Universal Base Characters and Modular Character Outfits packs (`git lfs pull --include="assets/authored/redbrand-kit.blend,assets/canonical/quaternius.universal-base-characters-standard.*/**,assets/canonical/quaternius.modular-character-outfits-fantasy-standard.*/**"`). KTX2 encoding needs KTX-Software's `ktx` (`ASSET_TOOLING_KTX` or on `PATH`). [kit-characters](https://github.com/moenarch-games/kit-characters/blob/main/kits/redbrand-kit.md) builds it with this script and publishes it as `redbrand-kit` (`redbrand.kit.tar`).
 
 ## Entries
 

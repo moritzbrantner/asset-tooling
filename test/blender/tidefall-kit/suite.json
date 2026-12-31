@@ -1,8 +1,0 @@
-{
-  "note": "The Tidefall kit: sixteen Blender runs, three at a time, that bake their paint, and the KTX2 textures. Needs the network for the released humanoid animations.",
-  "timeout": 45,
-  "ktx": true,
-  "lfs": [
-    "assets/canonical/quaternius.stylized-nature-megakit-standard.*/**"
-  ]
-}

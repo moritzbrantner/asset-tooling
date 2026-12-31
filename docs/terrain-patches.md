@@ -72,7 +72,7 @@ A patch has:
 - `exclusion`: Q8 maximum of the `exclusions` and every edit with `excludeDetail`
 - `paint`: a Q8 mask for each paint layer
 
-`encodeGrayPng` writes a deterministic linear grayscale PNG: 16-bit for heights, 8-bit for masks. `terrainPatchGlb` writes one node translated to the patch origin, with positions local to it, the computed normals, a white `COLOR_0` and one material (`terrain` by default). Each cell is split along its (i, j)–(i+1, j+1) diagonal. There are no UVs: sample terrain materials at world X/Z, as the [Greyhaven terrain](greyhaven-terrain.md) layers expect, so they continue across patches.
+`encodeGrayPng` writes a deterministic linear grayscale PNG: 16-bit for heights, 8-bit for masks. `terrainPatchGlb` writes one node translated to the patch origin, with positions local to it, the computed normals, a white `COLOR_0` and one material (`terrain` by default). Each cell is split along its (i, j)–(i+1, j+1) diagonal. There are no UVs: sample terrain materials at world X/Z, as the [Greyhaven terrain](https://github.com/moenarch-games/kit-nature/blob/main/kits/greyhaven-terrain.md) layers expect, so they continue across patches.
 
 ## Detail scatter
 

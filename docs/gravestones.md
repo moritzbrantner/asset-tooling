@@ -1,6 +1,6 @@
 # Gravestones
 
-Weathered, dressed limestone for Greyhaven's graveyards ([#548](https://github.com/moritzbrantner/asset-tooling/issues/548)), built to the [kit standard](kit-standard.md): headstones in four shapes plus a broken one, a stone cross, a ledger slab, a chest tomb and a footstone. It is a reproducible Blender recipe, [`adapters/blender/gravestones.py`](../adapters/blender/gravestones.py), in one rolling release, `gravestones` (`gravestones.kit.tar`). The stone uses the same CC0 Poly Haven scan as the [limestone rocks](limestone-rocks.md), divided by its mean and multiplied by mmorpg's ground palette, so the two kits match. No game places it yet.
+Weathered, dressed limestone for Greyhaven's graveyards ([#548](https://github.com/moritzbrantner/asset-tooling/issues/548)), built to the [kit standard](kit-standard.md): headstones in four shapes plus a broken one, a stone cross, a ledger slab, a chest tomb and a footstone. It is a reproducible Blender recipe, [`adapters/blender/gravestones.py`](../adapters/blender/gravestones.py), in one rolling release, `gravestones` (`gravestones.kit.tar`). The stone uses the same CC0 Poly Haven scan as the [limestone rocks](https://github.com/moenarch-games/kit-nature/blob/main/kits/limestone-rocks.md), divided by its mean and multiplied by mmorpg's ground palette, so the two kits match. No game places it yet.
 
 ## Build
 
@@ -33,7 +33,7 @@ Metres, +Y up, right-handed, fronts towards +Z, origin on the ground at the cent
 - **`headstone-broken`** keeps its fallen top beside the stump. The top is small rubble with no collision, so characters can walk over it.
 - **`footstone`** is low enough to step over and declares `collision: "none"`.
 - **`cross`** has separate boxes so a character can pass close under the arms.
-- **Levels** end at 60 m and 180 m at the descriptor's 60° reference field of view for a piece up to 1 m across, and further out for larger pieces, in proportion to the widest side (`scaledLodDistances`, up to four times). The descriptor (the `gravestones-descriptor` attachment on the first piece) has `lodSelection` and per-piece `lods`, in the format of the [nature bundle](greyhaven-nature-bundle.md#levels-of-detail).
+- **Levels** end at 60 m and 180 m at the descriptor's 60° reference field of view for a piece up to 1 m across, and further out for larger pieces, in proportion to the widest side (`scaledLodDistances`, up to four times). The descriptor (the `gravestones-descriptor` attachment on the first piece) has `lodSelection` and per-piece `lods`, in the format of the [nature bundle](https://github.com/moenarch-games/kit-nature/blob/main/kits/greyhaven-nature.md#levels-of-detail).
 
 **Materials and textures:** one opaque material, `gravestone`, on a 2048 px KTX2 atlas (colour, normal and a half-size roughness). The kit costs 1 material, 1 draw call per piece, 12 MB of texture memory and a 4.7 MB download.
 

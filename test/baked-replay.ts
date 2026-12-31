@@ -1,5 +1,5 @@
 // Compares two builds of a GLB whose textures Cycles baked: everything but the image pixels is byte-identical, and a handful
-// of texels, whose rays graze an edge, may come out a few levels apart (docs/greyhaven-monsters.md#build).
+// of texels, whose rays graze an edge, may come out a few levels apart (mmorpg, kits/greyhaven-monsters.md#build).
 import assert from "node:assert/strict";
 import { inflateSync } from "node:zlib";
 
@@ -54,7 +54,7 @@ export function assertBakedReplay(first: Buffer, second: Buffer, name: string) {
     assert.equal(p.length, q.length);
     let off = 0, worst = 0;
     for (let i = 0; i < p.length; i += 1) if (p[i] !== q[i]) { off += 1; worst = Math.max(worst, Math.abs(p[i]! - q[i]!)); }
-    // Cycles bakes differ in a handful of texels between runs (docs/greyhaven-monsters.md#build): few, and by a few levels.
+    // Cycles bakes differ in a handful of texels between runs (mmorpg, kits/greyhaven-monsters.md#build): few, and by a few levels.
     assert.ok(worst <= 8 && off <= p.length * 1e-4, `${name} image view ${index}: ${off} samples differ by up to ${worst}`);
   }
 }

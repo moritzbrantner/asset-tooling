@@ -38,7 +38,7 @@ The door frame answers #118 Q8 (owner decision, 2026-10-14): the wall has no fac
 
 ## Dedicated nature delivery (#270)
 
-The same pinned Stylized Nature archive additionally supplies `glTF/Rock_Medium_2.{gltf,bin}` and `glTF/Rock_Medium_3.{gltf,bin}` for the [dedicated nature bundle](greyhaven-nature-bundle.md). These four new LFS members total 33,213 bytes and share the existing `glTF/Rocks_Diffuse.png`; the collection now contains 72 unique members. These are source additions; the starter bundle's selected meshes remain unchanged.
+The same pinned Stylized Nature archive additionally supplies `glTF/Rock_Medium_2.{gltf,bin}` and `glTF/Rock_Medium_3.{gltf,bin}` for the [dedicated nature bundle](https://github.com/moenarch-games/kit-nature/blob/main/kits/greyhaven-nature.md). These four new LFS members total 33,213 bytes and share the existing `glTF/Rocks_Diffuse.png`; the collection now contains 72 unique members. These are source additions; the starter bundle's selected meshes remain unchanged.
 
 ## Floor piece (#318)
 

@@ -6,7 +6,7 @@ A frame set is the part of a HUD skin that CSS cannot draw: 9-slice borders for 
 bun scripts/build-icon-kit.ts --set assets/icon-sets/<set> --frames assets/frame-sets/<set> --out <directory>
 ```
 
-The code is [`src/frame-kit.ts`](../src/frame-kit.ts). It knows no skin by name. [`zoo-hud`](zoo-hud.md) is the first one.
+The code is [`src/frame-kit.ts`](../src/frame-kit.ts). It knows no skin by name. [`zoo-hud`](https://github.com/moenarch-games/zoo/blob/main/kits/zoo-hud.md) in the zoo is the first one.
 
 ## The manifest
 

@@ -149,11 +149,11 @@ The woman's clips in the release are made exactly so. Doing only step 1, as most
 
 Strategy games draw people as a dozen stiff limbs that turn about their joints. The rigid clips have fifteen parts: `pelvis`, `chest`, `head`, and `upperarm`, `lowerarm`, `hand`, `thigh`, `calf`, `foot` with `_l` and `_r`. **Every part rests unturned** with the figure standing straight and its arms hanging, so a limb modelled hanging takes a clip's turn as it is.
 
-A figure without hands or feet of its own, like the people of the [siege](siege-garrison.md) and [wasteland](wasteland-kit.md) kits, leaves them out: the shin carries the foot, and the body is raised or lowered so the lowest sole touches the ground. `--names limbs --facing 90` is their naming and their front. For hundreds of figures, bake the few clips you need into a table of poses at 15 frames a second.
+A figure without hands or feet of its own, like the people of the [siege](https://github.com/moenarch-games/siege/blob/main/kits/siege-garrison.md) and [wasteland](https://github.com/moenarch-games/dustline/blob/main/kits/wasteland-kit.md) kits, leaves them out: the shin carries the foot, and the body is raised or lowered so the lowest sole touches the ground. `--names limbs --facing 90` is their naming and their front. For hundreds of figures, bake the few clips you need into a table of poses at 15 frames a second.
 
 ## The page
 
-[The Animation kit page](https://moritzbrantner.github.io/asset-tooling/animations/) plays every clip on the man, the woman or the rigid figure over ground of one-metre squares that goes by at the clip's speed. Rings under the feet and the bars at the bottom show when each foot stands. One slider blends from standing to sprinting. It links to each family's download. The [animals](animal-animations.md) have a tab of their own.
+[The Animation kit page](https://moritzbrantner.github.io/asset-tooling/animations/) plays every clip on the man, the woman or the rigid figure over ground of one-metre squares that goes by at the clip's speed. Rings under the feet and the bars at the bottom show when each foot stands. One slider blends from standing to sprinting. It links to each family's download. The [animals](https://github.com/moenarch-games/kit-characters/blob/main/kits/animal-animations.md) have a tab of their own.
 
 [`src/animation-kit-page.ts`](../src/animation-kit-page.ts) copies the releases' own downloads into the site and [`src/browser/animation-kit.ts`](../src/browser/animation-kit.ts) reads their catalogues. `ANIMATION_KITS` lists the kits, a tab each; one without a release yet has none. Locally: `ASSET_TOOLING_ANIMATION_KITS=<directory with humanoid-animations/ and animal-animations/> bun run pages:build`.
 

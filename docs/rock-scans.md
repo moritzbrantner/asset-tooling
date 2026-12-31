@@ -1,8 +1,8 @@
 # Rock kits from CC0 scans
 
 Since [#1139](https://github.com/moritzbrantner/asset-tooling/issues/1139), some of the rock pieces worldgen places are
-built from CC0 photogrammetry scans: the [`limestone-rocks`](limestone-rocks.md) blocks and scree, and the
-[`river-stones`](river-stones.md) beds, banks and bars. The rest stay procedurally sculpted (`cliff_outcrop.py`,
+built from CC0 photogrammetry scans: the [`limestone-rocks`](https://github.com/moenarch-games/kit-nature/blob/main/kits/limestone-rocks.md) blocks and scree, and the
+[`river-stones`](https://github.com/moenarch-games/kit-nature/blob/main/kits/river-stones.md) beds, banks and bars. The rest stay procedurally sculpted (`cliff_outcrop.py`,
 `limestone_rocks.py`'s `bedded_arrays`, `river_stones.py`'s `single_stone`) until a scan fits them (see [Gaps](#gaps)).
 
 **Why scans.** The owner wants a golden-standard baseline for every asset type, improved by our own tooling later, not

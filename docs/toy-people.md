@@ -140,7 +140,7 @@ The build refuses a clip whose planted foot slides by more than 15 mm, whose fee
 
 ## The atlas
 
-Eight faces and 24 cells of cloth, straw, wood, leather and metal, drawn from formulas by [`toy_people_atlas.py`](../adapters/blender/toy_people_atlas.py). It is greyscale but for the faces, and multiplies the vertex colour. There is no normal map: these are smooth toys beside the zoo's [flat-coloured animals](zoo-animals.md), and a normal map would add only bytes.
+Eight faces and 24 cells of cloth, straw, wood, leather and metal, drawn from formulas by [`toy_people_atlas.py`](../adapters/blender/toy_people_atlas.py). It is greyscale but for the faces, and multiplies the vertex colour. There is no normal map: these are smooth toys beside the zoo's [flat-coloured animals](https://github.com/moenarch-games/zoo/blob/main/kits/zoo-animals.md), and a normal map would add only bytes.
 
 ## Build
 

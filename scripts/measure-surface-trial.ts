@@ -1,4 +1,4 @@
-// Measure the limestone surface trial (#567, docs/limestone-rocks.md#layered-surface-trial) in real Chromium:
+// Measure the limestone surface trial (#567, docs/limestone-surface-trial.md) in real Chromium:
 //   bun scripts/measure-surface-trial.ts --baked <limestone-rocks.kit.tar> --layered <limestone-rocks-layered.kit.tar> [--out <directory>]
 // It builds the trial page, renders every surface from each camera, times frames and writes results.json and JPEG renders
 // to <directory> (default review/limestone-rocks/surface-trial). Chromium is asked for the GPU; results.json names the

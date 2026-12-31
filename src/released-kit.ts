@@ -5,7 +5,21 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { readAssetBundleTar } from "./asset-bundle-pack.js";
 import { sha256Bytes } from "./hash.js";
 
-const DOWNLOADS = "https://github.com/moritzbrantner/asset-tooling/releases/download";
+/** Shared kits that have moved to a repository of their own (docs/kits-in-games.md). The others are releases of this one. */
+const KIT_REPOSITORIES = {
+  "kit-characters": [
+    "animal-animations", "hair-kit", "humanoid-body-female", "humanoid-body-male", "humanoid-clothing", "humanoid-equipment", "humanoid-ranger-female", "humanoid-ranger-male",
+    "redbrand-kit", "textured-hair-kit",
+  ],
+  "kit-effects": ["combat-sounds"],
+  "kit-nature": [
+    "crag-kit", "greyhaven-deadwood", "greyhaven-forest-floor", "greyhaven-meadow", "greyhaven-nature", "greyhaven-old-growth", "greyhaven-pines", "greyhaven-terrain",
+    "greyhaven-trees", "ivy", "limestone-rocks", "moss", "river-stones", "surface-detail", "woodland-bushes",
+  ],
+  "kit-places": ["outpost-kit", "sandstone-kit", "siege-castle", "zoo-scenery"],
+};
+const REPOSITORIES: Record<string, string> = Object.fromEntries(Object.entries(KIT_REPOSITORIES).flatMap(([repository, kits]) => kits.map((kit) => [kit, `moenarch-games/${repository}`])));
+const downloads = (release: string) => `https://github.com/${REPOSITORIES[release] ?? "moritzbrantner/asset-tooling"}/releases/download`;
 const STORE = path.resolve(import.meta.dirname, "..", ".artifacts", "releases");
 
 async function fetched(url: string): Promise<Uint8Array> {
@@ -23,11 +37,11 @@ async function fetched(url: string): Promise<Uint8Array> {
 
 /** The directory `release`'s live `tarName` is unpacked in, and the tar's checksum. */
 export async function releasedKit(release: string, tarName: string): Promise<{ directory: string; sha256: string }> {
-  const listed = new TextDecoder().decode(await fetched(`${DOWNLOADS}/${release}/${tarName}.sha256`)).trim().split(/\s+/)[0]!;
+  const listed = new TextDecoder().decode(await fetched(`${downloads(release)}/${release}/${tarName}.sha256`)).trim().split(/\s+/)[0]!;
   if (!/^[0-9a-f]{64}$/.test(listed)) throw new Error(`${release} names no checksum for ${tarName}`);
   const directory = path.join(STORE, `${release}-${listed.slice(0, 16)}`), done = path.join(directory, "manifest.json");
   if (await readFile(done).then(() => true, () => false)) return { directory, sha256: listed };
-  const tar = await fetched(`${DOWNLOADS}/${release}/${tarName}`), sha256 = sha256Bytes(tar);
+  const tar = await fetched(`${downloads(release)}/${release}/${tarName}`), sha256 = sha256Bytes(tar);
   if (sha256 !== listed) throw new Error(`${release}/${tarName} is ${sha256}, not the ${listed} it says`);
   const partial = `${directory}.part`;
   await rm(partial, { recursive: true, force: true });

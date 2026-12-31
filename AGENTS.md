@@ -10,7 +10,7 @@ Before authoring or refining visual content, consult [`docs/style-references/REA
 
 **No new models here (Decision 9.1.3).** This repository is the tool that builds models, not their home:
 
-- A model that one game uses goes into that game's repository, with its recipe. [household's `kit/`](https://github.com/moenarch-games/household/tree/main/kit) is the example: its build script runs the Blender of a checkout of this repository.
+- A model that one game uses goes into that game's repository, with its recipe. [household's `kit/`](https://github.com/moenarch-games/household/tree/main/kit) is the example: its build script runs the Blender of a checkout of this repository. How to set one up or move one is in [`docs/kits-in-games.md`](docs/kits-in-games.md).
 - A model that several games share goes into [kit-characters](https://github.com/moenarch-games/kit-characters), [kit-nature](https://github.com/moenarch-games/kit-nature), [kit-places](https://github.com/moenarch-games/kit-places) or [kit-effects](https://github.com/moenarch-games/kit-effects), with its recipe.
 - The kits that are already here stay until they are moved, and can be fixed here. Build steps that any kit can use, processing, checks and their tests belong here.
 

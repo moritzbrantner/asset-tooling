@@ -20,7 +20,6 @@ import {
   REDBRAND_ARMOR_KEY, REDBRAND_DESCRIPTOR_ATTACHMENT, REDBRAND_DESCRIPTOR_SCHEMA, REDBRAND_GEOMETRY, REDBRAND_OUTFIT_ID, REDBRAND_OUTFIT_KEY,
   REDBRAND_RELEASE, REDBRAND_SKINS, REDBRAND_TAR_NAME, buildRedbrandKit, createRedbrandAssetSpec,
 } from "../../../scripts/build-redbrand-kit.ts";
-import { ROLLING_RELEASES } from "../../../scripts/publish-release.ts";
 import { BLENDER_SUITES } from "../../../scripts/ci-plan.ts";
 
 const root = path.resolve(import.meta.dirname, "../../..");
@@ -38,9 +37,8 @@ test("the redbrand spec runs the packaged recipe on one output, from the authore
   assert.deepEqual(spec.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, output: "cloth" } });
   assert.equal(spec.assetId, "redbrand.kit.cloth");
   assert.deepEqual(Object.keys(spec.inputs).sort(), ["armor", "kit", "script", "target"]);
-  assert.equal(REDBRAND_RELEASE, "redbrand-kit", "one rolling release, never numbered");
+  assert.equal(REDBRAND_RELEASE, "redbrand-kit", "what kit-characters publishes it as");
   assert.equal(REDBRAND_TAR_NAME, "redbrand.kit.tar");
-  assert.ok(ROLLING_RELEASES.some((r) => r.name === REDBRAND_RELEASE && r.script === "scripts/build-redbrand-kit.ts" && r.blender && r.lfs && r.ktx));
   assert.ok(BLENDER_SUITES.some((s) => s.suite === "redbrand" && s.ktx && s.lfs.includes("assets/authored/redbrand-kit.blend")));
   assert.equal(slotKtx2Encoding(new Set(["baseColorTexture"])), "etc1s-srgb");
   assert.equal(slotKtx2Encoding(new Set(["normalTexture"])), "uastc");

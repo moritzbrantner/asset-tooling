@@ -8,7 +8,7 @@ The hair and beard kit (#517) ships hairstyles and beards as separate skinned pi
 ASSET_TOOLING_BLENDER=<blender> bun scripts/build-hair-kit.ts --out <directory>
 ```
 
-The build needs the hydrated `assets/authored/hair-kit.blend` and the Quaternius Universal Base Characters and Modular Character Outfits packs (`git lfs pull --include="assets/authored/hair-kit.blend,assets/canonical/quaternius.universal-base-characters-standard.*/**,assets/canonical/quaternius.modular-character-outfits-fantasy-standard.*/**"`). KTX2 encoding needs KTX-Software's `ktx` (`ASSET_TOOLING_KTX` or on `PATH`). It publishes the rolling release `hair-kit` (`hair.kit.tar`) from CI.
+The build needs the hydrated `assets/authored/hair-kit.blend` and the Quaternius Universal Base Characters and Modular Character Outfits packs (`git lfs pull --include="assets/authored/hair-kit.blend,assets/canonical/quaternius.universal-base-characters-standard.*/**,assets/canonical/quaternius.modular-character-outfits-fantasy-standard.*/**"`). KTX2 encoding needs KTX-Software's `ktx` (`ASSET_TOOLING_KTX` or on `PATH`). [kit-characters](https://github.com/moenarch-games/kit-characters/blob/main/kits/hair-kit.md) builds it with this script and publishes it as `hair-kit` (`hair.kit.tar`).
 
 ## Entries
 
@@ -95,7 +95,7 @@ The `hair-descriptor` attachment (on `hair.buzzed/hair-1`, schema `hair-kit-desc
   - every morph target keeps only the deltas that show (position deltas from 0.05 mm, normal deltas of moving vertices) and is written sparse where mostly still (`compactMorphs`), so the body keys that barely touch the head cost little;
   - every texture becomes KTX2 (`KHR_texture_basisu`), encoded like the crag and Redbrand kits (`TERRAIN_KTX2`): ETC1S sRGB base colour (UASTC until #681), UASTC normals at 512 px, ETC1S linear data maps.
 - **Determinism:** the release build uses the shared generation and operation cache (`docs/cache.md`, #516). `test/blender/hair/hair-kit.test.ts` builds twice and compares the tars.
-- **Cost:** `releases/hair-kit.json` allows 3 materials, 6 MB of texture memory and, since #856 (16 entries became 45 and the beards gained face targets), a 20 MB download.
+- **Cost:** `kits/hair-kit.ts` in kit-characters allows 3 materials, 6 MB of texture memory and, since #856 (16 entries became 45 and the beards gained face targets), a 20 MB download.
 
 To shape the pieces again, append the collections into a scene of a live Blender next to the fit targets and edit them, or change `hair_kit_author.py` and write them again. Then write the collections back into the `.blend` with their `hairkit` properties and no third-party data. Rebuild, and look at the result on the head at the game camera before merging.
 

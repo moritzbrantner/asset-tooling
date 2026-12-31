@@ -3,11 +3,6 @@ import os from "node:os";
 import path from "node:path";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
-import { geometryNodeFamilies } from "../src/geometry-nodes.ts";
-import { geometryGroupKind } from "../src/geometry-graph.ts";
-import { LIMESTONE_OUTCROPS, limestoneGraph, limestoneOutcropSteps } from "../src/limestone-outcrops.ts";
-import { natureRockSteps } from "../src/nature-rocks.ts";
-import { worldSourceNames, worldSources } from "../src/world-sources.ts";
 import { sourceClosure } from "../scripts/source-closure.ts";
 import { readArtifacts, type Consumer } from "../scripts/prepare-release.ts";
 import { KIT_BUDGETS } from "../scripts/report-kit-costs.ts";
@@ -84,23 +79,10 @@ describe("publish-release", () => {
     expect(() => rollingRelease("no-such-release")).toThrow();
   });
 
-  test("every release CI builds has its build script; the Ranger figures build in CI (#399)", () => {
+  test("every release CI builds has its build script", () => {
     for (const release of ROLLING_RELEASES) expect(releaseSources(release)).toContain(release.script);
     expect(() => rollingRelease("greyhaven-starter")).toThrow("not built in CI");
     expect(() => rollingRelease("humanoid-ranger-male-v9")).toThrow("unknown rolling release");
-    for (const figure of ["male", "female"]) {
-      const release = rollingRelease(`humanoid-ranger-${figure}`);
-      expect(release.args).toEqual(["--figure", figure]);
-      expect(planEntry(release)).toEqual({
-        release: `humanoid-ranger-${figure}`, blender: true, lfs: true, processor: "three-d-animation-retarget", ktx: true, timeout: 240,
-      });
-      // #517: a cost budget, so a Ranger build over it is refused like any kit.
-      expect(KIT_BUDGETS[release.name]).toBeDefined();
-      expect(releaseSources(release)).toEqual(expect.arrayContaining([
-        "scripts/build-ranger-character.ts", "scripts/pack-downloads.ts", "adapters/blender/gait_clips.py", "adapters/blender/hit_clips.py",
-        "adapters/blender/swim_clips.py", "adapters/blender/traversal_clips.py", "adapters/blender/sword_clips.py", "adapters/blender/dagger_clips.py", "adapters/blender/crossbow_clips.py", "adapters/blender/cast_clips.py", "adapters/blender/social_clips.py", "adapters/blender/chore_clips.py", "adapters/blender/post_clips.py", "adapters/blender/gather_clips.py", "adapters/blender/raid_clips.py", "adapters/blender/strike_clips.py", "adapters/blender/ready_clips.py", "adapters/blender/defend_clips.py", "adapters/blender/move_clips.py", "adapters/blender/ride_clips.py", "adapters/blender/tinker_clips.py", "src/mounts.ts", "stability/processors.json", "assets/canonical",
-      ]));
-    }
     expect(planEntry(rollingRelease("maps-shortbread"))).toEqual({
       release: "maps-shortbread", blender: false, lfs: false, processor: "", ktx: false,
       timeout: 60, java: "25.0.5+100000002.0.LTS",
@@ -111,69 +93,39 @@ describe("publish-release", () => {
   });
 
   test("a release's sources follow its imports and the recipe files it names", () => {
-    const settlement = releaseSources(rollingRelease("settlement-props"));
-    expect(settlement).toEqual(expect.arrayContaining([
-      "scripts/build-settlement-props.ts", "src/kit-bundle.ts", "adapters/blender/settlement_props.py",
-      "adapters/blender/outpost.py", "adapters/blender/kit_common.py", "adapters/blender/release.json", "src/asset-bundle.ts",
+    const traps = releaseSources(rollingRelease("spike-traps"));
+    expect(traps).toEqual(expect.arrayContaining([
+      "scripts/build-spike-traps.ts", "src/kit-bundle.ts", "adapters/blender/spike_traps.py", "adapters/blender/kit_common.py", "adapters/blender/release.json", "src/asset-bundle.ts",
     ]));
-    expect(settlement).not.toContain("adapters/blender");
-    expect(releaseSources(rollingRelease("greyhaven-nature"))).toEqual(expect.arrayContaining(["assets/canonical", "catalog/storage.json"]));
+    expect(traps).not.toContain("adapters/blender");
+    expect(releaseSources(rollingRelease("gravestones"))).toEqual(expect.arrayContaining(["assets/canonical", "catalog/storage.json"]));
     expect(touches(["assets/canonical"], "assets/canonical/a/b.glb")).toBe(true);
     expect(touches(["adapters/blender/outpost.py"], "adapters/blender/outpost.pyc")).toBe(false);
   });
 
-  test("a kit made with Geometry Nodes rebuilds for the families it uses, not for every new node", async () => {
-    const library = "adapters/blender/geometry_nodes", names = (file: string) => plan([file]).map((entry) => entry.release);
-    expect(names(`${library}/core.py`)).toContain("limestone-rocks");
-    expect(names(`${library}/rocks.py`)).toEqual(["greyhaven-nature", "limestone-rocks"]);
-    expect(names("adapters/blender/limestone-rocks.workflow.json")).toEqual(["limestone-rocks"]);
-    for (const module of ["terrain", "boulders", "a_family_to_come"]) expect(names(`${library}/${module}.py`)).toEqual([]);
-    // The lists are right: every library group among a kit's steps is of a family it names. A saved graph names a group by its kind.
-    const nature = natureRockSteps({ shape: "boulder", seed: 1, size: [3, 3, 2], triangles: 2000, settings: {} }, [0.35, 0.1, 0.04], [60, 180, 360]);
-    const graph = await limestoneGraph();
-    const kits = {
-      "limestone-rocks": LIMESTONE_OUTCROPS.flatMap((part) => limestoneOutcropSteps(graph, part).map(({ kind }) => kind)),
-      "greyhaven-nature": Object.values(nature).map(({ group }) => geometryGroupKind(group)),
-    };
-    expect(Object.keys(RELEASE_NODE_FAMILIES).sort()).toEqual(Object.keys(kits).sort());
-    for (const [release, steps] of Object.entries(kits)) {
-      const families = (await geometryNodeFamilies()).filter((name) => {
-        const groups = readFileSync(path.join(import.meta.dir, "..", library, `${name}.py`), "utf8");
-        return [...groups.matchAll(/"([^"\n]+)"/g)].some(([, name]) => steps.includes(geometryGroupKind(name!)));
-      });
-      // An Infinigen object generator among the steps would load its sources and need the family "infinigen".
-      for (const name of worldSourceNames) if (steps.includes(geometryGroupKind(name)) && (await worldSources(name)).runtime) families.push("infinigen");
-      expect(families).toEqual([...RELEASE_NODE_FAMILIES[release]!]);
-    }
+  test("no release is built from the Geometry Nodes library, so a new node rebuilds none", () => {
+    for (const module of ["core", "rocks", "terrain", "a_family_to_come"]) expect(plan([`adapters/blender/geometry_nodes/${module}.py`])).toEqual([]);
+    expect(RELEASE_NODE_FAMILIES).toEqual({});
   }, 30_000);
 
   test("the Infinigen pins rebuild no kit, since none runs an Infinigen generator (#1275)", () => {
     const names = (file: string) => plan([file]).map((entry) => entry.release);
     for (const file of ["adapters/blender/infinigen-requirements.txt", "adapters/blender/infinigen_mesh.py", "src/infinigen-mesh.ts"]) expect(names(file)).toEqual([]);
-    // What the kits do use still rebuilds them: the world source recipe and the Modular Tree pin.
+    // What a kit does use still rebuilds it: the world source recipe and the Modular Tree pin.
     for (const file of ["adapters/blender/world_sources.py", "adapters/blender/world-sources.json", "src/pinned-world-source.ts"]) {
-      expect(names(file)).toEqual(["greyhaven-nature", "greyhaven-trees", "limestone-rocks", "village-garden", "woodland-bushes"]);
+      expect(names(file)).toEqual(["village-garden"]);
     }
     // Whoever runs any group by name still counts them.
     expect(sourceClosure(["scripts/geometry-nodes.ts"], path.resolve(import.meta.dir, ".."))).toContain("adapters/blender/infinigen-requirements.txt");
   }, 30_000);
 
   test("plans only the releases a change touches", () => {
-    expect(plan(["adapters/blender/outpost.py"]).map((entry) => entry.release)).toEqual(["greyhaven-marshal-house", "outpost-kit", "sandstone-kit", "settlement-props"]);
-    // raid-forest places the Zoo trees (#133), so a Zoo recipe change rebuilds both.
-    expect(plan(["adapters/blender/zoo_scenery.py"])).toEqual(["raid-forest", "zoo-buildings", "zoo-scenery"].map((release) => ({ release, blender: true, lfs: false, processor: "", ktx: false, timeout: 60 })));
-    // The Redbrand, hair and textured hair kits read the Ranger figure from src/ranger-figure.ts, not the Ranger build, so a Ranger clip
-    // does not rebuild them (#517).
-    // #846: the generic bodies are the same figure build's body product, so they author the same clips.
-    expect(plan(["adapters/blender/hit_clips.py"]).map((entry) => entry.release)).toEqual(["humanoid-animations", "humanoid-body-female", "humanoid-body-male", "humanoid-ranger-female", "humanoid-ranger-male"]);
-    expect(plan(["src/ranger-figure.ts"]).map((entry) => entry.release)).toEqual(["hair-kit", "humanoid-animations", "humanoid-body-female", "humanoid-body-male", "humanoid-clothing", "humanoid-ranger-female", "humanoid-ranger-male", "redbrand-kit", "textured-hair-kit"]);
-    // #846: the garment library reads the figures' sources (scripts/ranger-sources.ts), not the figure build, so a clip
-    // does not rebuild it.
-    expect(plan(["adapters/blender/hit_clips.py"]).map((entry) => entry.release)).not.toContain("humanoid-clothing");
+    expect(plan(["adapters/blender/combat_robot.py"]).map((entry) => entry.release)).toEqual(["shooter-arena", "shooter-combat-robot", "shooter-robot-locomotion", "shooter-weapons"]);
+    expect(plan(["adapters/blender/hit_clips.py"]).map((entry) => entry.release)).toEqual(["humanoid-animations"]);
     expect(plan(["docs/outpost-kit.md", "README.md", "consumers.json", ".github/workflows/publish-releases.yml"])).toEqual([]);
     expect(plan("all")).toHaveLength(ROLLING_RELEASES.length);
     // #574: each release's own data file (scripts/release-data.ts) rebuilds only that release.
-    expect(plan(["releases/ivy.json"]).map((entry) => entry.release)).toEqual(["ivy"]);
+    expect(plan(["releases/spike-traps.json"]).map((entry) => entry.release)).toEqual(["spike-traps"]);
     // Planning walks every release's import graph; windows-latest needs just over the 5 s default.
   }, 30_000);
 
@@ -188,12 +140,12 @@ describe("publish-release", () => {
       return JSON.parse(result.stdout.toString());
     };
     try {
-      await writeFile(changes, "adapters/blender/monsters.py\nREADME.md\n");
+      await writeFile(changes, "adapters/blender/combat_robot.py\nREADME.md\n");
       const matrix = cli("--changed", changes);
-      // The sculpted wildlife (#968) takes the monsters recipe's tools as a declared input, so both releases read it.
-      expect(matrix).toEqual([planEntry(rollingRelease("greyhaven-monsters")), planEntry(rollingRelease("greyhaven-wildlife"))]);
+      // The robot's recipe is a declared input of the things made for it, so all of them read it.
+      expect(matrix).toEqual(["shooter-arena", "shooter-combat-robot", "shooter-robot-locomotion", "shooter-weapons"].map((name) => planEntry(rollingRelease(name))));
       expect(cli("--changed", changes, "--explain")).toEqual(matrix.map((entry: object) => ({
-        ...entry, reasons: [expect.objectContaining({ rule: "path-literal", path: "adapters/blender/monsters.py", source: "adapters/blender/monsters.py", from: expect.any(String) })],
+        ...entry, reasons: [expect.objectContaining({ rule: "path-literal", path: "adapters/blender/combat_robot.py", source: "adapters/blender/combat_robot.py", from: expect.any(String) })],
       })));
 
       await writeFile(changes, "scripts/pack-asset-bundle.ts\n");
@@ -210,8 +162,8 @@ describe("publish-release", () => {
       const unknown = cli("--changed", changes, "--explain");
       expect(unknown).toHaveLength(ROLLING_RELEASES.length);
       expect(unknown[0].reasons).toEqual([{ rule: "unknown-change-set" }]);
-      expect(cli("--release", "ivy", "--explain")).toEqual([{
-        ...planEntry(rollingRelease("ivy")), reasons: [{ rule: "manual-release" }],
+      expect(cli("--release", "spike-traps", "--explain")).toEqual([{
+        ...planEntry(rollingRelease("spike-traps")), reasons: [{ rule: "manual-release" }],
       }]);
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -411,14 +363,18 @@ describe("publish-release", () => {
   test("the Renovate preset reads pins of a tar and of a file list", () => {
     const [manager] = JSON.parse(readFileSync("renovate/asset-releases.json", "utf8")).customManagers;
     const base = "https://github.com/moritzbrantner/asset-tooling/releases/download";
+    const shared = "https://github.com/moenarch-games/kit-nature/releases/download", packageName = "moritzbrantner/asset-tooling";
     const tar = { release: "kit", tarUrl: `${base}/kit-v7/kit.tar`, tarSha256: OLD }, files = { release: "loose-kit", filesUrl: `${base}/loose-kit-v10/${FILE_LIST}`, filesSha256: NEW };
     const read = (pins: unknown) => {
       const text = JSON.stringify(pins, null, 2);
       return (manager.matchStrings as string[]).flatMap((match) => [...text.matchAll(new RegExp(match, "g"))].map(({ groups }) => ({ ...groups })));
     };
     expect(read({ pins: [files, tar] })).toEqual([
-      { depName: "kit", currentValue: "kit-v7", currentDigest: OLD }, { depName: "loose-kit", currentValue: "loose-kit-v10", currentDigest: NEW },
+      { depName: "kit", packageName, currentValue: "kit-v7", currentDigest: OLD }, { depName: "loose-kit", packageName, currentValue: "loose-kit-v10", currentDigest: NEW },
     ]);
+    // A shared kit is a release of its own repository; other repositories are none of ours.
+    expect(read([{ ...tar, tarUrl: `${shared}/kit-v7/kit.tar` }]).map((found) => found.packageName)).toEqual(["moenarch-games/kit-nature"]);
+    expect(read([{ ...tar, tarUrl: `${shared.replace("kit-nature", "other")}/kit-v7/kit.tar` }])).toEqual([]);
     // Not the rolling release, whose files change, and not a file other than the list.
     expect(read([{ ...files, filesUrl: `${base}/loose-kit/${FILE_LIST}` }, { ...files, filesUrl: `${base}/loose-kit-v10/a.bin` }])).toEqual([]);
     expect(pinnedVersion("loose-kit", JSON.stringify([tar, files]))).toBe("loose-kit-v10");

@@ -15,9 +15,9 @@ Multipliers (vertex colours and tint textures over a graded texture) take the sa
 
 | Kit | What goes through the grade |
 | --- | --- |
-| [Crag](crag-kit.md) | the face texture (`rock_face_03`, graded in Blender and re-encoded before the KTX2 step), the `COLOR_0` moss, drift and streak multipliers, the macro texture, and the outcrops' baked colour atlas (the `outcrop-atlas` part of `crag.py` packs `cliff_outcrop.py`'s atlas with the grade) |
-| [Limestone rocks](limestone-rocks.md) | the baked colour atlas (`limestone_rocks.py`'s atlas step) |
-| [Shrine](shrine-kit.md) | the generated limestone and cave-rock textures, the mortar, shell and barnacle colours and the algae and silt multipliers; the inlay, weed and light shaft keep their colour |
+| [Crag](https://github.com/moenarch-games/kit-nature/blob/main/kits/crag-kit.md) | the face texture (`rock_face_03`, graded in Blender and re-encoded before the KTX2 step), the `COLOR_0` moss, drift and streak multipliers, the macro texture, and the outcrops' baked colour atlas (the `outcrop-atlas` part of `crag.py` packs `cliff_outcrop.py`'s atlas with the grade) |
+| [Limestone rocks](https://github.com/moenarch-games/kit-nature/blob/main/kits/limestone-rocks.md) | the baked colour atlas (`limestone_rocks.py`'s atlas step) |
+| [Shrine](https://github.com/moenarch-games/mmorpg/blob/develop/kits/shrine-kit.md) | the generated limestone and cave-rock textures, the mortar, shell and barnacle colours and the algae and silt multipliers; the inlay, weed and light shaft keep their colour |
 
 `cliff_outcrop.py` and `kit_common.py` stay unchanged, so the other kits that read them don't change. The baked outcrops' grass and gravel at the foot and crown go through the grade with the rock: they lean olive and earth but no longer match the terrain's grass chroma exactly.
 
