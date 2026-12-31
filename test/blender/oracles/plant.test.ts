@@ -54,6 +54,14 @@ async function plant(values: Values, replay = false) {
     outputDirectory: path.join(directory, `run-${(runs += 1)}`), baseDirectory: directory, cacheDirectory: path.join(directory, "cache"), replay,
   })).outputs.Mesh!;
 }
+/** Every point of a mesh file, in glTF's frame: Y is up. */
+async function points(glb: string): Promise<number[][]> {
+  const root = (await new NodeIO().readBinary(new Uint8Array(await readFile(glb)))).getRoot();
+  return root.listMeshes().flatMap((mesh) => mesh.listPrimitives()).flatMap((primitive) => {
+    const position = primitive.getAttribute("POSITION")!;
+    return Array.from({ length: position.getCount() }, (_, i) => position.getElement(i, []) as number[]);
+  });
+}
 /** Runs a test's steps on one Blender. */
 const warm = (body: (t: test.TestContext) => Promise<void>) => async (t: test.TestContext) => withWarmGeometryNodes(() => body(t), { cacheDirectory: path.join(await work(), "cache") });
 /** Grows every plant of `sets` (name: settings) and measures them. */
@@ -155,6 +163,10 @@ test("Foot on Ground stands a plant on its stem's foot with nothing under the gr
     // On: the stem's foot is on the ground, over the origin, and nothing is under the ground.
     assert.ok(Math.abs(grounded.bottom) < 1e-6 && Math.abs(grounded.stemBottom) < 1e-6, `plant ${i}: its lowest point is at ${grounded.bottom}, its stem's foot at ${grounded.stemBottom}`);
     assert.ok(Math.hypot(grounded.foot[0]!, grounded.foot[1]!) < grounded.metrics.stemRadius!, `plant ${i}: its stem stands over the origin, ${grounded.foot}`);
+    // Only the stem's foot is in the ground's plane: a leaf rests two millimetres over it at Scale 1 (asset-tooling#1435).
+    const low = (await points((await plant(on(i))).glb.path)).filter(([, up]) => up! < 0.0015);
+    const out = Math.max(...low.map(([x, , z]) => Math.hypot(x!, z!)));
+    assert.ok(low.length > 0 && out < 3 * grounded.metrics.stemRadius!, `plant ${i}: ${low.length} points lie on the ground, out to ${out} m`);
     // It is the same plant: as many leaves, stalks and triangles, and the same stem in the same place.
     assert.deepEqual([grounded.blades, grounded.stalks, grounded.stems, grounded.metrics.triangles], [off.blades, off.stalks, off.stems, off.metrics.triangles], `plant ${i}: leaves, stalks, stems, triangles`);
     for (const name of ["stemHeight", "stemRadius", "stemLean", "stemBow", "stemSpan"]) {
