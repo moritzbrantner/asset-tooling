@@ -15,6 +15,7 @@ import { writeSurfaceTrialPage } from "../src/surface-trial-page.js";
 import { writeTerrainWorkbenchPage } from "../src/terrain-workbench-page.js";
 import { writeMaterialPlaygroundPage } from "../src/material-playground-page.js";
 import { writeFeedbackKitsPage } from "../src/feedback-kits-page.ts";
+import { withAddedDates } from "../src/catalog-added-dates.ts";
 import { attachGeneratedGalleryPreviews, extendCatalogGalleryModel } from "../src/generated-gallery-assets.js";
 
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -31,6 +32,7 @@ const [providers, sources, storage] = await Promise.all([
 ]);
 const catalogModel = createCatalogPagesModel({ providers, sources, storage });
 let galleryModel = extendCatalogGalleryModel(catalogModel);
+galleryModel = { ...galleryModel, assets: await withAddedDates(galleryModel.assets, root, await readJson("package.json")) };
 const previewIndex = path.join(outputRoot, "previews", "index.json");
 const previewsExist = await stat(previewIndex).then(
   () => true,
