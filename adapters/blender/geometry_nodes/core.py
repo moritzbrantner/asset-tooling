@@ -180,24 +180,110 @@ class V:
     __rmul__ = __mul__
 
 
+class Inside:
+    """`with builder.part(name, description):` builds what is written under it as a group of its own, used by one node.
+
+    Blender works over a whole tree for every node and link that is added to it, so a tree of 2,000 nodes takes a minute
+    to build and ten of 200 take two seconds (asset-tooling#1451). A part needs no list of sockets: a value from outside
+    that is used in it becomes an input, and a value of it that is used outside becomes an output. The parts of a tree
+    follow one another as its nodes do, so a value must be made before the part that uses it is closed, and a node made
+    outside a part is not fed from a later part whose own values hang on that node."""
+
+    def __init__(self, builder, name, description):
+        self.b, self.outer = builder, builder.t
+        self.tree = tree(name, description, modifier=False)
+        self.taken, self.given, self.later = {}, {}, []
+        self.user = None  # the node outside, once the part is closed
+
+    def __enter__(self):
+        self.b.t = self.tree
+        self.source, self.result = self.b.add("NodeGroupInput"), self.b.add("NodeGroupOutput")
+        self.b.parts[self.tree.name] = self
+        return self
+
+    def __exit__(self, failed, *_):
+        self.b.t = self.outer
+        if failed:
+            return
+        self.user = self.b.add("GeometryNodeGroup", label=self.tree.name)
+        self.user.node_tree = self.tree
+        for item, value in self.taken.values():
+            link(self.outer, value, named(self.user.inputs, item))
+        for target, value in self.later:
+            self.b.feed(target, value)
+
+    def take(self, value):
+        """A value of the tree outside as one of this part's inputs."""
+        key = (value.node.name, value.identifier)
+        if key not in self.taken:
+            if self.user is not None:
+                raise RuntimeError(f"{self.tree.name} is closed and cannot take {value.name} any more")
+            item = self.tree.interface.new_socket(f"{len(self.taken) + 1} {value.name}", in_out="INPUT", socket_type=plain(value))
+            self.taken[key] = item.identifier, value
+        return named(self.source.outputs, self.taken[key][0])
+
+    def give(self, value):
+        """A value of this part, which is closed, as an output of its node outside."""
+        key = (value.node.name, value.identifier)
+        if key not in self.given:
+            item = self.tree.interface.new_socket(f"{len(self.given) + 1} {value.name}", in_out="OUTPUT", socket_type=plain(value))
+            self.given[key] = item.identifier
+            link(self.tree, value, named(self.result.inputs, item.identifier))
+        return named(self.user.outputs, self.given[key])
+
+
+def named(sockets, identifier):
+    return next(socket for socket in sockets if socket.identifier == identifier)
+
+
+def plain(value):
+    """The type of an interface socket that carries what a node's socket does."""
+    return {
+        "VALUE": "NodeSocketFloat", "INT": "NodeSocketInt", "BOOLEAN": "NodeSocketBool", "VECTOR": "NodeSocketVector",
+        "ROTATION": "NodeSocketRotation", "GEOMETRY": "NodeSocketGeometry",
+    }[value.type]
+
+
 class Builder:
     """Writes a group's nodes. Values are F/V fields, node outputs or plain numbers (set as socket defaults)."""
 
     def __init__(self, group, seed=None):
         self.t, self.count = group, 0
         self.seed = seed
+        self.parts = {}  # by the name of their tree
+
+    def part(self, name, description):
+        return Inside(self, name, description)
+
+    def reach(self, value, target):
+        """`value` as the tree `target` can use it: through the outputs of the parts it lies in, then the inputs of those
+        that lie between. None while it lies in a part of `target` that is still open."""
+        around = [target]
+        while around[-1].name in self.parts:
+            around.append(self.parts[around[-1].name].outer)
+        while value.id_data not in around:
+            part = self.parts[value.id_data.name]
+            if part.user is None:
+                return None
+            value = part.give(value)
+        for inner in reversed(around[:around.index(value.id_data)]):
+            value = self.parts[inner.name].take(value)
+        return value
 
     def add(self, kind, **properties):
         self.count += 1
         return node(self.t, kind, ((self.count % 40) * 220, -(self.count // 40) * 300), **properties)
 
     def feed(self, target, value):
-        if isinstance(value, (F, V)):
-            link(self.t, value.s, target)
-        elif hasattr(value, "is_output"):
-            link(self.t, value, target)
-        else:
+        value = value.s if isinstance(value, (F, V)) else value
+        if not hasattr(value, "is_output"):
             target.default_value = value
+            return
+        source = self.reach(value, target.id_data)
+        if source is None:  # the part it lies in is open, and hands it on when it closes
+            self.parts[self.t.name].later.append((target, value))
+        else:
+            link(target.id_data, source, target)
 
     def math(self, operation, a, b=None, c=None):
         made = self.add("ShaderNodeMath", operation=operation)
