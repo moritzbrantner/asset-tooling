@@ -18,7 +18,7 @@ The bundle owns the clips, their licences and a suggested mix. The game owns pla
 - `release`, `recipeSource` and `descriptorSchema`. The tar, the descriptor and the bundle keys are named after the release.
 - `rules`: the sample rate, the peak target, the onset and tail thresholds, and the fade lengths. `SOUND_RULES` holds the defaults; a bundle overrides what it needs.
 - `origins`: the archives and single files the clips come from. The build fails if the list doesn't match what the clips use.
-- Optional `recordings`: origins that are not in the catalog, by id, each with its title, author, address, licence page and checksum. The build fetches them once into `.artifacts/recordings` ([`src/sound-recordings.ts`](../src/sound-recordings.ts)) and checks them, so a kit elsewhere stores no recording here. They must be CC0 as well.
+- Optional `recordings`: origins that are not in the catalog, by id, each with its title, author, address, licence page and checksum. An origin is a single file or a zip archive. The build fetches them once into `.artifacts/recordings` ([`src/sound-recordings.ts`](../src/sound-recordings.ts)) and checks them, so a kit elsewhere stores no recording here. They must be CC0 as well.
 - `cues[]`: the cue kind, what it stands for, its game-audio fields (`bus`, `priority`, `maxVoices`, `cooldownMs`, `gainDb`, `pitchJitter`, `spatial`, optional `variants`), its duration range, optional `fades` that override the rules for that cue, an optional `loop`, and its clips.
 - Optional `attenuation`: the distance fade for spatial cues, written to the SoundManifest.
 - Each clip has one or more `layers`: a catalog source, an optional `regionMs` span of it, an `offsetMs` and a rational `gain`.

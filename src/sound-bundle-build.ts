@@ -16,6 +16,7 @@ import { executeAudioFadeOperation, executeAudioGainOperation, executeAudioMixOp
 import { canonicalJson } from "./canonical.js";
 import { createAssetCatalog } from "./catalog.js";
 import { importAssetCatalogStorageSource } from "./catalog-storage.js";
+import { extractZipMember } from "./catalog-zip.js";
 import { sha256Bytes } from "./hash.js";
 import type { AssetOperationResult, AssetRef } from "./operations.js";
 import {
@@ -69,13 +70,15 @@ export async function buildSoundBundle(recipe: SoundBundleRecipe, { outDir, log 
 
   log(`decode ${used.length} sources to ${rules.sampleRate} Hz mono (audio.decode@1)`);
   const decoded = new Map<string, AssetRef>();
-  for (const { id } of used) {
-    const recording = recipe.recordings?.[id];
+  for (const { id, archive, path: member } of used) {
+    const origin = archive ?? id, recording = recipe.recordings?.[origin];
     let source: AssetRef;
     if (recording) {
-      const { title, author, page, url, sha256 } = recording, bytes = await fetchRecording(id, recording);
-      records.set(id, { id, title, license: { spdx: "CC0-1.0", evidenceUrl: page }, metadata: { author }, source: { url, sha256, byteLength: bytes.byteLength } });
-      source = (await storeAssetObject(root, { bytes, kind: "audio", mediaType: recordingMediaType(url) })).asset;
+      const { title, author, page, url, sha256 } = recording, fetched = await fetchRecording(origin, recording), bytes = archive ? extractZipMember(fetched, member) : fetched;
+      const record = { title, license: { spdx: "CC0-1.0", evidenceUrl: page }, metadata: { author } };
+      records.set(origin, { ...record, id: origin, source: { url, sha256, byteLength: fetched.byteLength } });
+      if (archive) records.set(id, { ...record, id, title: `${title}: ${path.basename(member)}`, archiveMember: { archive, path: member }, source: { sha256: sha256Bytes(bytes), byteLength: bytes.byteLength } });
+      source = (await storeAssetObject(root, { bytes, kind: "audio", mediaType: recordingMediaType(archive ? member : url) })).asset;
     } else {
       source = (await importAssetCatalogStorageSource({ catalog, storage, sourceId: id, storageRoot: REPOSITORY_ROOT, objectStoreRoot: root })).asset as AssetRef;
     }

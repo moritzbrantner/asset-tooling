@@ -8,9 +8,9 @@ import type { SoundRecording } from "./sound-bundle.ts";
 const STORE = path.resolve(import.meta.dirname, "..", ".artifacts", "recordings");
 const MEDIA_TYPES: Readonly<Record<string, string>> = { flac: "audio/flac", mp3: "audio/mpeg", ogg: "audio/ogg", wav: "audio/wav" };
 
-export function recordingMediaType(url: string): string {
-  const type = MEDIA_TYPES[new URL(url).pathname.split(".").pop()!.toLowerCase()];
-  if (!type) throw new Error(`${url} names no flac, mp3, ogg or wav file`);
+export function recordingMediaType(file: string): string {
+  const type = MEDIA_TYPES[file.split(".").pop()!.toLowerCase()];
+  if (!type) throw new Error(`${file} names no flac, mp3, ogg or wav file`);
   return type;
 }
 

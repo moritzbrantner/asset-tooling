@@ -82,7 +82,8 @@ export type SoundBundleRecipe = {
 };
 /**
  * A CC0 recording that stays where it was published. The build fetches it once and checks it, so nothing of it is
- * stored in a repository. `page` is where the licence can be read.
+ * stored in a repository. A zip archive is named like one in the catalog, its members by `archiveMember`. `page` is
+ * where the licence can be read.
  */
 export type SoundRecording = { title: string; author: string; url: string; page: string; sha256: string };
 
