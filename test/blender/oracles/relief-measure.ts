@@ -192,7 +192,7 @@ function halves<T>(items: T[]) {
  * own noise (1,200 fields a side, six measures). With 16 seeds of the oracle and 32 of ours a right copy missed an
  * average in 4 of 100 and a variety in 4 of 100; a copy whose seeds differ half or twice as much missed a variety in 98
  * and 96 of 100. With 8 against 8 a right copy missed an average in 22 of 100: too few. Judging variety by the least and
- * the most among the halves, as terrain.test.ts does (asset-tooling#1318), missed a right copy in 12 of 100 at 16
+ * the most among the halves, as Terrain's test did until asset-tooling#1318, missed a right copy in 12 of 100 at 16
  * against 32.
  */
 export function against(mine: Measured[], oracle: Measured[], size: string, measures: readonly Measure[]): ParityMetric[] {

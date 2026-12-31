@@ -79,7 +79,7 @@ function halves<T>(items: T[]) {
   return splits;
 }
 /**
- * `mine` against the oracle's seeds, as in terrain.test.ts. `off`: how far apart the two averages are, at most what the
+ * `mine` against the oracle's seeds. `off`: how far apart the two averages are, at most what the
  * oracle's own halves are; a half's average strays √2 times as far as the whole's, so the limit is divided by that.
  * `variety`: how much the seeds differ from one another, within what those halves give. `triangles` per square metre of
  * facade is one-sided, at most the oracle's lightest house: the group leaves the oracle's decoration out.
