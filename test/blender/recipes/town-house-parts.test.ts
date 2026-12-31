@@ -164,17 +164,50 @@ test("a part that is handed bays without one of their fields builds another hous
   assert.ok(sunk.apart > 0.3, `the timbers moved by the jetty: ${sunk.apart} m`);
 });
 
+/** The graph's house with another window in place of those named, run from the nodes that do not read it. */
+async function withWindow(house: Values, settings: Values, inputs: readonly string[], from: Files): Promise<Files> {
+  const { Mesh } = (await run("Window", settings)).outputs, window = { glb: Mesh!.glb.path, sidecar: Mesh!.sidecar.path };
+  return runGraph(house, async (id, input, files) => (id === "windows" && inputs.includes(input) ? window : files),
+    Object.fromEntries(Object.entries(from).filter(([id]) => !["windows", "boxes", "walls", "timber", "stones", "house"].includes(id))));
+}
+
 test("another window, fed into the same Windows node, changes the windows and nothing else", { skip, timeout: TIMEOUT }, async () => {
   const house = HOUSES[0]!, graph = await graphs[0]!(), before = await readSoup(graph.house!.Mesh!.glb);
-  const shuttered = await run("Window", { ...windowOf(WINDOW_WIDE, 3, 2)(house), Shutters: true, Sill: 0.06 });
-  const window = { glb: shuttered.outputs.Mesh!.glb.path, sidecar: shuttered.outputs.Mesh!.sidecar.path };
-  const changed = await runGraph(house, async (id, input, files) => (id === "windows" && input === "Window" ? window : files),
-    Object.fromEntries(Object.entries(graph).filter(([id]) => !["windows", "boxes", "walls", "timber", "stones", "house"].includes(id))));
-  const after = await readSoup(changed.house!.Mesh!.glb), { found } = differences(after, before, TOLERANCE);
-  // The frame, the bars and the shutters are the window's; the opening in the wall and the pane are the size they were.
-  assert.deepEqual(found.map((line) => line.split(":")[0]), ["Frame", "Shutter"], found.join("; "));
-  assert.ok(after.slots.get("Shutter")!.length > 0 && !before.slots.has("Shutter"), "the shutters hang on the house");
+  const changed = await withWindow(house, { ...windowOf(WINDOW_WIDE, 3, 2)(house), Sill: 0.06 }, ["Window"], graph);
+  const { found } = differences(await readSoup(changed.house!.Mesh!.glb), before, TOLERANCE);
+  // The frame, the bars and the sill board are the window's; the opening in the wall and the pane are the size they were.
+  assert.deepEqual(found.map((line) => line.split(":")[0]), ["Frame"], found.join("; "));
 });
+
+/** Houses whose upper walls stand upright, so a wall is a plane: wide bays, and narrow ones with wide windows only. */
+const SHUTTERED: Values[] = [
+  { Seed: 5, Floors: 2, Width: 9, Depth: 7, Jetty: 0.3, Lean: 0, Windows: 1, "Gable Windows": 1 },
+  { Seed: 21, Floors: 3, Width: 8, Depth: 6, Jetty: 0.2, Lean: 0, Windows: 1, "Gable Windows": 1, "Wide Windows": 1, "Window Spacing": 1.6 },
+];
+for (const house of SHUTTERED) {
+  test(`shutters stay on their wall and clear of the timbers: ${JSON.stringify(house)}`, { skip, timeout: TIMEOUT }, async () => {
+    const graph = await withWindow(house, { ...windowOf(WINDOW_WIDE, 2, 3)(house), Shutters: true }, ["Window", "Wide Window", "Gable Window"], {});
+    const { slots } = await readSoup(graph.house!.Mesh!.glb);
+    const halves = [house.Width as number, house.Depth as number].map((size) => size / 2 + (house.Jetty as number));
+    // What stands before a wall, as each triangle's rectangle on that wall: from and to along it, and up. glTF's X and Z are level.
+    const before = (slot: string, wall: number, sign: number) => slots.get(slot)!
+      .filter((t) => [0, 1, 2].every((k) => t[k * 3 + (wall ? 0 : 2)]! * sign > halves[wall ? 0 : 1]! - 0.001))
+      .map((t) => [wall ? 2 : 0, 1].flatMap((axis) => { const at = [0, 1, 2].map((k) => t[k * 3 + axis]!); return [Math.min(...at), Math.max(...at)]; }) as [number, number, number, number]);
+    let hung = 0;
+    for (const wall of [0, 1]) for (const sign of [1, -1]) {
+      const timbers = before("Trim", wall, sign), shutters = before("Shutter", wall, sign), half = halves[wall]!;
+      hung += shutters.length;
+      for (const [left, right, low, high] of shutters) {
+        assert.ok(left > -half && right < half, `a shutter from ${left} to ${right} on a wall that ends at ${half}`);
+        const met = timbers.find(([a, b, c, d]) => Math.min(right, b) - Math.max(left, a) > 0.001 && Math.min(high, d) - Math.max(low, c) > 0.001);
+        assert.equal(met, undefined, `a shutter at ${[left, right, low, high]} lies through a timber at ${met}`);
+      }
+    }
+    assert.ok(hung > 100, `the upper walls have shutters: ${hung} triangles`);
+    const eaves = 2.7 * (house.Floors as number) + 0.5, top = Math.max(...slots.get("Shutter")!.flatMap((t) => [t[1]!, t[4]!, t[7]!]));
+    assert.ok(top < eaves, `no shutter hangs in a gable: the highest reaches ${top} m`);
+  });
+}
 
 test("two inputs' materials share a slot where name and look are the same, and stay two where the look differs", { skip, timeout: TIMEOUT }, async () => {
   const { door, windows } = await graphs[0]!();

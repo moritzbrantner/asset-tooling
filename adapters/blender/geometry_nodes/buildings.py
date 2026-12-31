@@ -98,6 +98,9 @@ STONE, STONE_OUT, STONE_SIDES, MOST_STONES, PLANTER = (.1, .24), .035, 7, 8, (.0
 # A window's own extras, in metres: a sill board's height and how far it reaches past the frame to either side; a
 # shutter's thickness, and its two ledges' height, thickness and places up the shutter.
 SILL_BOARD, SHUTTER, LEDGE = (.045, .04), .03, (.09, .02, .18, .82)
+# What hangs beside a window's frame also stays clear of the stoutest corner post. That one reaches this share of the
+# floor height further into its bay than the room a plan gives an opening allows for.
+BESIDE = POST * (GIRTH[1] - .75)
 
 # Metres a wall's points stand in or out at most: the cube of a number between -1 and 1 for plaster, which is mostly
 # true with a few dents, and its square for the ground floor's stone. A house has UNEVEN_VARIES more or less of both.
@@ -602,7 +605,7 @@ def window(part):
         ("Relief", "float", "How far the frame and the bars stand out. At 1 the frame's ridge stands five eighths of the frame's width before the wall.", 1, .1, 3),
         ("Reveal", "float", "Metres the glass lies behind the face of its frame.", .07, 0, .5),
         ("Sill", "float", "Metres a sill board under the window stands out before the frame. 0 leaves it out.", 0, 0, .5),
-        ("Shutters", "bool", "Whether a shutter hangs to either side, half as wide as the glass.", False, None, None),
+        ("Shutters", "bool", "Whether a shutter hangs to either side, half as wide as the glass. In a bay without room for them Windows makes the glass narrower, and a gable's window has none.", False, None, None),
     ]:
         p.socket(name, kind, description, default, low, high)
     p.socket("Mesh", "geometry", "The window upright, its glass towards -Y (glTF +Z) and the middle of its sill at the origin, with the material slots Frame, Glass and Shutter. Its corners say how it is made another size (window_fit), its faces what size it is (window_size).", out=True)
@@ -665,15 +668,23 @@ def windows(part):
         return p.c.F(b, made.outputs["Face Count"])
 
     # A window's corners carry their shares of the opening; split, every point has the share of its own corner.
+    aside = b.abs(b.split(b.attribute("window_fit", vector=True))[0] - .5)  # 1/2 at the opening's edges, more beside it
     templates = []
     for name in ("Window", "Wide Window", "Gable Window"):
+        mesh = p.source[name] if name == "Window" else p.when(b.gt(faces(p.source[name]), .5), p.source[name], p.source["Window"])
+        if name == "Gable Window":
+            # A gable's wall ends in the roof right beside its opening: nothing hangs there. Every piece is an island.
+            piece = b.add("GeometryNodeFieldMinAndMax", data_type="FLOAT", domain="POINT")
+            b.feed(piece.inputs["Value"], aside)
+            b.feed(piece.inputs["Group ID"], b.add("GeometryNodeInputMeshIsland").outputs["Island Index"])
+            mesh = p.without(mesh, b.gt(p.c.F(b, piece.outputs["Max"]), .501), mode="ALL")
         split = b.add("GeometryNodeSplitEdges")
-        b.feed(split.inputs["Mesh"], p.source[name] if name == "Window" else p.when(b.gt(faces(p.source[name]), .5), p.source[name], p.source["Window"]))
+        b.feed(split.inputs["Mesh"], b.store(mesh, "house_aside", aside, domain="CORNER"))
         templates.append(split.outputs["Mesh"])
     sizes = [b.split(p.single(template, "window_size", vector=True, domain="FACE")) for template in templates]
 
     upper, floor, side, bay, taken, metres, attic = p.fields("upper", "floor", "side", "bay", "open", "metres", "attic")
-    room, headroom, height, left, wide, bottom = p.fields("room", "headroom", "high", "left", "wide", "low")
+    room, headroom, height, left, wide, bottom, storey = p.fields("room", "headroom", "high", "left", "wide", "low", "storey")
     gable_side = b.modulo(side, 2)
     share = b.min(1, either(gable_side, value("Gable Windows"), value("Windows")) * either(upper, 1, GROUND_WINDOWS) * metres)
     # Even steps through the bays from a seeded start, so a row has its share of windows and spreads them.
@@ -685,7 +696,11 @@ def windows(part):
     own = p.own()
     broad = upper * b.gt(likely, b.seeded(0, 1, BROAD, own))
     given_wide, given_tall, frame = (either(broad, of_wide, of_window) for of_window, of_wide in zip(sizes[0], sizes[1]))
-    pane = b.max(.05, b.min(room - frame * 2, given_wide))
+    # The glass is as wide as leaves room for the frame and for what hangs beside it, which is as wide as a share of the
+    # glass: shutters that close over a window make it narrower rather than reach into the next bay.
+    aside = either(broad, *(p.single(template, "house_aside", domain="CORNER") for template in (templates[1], templates[0])))
+    room = room - b.gt(aside, .501) * storey * BESIDE * 2
+    pane = b.max(.05, b.min((room - frame * 2) / (aside * 2), given_wide))
     # A window is as tall as the next one, or one of the few that are shorter or taller.
     kind = b.seeded(0, 1, STATURE, own)
     tall = given_tall * (1 + either(b.gt(SHORT[0], kind), -SHORT[1], either(b.gt(kind, 1 - LONG[0]), LONG[1], (kind - .5) * EVEN)))
