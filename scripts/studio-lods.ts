@@ -265,7 +265,7 @@ async function bushLevel(work: string, key: string, bytes: Buffer, level: "lod1"
 
 // What a metre of height costs when a sheet is thinned. The flat plan costs nothing inside the border, so this only
 // weighs the relief against the line between two materials.
-const HEIGHT_WEIGHT = .1;
+const HEIGHT_WEIGHT = 1;
 // The share of its height a sheet keeps in that net. Without any, three points in one line pass for a face that looks up
 // and leave an upright sliver. At .03 faces turn over again.
 const NET_HEIGHT = .005;
