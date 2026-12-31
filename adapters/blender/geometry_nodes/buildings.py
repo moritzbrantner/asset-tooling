@@ -47,9 +47,8 @@ GEOMETRY_KINDS = {
     JOIN: {"inputs": {f"Part {number}": "mesh" for number in range(1, JOINED + 1)}, "outputs": {"Mesh": "mesh"}},
 }
 
-# Material slots by part, with a plain colour each. A face also carries its slot's number, counted from 1, as
-# `part_slot`: files give two inputs' materials of one name a slot each, so a part that takes meshes paints them again
-# by that number.
+# Material slots by part, with a plain colour each. A mesh read from a file gets these same materials back
+# (`known_material` in geometry_nodes_interchange.py), so parts join slot by slot.
 SLOTS = {
     "Wall": (.82, .71, .53), "Ground Wall": (.6, .54, .44), "Frame": (.17, .08, .04), "Glass": (.045, .11, .14), "Door": (.15, .065, .03),
     "Trim": (.11, .055, .028), "Stone": (.38, .36, .33), "Planter": (.2, .12, .06), "Leaves": (.2, .3, .1), "Flowers": (.5, .16, .14),
@@ -209,31 +208,20 @@ class Part:
         return real.outputs["Geometry"]
 
     def paint(self, geometry, slot, selection=True):
-        """The slot's material on the selected faces, and its number as part_slot."""
+        """The slot's material on the selected faces."""
         made = self.b.add("GeometryNodeSetMaterial")
         self.b.feed(made.inputs["Geometry"], geometry)
         self.b.feed(made.inputs["Selection"], selection)
         made.inputs["Material"].default_value = self.materials[slot]
-        named = self.b.add("GeometryNodeStoreNamedAttribute", data_type="FLOAT", domain="FACE")
-        self.b.feed(named.inputs["Geometry"], made.outputs["Geometry"])
-        self.b.feed(named.inputs["Selection"], selection)
-        named.inputs["Name"].default_value = "part_slot"
-        named.inputs["Value"].default_value = list(SLOTS).index(slot) + 1
-        return named.outputs["Geometry"]
+        return made.outputs["Geometry"]
 
-    def painted_again(self, geometry):
-        """Every face's material by its part_slot: a mesh that came through a file has materials of its own."""
-        slot = self.b.attribute("part_slot")
-        for number, name in enumerate(SLOTS, 1):
-            match = self.b.add("FunctionNodeCompare", data_type="FLOAT", operation="EQUAL")
-            self.b.feed(match.inputs["A"], slot)
-            match.inputs["B"].default_value, match.inputs["Epsilon"].default_value = number, .25
-            made = self.b.add("GeometryNodeSetMaterial")
-            self.b.feed(made.inputs["Geometry"], geometry)
-            self.b.feed(made.inputs["Selection"], match.outputs["Result"])
-            made.inputs["Material"].default_value = self.materials[name]
-            geometry = made.outputs["Geometry"]
-        return geometry
+    def welded(self, geometry, selection=True, distance=1e-5):
+        """Points at one place made one, so that a face pinched to an edge is gone and one pinched at an end is a triangle."""
+        made = self.b.add("GeometryNodeMergeByDistance")
+        self.b.feed(made.inputs["Geometry"], geometry)
+        self.b.feed(made.inputs["Selection"], selection)
+        made.inputs["Distance"].default_value = distance
+        return made.outputs["Geometry"]
 
     def grid(self, columns, rows):
         """Points at whole numbers from 0."""
@@ -740,7 +728,7 @@ def windows(part):
     v = bottom + sill + fit_v * (head - sill) + (z - fit_v * was_tall)
     # A gable's opening widens with its wall, and so does what stands in it.
     made = p.fold(p.lay(made, u, v, y * -1, either(attic, u, centre)))
-    p.handed_on(p.painted_again(made), "Mesh", keep=("part_*",))
+    p.handed_on(made, "Mesh", keep=("part_*",))
     return p.tree
 
 
@@ -787,10 +775,7 @@ def walls(part):
 
     made = p.paint(p.join([opened, blank, under]), "Wall")
     made = p.paint(made, "Ground Wall", 1 - b.gt(p.fields("upper"), .001))
-    weld = b.add("GeometryNodeMergeByDistance")
-    b.feed(weld.inputs["Geometry"], p.fold(made))
-    weld.inputs["Distance"].default_value = 1e-4
-    p.handed_on(weld.outputs["Geometry"], "Mesh", keep=("part_*",))
+    p.handed_on(p.welded(p.fold(made), distance=1e-4), "Mesh", keep=("part_*",))
     return p.tree
 
 
@@ -964,9 +949,7 @@ def roof(part):
     # The front and back walls go on up to the roof.
     knee = p.points(2, {**line, "origin": b.xyz(0, turned(b.index()) * half_y * -1, 0), "along": b.xyz(turned(b.index()), 0, 0), "half": half_x})
     knee = p.lay(p.stamp(knee, p.grid(2, 2)), (i * 2 - 1) * half_x, eave + j * (surface(half_top) - slab * .5), 0)
-    weld = b.add("GeometryNodeMergeByDistance")
-    b.feed(weld.inputs["Geometry"], p.fold(p.paint(p.join([gable, knee]), "Wall")))
-    weld.inputs["Distance"].default_value = 1e-4
+    closing = p.welded(p.fold(p.paint(p.join([gable, knee]), "Wall")), distance=1e-4)
 
     # The roof: a slab bent over the ridge, with the tiles on it.
     overhang = value("Overhang")
@@ -997,12 +980,14 @@ def roof(part):
     out = b.math("SIGN", y) * (course_line + b.gt(course_line, .5) * b.gt(courses - .5, course_line) * b.seeded(-TILE_RAGGED, TILE_RAGGED, RAGGED, tile)) / courses * reach
     proud = lower * lift * b.seeded(.7, 1.15, WARP, tile)
     tiles = b.set_position(sheet.outputs["Mesh"], b.xyz((b.floor((column + 1) / 2) / columns - .5) * long, out, eave + surface(out) - lift * .575 + proud))
+    # Along the ridge and the eaves two neighbours' edges are one line: the riser between them ends there in a point.
+    tiles = p.welded(tiles)
     crest = b.add("GeometryNodeMeshCube")
     x, y, z = b.split(b.position())
     # The crest of ridge tiles stands on the rounded ridge, from a little inside it up to the roof's height.
     crest = b.set_position(crest.outputs["Mesh"], b.xyz(x * long, y * RIDGE[0], eave + top + (z - .5) * (RIDGE[1] + .03)))
     roofing.append(p.when(tiled, p.join([tiles, crest])))
-    p.handed_on(p.join([weld.outputs["Geometry"], p.paint(p.join(roofing), "Roof")]), "Mesh", keep=("part_*",))
+    p.handed_on(p.join([closing, p.paint(p.join(roofing), "Roof")]), "Mesh", keep=("part_*",))
 
     # Places for dormers, on the front and on the back of the roof: where a dormer's front stands, and the roof above it.
     most = value("Dormers")
@@ -1053,6 +1038,7 @@ def dormers(part):
     ax, ay, _ = b.split(b.attribute("house_along", vector=True))
     u, d = tx * across, start - (ty + .5) * back
     made = b.set_position(made, b.attribute("house_foot", vector=True) + b.xyz(ax * u + ay * d, ay * u - ax * d, low + (tz + .5) * high))
+    made = p.welded(made, same(k, 1))  # the roof's box is pinched to its ridge
     made = p.paint(p.paint(p.paint(p.paint(made, "Wall"), "Dormer Roof", same(k, 1)), "Frame", same(k, 2)), "Glass", same(k, 3))
     p.handed_on(made, "Mesh", keep=("part_*",))
     return p.tree
@@ -1092,7 +1078,7 @@ def join_parts(part):
         b.feed(made.inputs["Selection"], p.same(b.index(), number))
         made.inputs["Material"].default_value = p.materials[name]
         slots = made.outputs["Geometry"]
-    joined = p.painted_again(p.join([slots] + [p.source[f"Part {number}"] for number in range(1, JOINED + 1)]))
+    joined = p.join([slots] + [p.source[f"Part {number}"] for number in range(1, JOINED + 1)])
     p.handed_on(p.without(joined, b.attribute("part_sample"), mode="ALL"), "Mesh")
     return p.tree
 

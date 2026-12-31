@@ -84,6 +84,9 @@ NORMAL_SPACE_KEY = "normalMapSpace"
 # digest and its values. In Blender the material carries that record as JSON under the same key; the bake rebuilds the
 # nodes from it (mesh_operations/shared/shader_materials.py).
 SHADER_GROUP_KEY = "shaderGroup"
+# The look of a material that was read from a file (`material_look`), on the Blender material, so that the next input
+# with the same one gets it too. It does not travel.
+LOOK_KEY = "readLook"
 READ_EXTENSIONS = {"EXT_mesh_gpu_instancing", "KHR_mesh_quantization", "KHR_materials_emissive_strength"}
 
 
@@ -906,9 +909,50 @@ def read_maps(material, principled, entry: dict, texture):
         links.new(normal.outputs["Normal"], principled.inputs["Normal"])
 
 
+def material_look(reader: GltfReader, index: int) -> str:
+    """What a glTF material looks like, its name included: the hash of its entry, with every texture by its image's
+    bytes, so that two files' entries compare."""
+    def resolved(value):
+        if isinstance(value, list):
+            return [resolved(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        return {key: image_of(item) if key.endswith("Texture") else resolved(item) for key, item in value.items()}
+
+    def image_of(info):
+        source = reader.document["textures"][info["index"]]["source"]
+        image = reader.document["images"][source]
+        content = sha256(bytes(reader.view_bytes(image["bufferView"])[0])) if "bufferView" in image else None
+        return {**info, "index": source if content is None else content}
+
+    return sha256(canonical_json(resolved(reader.document["materials"][index])))
+
+
+def known_material(entry: dict, look: str):
+    """A material of this Blender with that look: one read before in this run, from this input or another, or one that
+    the library built. Without this, Blender would name the second one `.001` and a joined mesh would carry both."""
+    for material in bpy.data.materials:
+        if material.get(LOOK_KEY) == look:
+            return material
+    built = bpy.data.materials.get(entry.get("name") or "")
+    if built is None or LOOK_KEY in built:
+        return None
+    writer = GltfWriter("")
+    try:
+        writer.material(built, "")
+    except InterchangeError:
+        return None  # its nodes cannot travel, so no file holds it
+    return built if writer.document["materials"][0] == entry else None
+
+
 def build_material(reader: GltfReader, index: int, images: dict, workdir: str):
     entry = reader.document["materials"][index]
+    look = material_look(reader, index)
+    known = known_material(entry, look)
+    if known is not None:
+        return known
     material = bpy.data.materials.new(entry.get("name") or f"material.{index}")
+    material[LOOK_KEY] = look
     material.use_nodes = True
     principled = next(n for n in material.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
     pbr = entry.get("pbrMetallicRoughness", {})
@@ -967,6 +1011,23 @@ def read_material(glb_path: str, socket: str):
     return build_material(reader, 0, {}, "")
 
 
+def weld(positions: np.ndarray):
+    """Points for the rows of `positions` that share a position, to the exact float32 bits. Returns each point's first
+    row, points in the order they are first used, and each row's point."""
+    bits = np.ascontiguousarray(positions, dtype=np.float32).view(np.uint32).reshape(-1, 3)
+    order = np.lexsort(bits.T)  # stable, so the first row of a group is its lowest
+    ranked = bits[order]
+    begins = np.ones(len(order), dtype=np.bool_)
+    begins[1:] = (ranked[1:] != ranked[:-1]).any(axis=1)
+    first = order[begins]
+    by_use = np.argsort(first)
+    number = np.empty(len(first), dtype=np.int64)
+    number[by_use] = np.arange(len(first))
+    point = np.empty(len(order), dtype=np.int64)
+    point[order] = number[np.cumsum(begins) - 1]
+    return first[by_use], point
+
+
 def read_glb_mesh(data: bytes, name: str, label: str, workdir: str):
     """One Blender mesh from every mesh of a GLB (in the Blender frame), or None for a GLB without triangles."""
     reader = GltfReader(data, label)
@@ -985,30 +1046,23 @@ def read_glb_mesh(data: bytes, name: str, label: str, workdir: str):
         described = {entry["semantic"]: entry for entry in extras.get("attributes", [])}
         uv_names = extras.get("uvMaps", [])
         normal_matrix = world.to_3x3().inverted_safe().transposed()
-        weld = {}
-        local_positions = []
+        # Primitives usually share one vertex set, a primitive per material: each set is read and welded once.
+        used = [primitive["attributes"]["POSITION"] for primitive in mesh["primitives"] if "POSITION" in primitive["attributes"]]
+        sets = {accessor: reader.accessor(accessor).astype(np.float32) for accessor in used}
+        rows = np.concatenate(list(sets.values())) if sets else np.zeros((0, 3), np.float32)
+        first_rows, row_point = weld(rows)
+        starts = dict(zip(sets, np.cumsum([0] + [len(values) for values in sets.values()]).tolist()))
         for primitive in mesh["primitives"]:
             mode = primitive.get("mode", 4)
             if mode != 4:
                 raise InterchangeError(f"{label}: mesh {mesh_index} has a primitive of mode {mode}; only triangles are supported")
             if "POSITION" not in primitive["attributes"]:
                 continue
-            raw = reader.accessor(primitive["attributes"]["POSITION"]).astype(np.float32)
-            indices = reader.accessor(primitive["indices"]).reshape(-1).astype(np.int64) if "indices" in primitive else np.arange(raw.shape[0])
+            accessor = primitive["attributes"]["POSITION"]
+            count = len(sets[accessor])
+            indices = reader.accessor(primitive["indices"]).reshape(-1).astype(np.int64) if "indices" in primitive else np.arange(count)
             indices = indices[: indices.size - indices.size % 3].reshape(-1, 3)
-            # Weld this mesh's vertices that share a position (exact float32 bits), points in first-use order.
-            raw_rows = np.ascontiguousarray(raw).view(np.uint8).reshape(raw.shape[0], -1)
-            unique, first, inverse = np.unique(raw_rows, axis=0, return_index=True, return_inverse=True)
-            unique_point = np.empty(unique.shape[0], dtype=np.int64)
-            for u in np.argsort(first, kind="stable").tolist():
-                key = unique[u].tobytes()
-                point = weld.get(key)
-                if point is None:
-                    point = len(local_positions)
-                    weld[key] = point
-                    local_positions.append(raw[first[u]])
-                unique_point[u] = point
-            vertex_point = unique_point[inverse.reshape(-1)]
+            vertex_point = row_point[starts[accessor]: starts[accessor] + count]
             welded = vertex_point[indices] if indices.size else np.zeros((0, 3), dtype=np.int64)
             # A triangle whose corners weld together has no area; Blender would drop it, so drop it here.
             keep = (welded[:, 0] != welded[:, 1]) & (welded[:, 1] != welded[:, 2]) & (welded[:, 0] != welded[:, 2])
@@ -1066,8 +1120,8 @@ def read_glb_mesh(data: bytes, name: str, label: str, workdir: str):
             tri_material.append(np.full(indices.shape[0], material_slot.get(slot_key, 0) if slot_key is not None else -1, dtype=np.int32))
             corner_base += corners.size
 
-        if local_positions:
-            local = np.array(local_positions, dtype=np.float64)
+        if first_rows.size:
+            local = rows[first_rows].astype(np.float64)
             homogeneous = np.concatenate([local, np.ones((local.shape[0], 1))], axis=1)
             matrix = np.array(world, dtype=np.float64)
             positions.append(from_gltf((homogeneous @ matrix.T)[:, :3].astype(np.float32)))
@@ -1104,12 +1158,12 @@ def read_glb_mesh(data: bytes, name: str, label: str, workdir: str):
     for uv_name, parts in uv_layers.items():
         layer = mesh.uv_layers.new(name=uv_name)
         layer.data.foreach_set("uv", gather(parts, 2).reshape(-1))
+    used, first_corner = np.unique(corner_vert, return_index=True)
     for attr_name, entry in sorted(attributes.items()):
         width = ATTRIBUTE_TYPES[entry["type"]][1]
         per_corner = gather(entry["parts"], width, np.int32 if entry["type"] in WIDE_INTEGERS else np.float32)
         if entry["domain"] == "POINT":
             values = np.zeros((position.shape[0], width), dtype=per_corner.dtype)
-            used, first_corner = np.unique(corner_vert, return_index=True)
             values[used] = per_corner[first_corner]  # every corner of a point carries its value; take the first
         elif entry["domain"] == "FACE":
             values = per_corner[0::3]

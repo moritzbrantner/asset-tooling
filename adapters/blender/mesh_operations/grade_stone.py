@@ -8,7 +8,7 @@ def run(inputs, values, meshes):
     softens colour over a share of the whole image, so it belongs after Pack Atlas: graded piece by piece, an atlas would
     differ at every seam."""
     grade, interchange = inputs.load_source("stoneGrade")["grade_blender_image"], inputs.load_source("interchange")
-    graded, made = {}, inputs.load_source("atlasMeshes")["every_socket"](meshes)
+    graded, seen, made = {}, set(), inputs.load_source("atlasMeshes")["every_socket"](meshes)
     for socket, obj in made.items():
         if socket not in meshes:
             continue
@@ -21,6 +21,9 @@ def run(inputs, values, meshes):
                 raise ValueError(f"Grade Stone: '{socket}' has no base colour map" + (f" on material '{material.name}'" if material else "") + "; bake it first")
             if node.image.is_float:
                 raise ValueError(f"Grade Stone: '{socket}' has a base colour map in float; it takes 8-bit maps")
+            if material in seen:  # inputs with the same material share it, and it is graded already
+                continue
+            seen.add(material)
             maps = hashlib.sha256(node.image.packed_file.data).hexdigest()
             if maps not in graded:
                 graded[maps] = grade(node.image)
