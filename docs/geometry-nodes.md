@@ -842,7 +842,7 @@ A house is built by part groups, each a node that does one thing. Town House is 
 - **The seed is the plan's.** House Plan hands its Seed on with the bays and the eaves, and every part draws from it. A part has no seed of its own.
 - **Material slots.** Each part paints its faces. A material read from a file is the one that another input or the family already has, where the name and the look are the same, so meshes join slot by slot, in Join Parts and in any other join. Join Parts also fixes the order: the joined house has one slot per name, in the order of the list in its description, whatever the parts were. A part with a material of one of those names and another look keeps it, in a slot of its own.
 - **The graph** is ProcGen Studio's `projects/geometry/house.workflow.json`. `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/town-house-parts.test.ts` runs the parts one by one through files for four houses of one to four floors and compares the joined mesh with Town House's for the same settings: the same triangles in every slot, the slots in the same order, no place apart at all (the limit is a thousandth of a millimetre). No triangle on either side has two corners at one place. Walls that are handed the bays without `house_open`, and timbers without `house_jetty`, build another house, and the comparison says which slot differs. Another Window fed into the same Windows node changes the frames and adds the shutters, and nothing else.
-- **Time.** A run builds its whole family's node trees first. Blender takes longer for every node the more nodes a tree already has, so twelve trees are quicker to build than one. On a shared 16-core machine at load 21 to 27 (2026-12-25, three rounds, one after the other in turn), Town House as the one tree of 2,181 nodes it was took 43.4, 48.3 and 47.5 s to build, and the family as it is now 4.29, 4.45 and 4.52 s:
+- **Time.** A run builds the node trees of its own group and of what that is made of: a part only its own, Town House every part. Blender takes longer for every node the more nodes a tree already has, so twelve trees are quicker to build than one. On a shared 16-core machine at load 21 to 27 (2026-12-25, three rounds, one after the other in turn), Town House as the one tree of 2,181 nodes it was took 43.4, 48.3 and 47.5 s to build, and the family of parts 4.29, 4.45 and 4.52 s:
 
   | Tree | Seconds | Nodes |
   | --- | --- | --- |
@@ -861,7 +861,7 @@ A house is built by part groups, each a node that does one thing. Town House is 
   | Join Parts | 0.06 | 82 |
   | Town House, the parts wired together | 0.01 | 22 |
 
-  A graph of fourteen nodes builds the family once per node that runs, so its first run costs fourteen builds where the one group costs one. After a change, only the changed node and those that read it run again: another Window reruns Window, Windows and Join Parts.
+  In a graph every node that runs builds its own part, and the three shared groups with it. After a change, only the changed node and those that read it run again: another Window reruns Window, Windows and Join Parts.
 
 ### Between the parts of a building
 
