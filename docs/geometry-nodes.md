@@ -560,8 +560,8 @@ The rock generators on `main`, as of 2026-12-24 ([#1305](https://github.com/mori
 | `bedded_arrays` in [`limestone_rocks.py`](../adapters/blender/limestone_rocks.py) | The numpy sculpt Bedded Rock was written from | The `limestone-rocks-layered` trial surface, and the tests that hold the graph steps against it. The wolf den does not call it |
 | `sculpt` in [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py) | Tall bedded outcrops with rubble | `crag-kit` outcrops |
 | `single_stone` in [`river_stones.py`](https://github.com/moenarch-games/kit-nature/blob/main/kits/recipes/river_stones.py) | Water-worn lumps on an icosphere | `river-stones` (boulders, stepping stones) |
-| Blocks in [`wolf_den.py`](https://github.com/moenarch-games/mmorpg/blob/main/kits/recipes/wolf_den.py) | Jambs, lintel and mound of the den | `wolf-den` |
-| `stone` in [`greyhaven_masonry.py`](https://github.com/moenarch-games/mmorpg/blob/main/kits/recipes/greyhaven_masonry.py) | Loose boulders beside the masonry | `greyhaven-masonry` |
+| Blocks in [`wolf_den.py`](https://github.com/moenarch-games/mmorpg/blob/develop/kits/recipes/wolf_den.py) | Jambs, lintel and mound of the den | `wolf-den` |
+| `stone` in [`greyhaven_masonry.py`](https://github.com/moenarch-games/mmorpg/blob/develop/kits/recipes/greyhaven_masonry.py) | Loose boulders beside the masonry | `greyhaven-masonry` |
 | **Boulder**, **Rock Field** ([`boulders.py`](../adapters/blender/geometry_nodes/boulders.py), [`geology.py`](../adapters/blender/geometry_nodes/geology.py)) | One boulder; stones spread over a terrain | Studio graphs only. Neither has the `Mask` that Bake Rock Surface paints from |
 
 Shared code, not generators: `cliff_outcrop.py`'s `sculpt_material` (behind Bake Rock Surface and the crag outcrops), its `collision_mesh` (behind Collision Mesh), its bake and atlas (most rock recipes), and two small clean-up steps of `limestone_rocks.py` (`drop_splinters` and `inset_uvs`: river stones, wolf den, gravestones, monuments). Limestone caves carve a volume and are not built from rocks.

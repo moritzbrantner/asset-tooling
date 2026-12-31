@@ -131,7 +131,7 @@ Greyhaven use: **mmorpg** means mmorpg consumes it ([`consumers.json`](../consum
   - Creatures: `greyhaven-wildlife`, `greyhaven-farm-animals`, `greyhaven-ambient-animals`, `greyhaven-monsters`, `mounts`, `shooter-combat-robot`, `shooter-robot-locomotion`.
   - Effects and sounds: `combat-effects`, `spell-effects`, `strike-effects`, `reward-effects`, `feedback-kits`, `combat-sounds`, `shooter-sounds`.
   - Map tiles: `maps-shortbread`.
-- **Outside `releases/`:** the inn (mmorpg's own kit; #970 bakes [every part it draws](https://github.com/moenarch-games/mmorpg/blob/main/kits/greyhaven-inn.md#the-drawn-parts)) and the manual `greyhaven-starter` release.
+- **Outside `releases/`:** the inn (mmorpg's own kit; #970 bakes [every part it draws](https://github.com/moenarch-games/mmorpg/blob/develop/kits/greyhaven-inn.md#the-drawn-parts)) and the manual `greyhaven-starter` release.
 
 ## What a bake would buy
 
@@ -259,7 +259,7 @@ Not operations yet ([#1041](https://github.com/moritzbrantner/asset-tooling/issu
 
 Two kits from the audit's order, built locally on the managed Blender 5.2.2 (2026-12-09) and reviewed twice: EEVEE's [triptych](#the-triptych-review) against the source, and render-engine's kit review ([`examples/kit_review`](https://github.com/moritzbrantner/render-engine/blob/main/docs/kit-review.md), render-engine `903f4aa`, an RTX 3060 Ti), whose FLIP and mean 8-bit difference are against a kit's full detail.
 
-**A masonry wall** ([`greyhaven-masonry`](https://github.com/moenarch-games/mmorpg/blob/main/kits/greyhaven-masonry.md#high-to-low), `wall-2m-h15`, through the operations). The source is 131,629 triangles; the game mesh keeps the recipe's 350, with a 512 px bake on `TEXCOORD_1` (11.3 m², 0.72 cm per texel) beside the atlas.
+**A masonry wall** ([`greyhaven-masonry`](https://github.com/moenarch-games/mmorpg/blob/develop/kits/greyhaven-masonry.md#high-to-low), `wall-2m-h15`, through the operations). The source is 131,629 triangles; the game mesh keeps the recipe's 350, with a 512 px bake on `TEXCOORD_1` (11.3 m², 0.72 cm per texel) beside the atlas.
 
 ![The wall in EEVEE: source, game mesh, game mesh with its object-space bake](../review/high-to-low/greyhaven-masonry.kit.wall-2m-h15.material.jpg)
 
@@ -270,7 +270,7 @@ Two kits from the audit's order, built locally on the managed Blender 5.2.2 (202
 | EEVEE, grey: shipped → high to low | 5.56 → **3.23** | 6.86 → **5.49** |
 | render-engine, its own lighting: shipped → high to low (FLIP) | 5.70 → **4.78** (0.074 → 0.059) | 7.87 → **7.17** (0.041 → 0.035) |
 
-Silhouette IoU rises from 0.992 to 0.995. In render-engine the wall is a little further from the source from behind (the bank side, 2.0 → 2.4) and at its end (3.3 → 3.8), where the source has least relief. For the engine numbers a review kit takes the source as full detail ([`engine/`](../review/high-to-low/engine/)). The same triangles look more like the source because the joints' depth, the worn coping and the occlusion now come from geometry 376 times denser. `lod2` stays the recipe's own ([why](https://github.com/moenarch-games/mmorpg/blob/main/kits/greyhaven-masonry.md#high-to-low)).
+Silhouette IoU rises from 0.992 to 0.995. In render-engine the wall is a little further from the source from behind (the bank side, 2.0 → 2.4) and at its end (3.3 → 3.8), where the source has least relief. For the engine numbers a review kit takes the source as full detail ([`engine/`](../review/high-to-low/engine/)). The same triangles look more like the source because the joints' depth, the worn coping and the occlusion now come from geometry 376 times denser. `lod2` stays the recipe's own ([why](https://github.com/moenarch-games/mmorpg/blob/develop/kits/greyhaven-masonry.md#high-to-low)).
 
 **The crag's outcrops** ([`crag-kit`](https://github.com/moenarch-games/kit-nature/blob/main/kits/crag-kit.md#object-space-outcrops), the recipe route: `crag.py` calls `bake_level` with its sculpts in its own session). Each rock's sculpt is baked again in object space onto its LOD0's own UVs, shipped beside the tangent-space levels as `default.baked` and `lod1.baked`.
 

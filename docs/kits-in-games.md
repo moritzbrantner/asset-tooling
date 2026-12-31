@@ -69,7 +69,7 @@ A shared kit has the same files in a `moenarch-games/kit-*` repository, but its 
 | [zoo](https://github.com/moenarch-games/zoo/tree/main/kits) | `zoo-animals`, `zoo-buildings`, `zoo-effects`, `zoo-sounds`, `zoo-ambience`, `zoo-hud` |
 | [arcania](https://github.com/moritzbrantner/arcania/tree/main/kits) | `arcania-board` |
 | [greenwave](https://github.com/moenarch-games/greenwave/tree/main/kits) | `road-vehicles`, `street-kit` |
-| [mmorpg](https://github.com/moenarch-games/mmorpg/tree/main/kits) | `ability-icons`, `climbing-kit`, `discoveries`, `fortress-kit`, `gatherables`, `limestone-caves`, `monuments`, `settlement-props`, `shrine-kit`, `spell-effects`, `strike-effects`, `wolf-den` and the `greyhaven-*` kits: ambient animals, farm animals, wildlife, monsters, inn, marshal's house, masonry, marsh plants, workings |
+| [mmorpg](https://github.com/moenarch-games/mmorpg/tree/develop/kits) | `ability-icons`, `climbing-kit`, `discoveries`, `fortress-kit`, `gatherables`, `limestone-caves`, `monuments`, `settlement-props`, `shrine-kit`, `spell-effects`, `strike-effects`, `wolf-den` and the `greyhaven-*` kits: ambient animals, farm animals, wildlife, monsters, inn, marshal's house, masonry, marsh plants, workings |
 | moba (not on GitHub) | `tidefall-kit` |
 
 The shared kits are in [kit-characters](https://github.com/moenarch-games/kit-characters), [kit-effects](https://github.com/moenarch-games/kit-effects), [kit-nature](https://github.com/moenarch-games/kit-nature) and [kit-places](https://github.com/moenarch-games/kit-places); [`src/released-kit.ts`](../src/released-kit.ts) lists them. `toy-people` and `humanoid-animations` are still releases of this repository.

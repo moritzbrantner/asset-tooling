@@ -30,7 +30,7 @@ plan ─┬─ proxies ◀── module.<part> ──▶ lod1.<part>
 
 Each assembled scene ref records its LOD, plan and material-set identity after generic scene import. The descriptor validates those identities, orders the five levels canonically, and checks triangle counts against the measured chain instead of trusting the order of workflow edges.
 
-[`scripts/outpost-house-components.ts`](../scripts/outpost-house-components.ts) declares the stages; `module.<part>` and `lod1.<part>` are keyed by part, so a module does not depend on where it stands and every variant that uses it reuses it. The Blender components call the kit recipe's own functions (`load_module`, `course_stone`, `roof_tiles`, `material`, `far_cards`, `impostor_shape`), declared as the inputs `outpost`, `common` and `kit` as [Marshal Greywatch's house](https://github.com/moenarch-games/mmorpg/blob/main/kits/greyhaven-marshal-house.md) does; none of the kit's runs or bytes change.
+[`scripts/outpost-house-components.ts`](../scripts/outpost-house-components.ts) declares the stages; `module.<part>` and `lod1.<part>` are keyed by part, so a module does not depend on where it stands and every variant that uses it reuses it. The Blender components call the kit recipe's own functions (`load_module`, `course_stone`, `roof_tiles`, `material`, `far_cards`, `impostor_shape`), declared as the inputs `outpost`, `common` and `kit` as [Marshal Greywatch's house](https://github.com/moenarch-games/mmorpg/blob/develop/kits/greyhaven-marshal-house.md) does; none of the kit's runs or bytes change.
 
 ## Parameters and seed groups
 

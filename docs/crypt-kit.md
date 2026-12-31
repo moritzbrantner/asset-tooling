@@ -14,7 +14,7 @@ This is the build recipe for the environment kit of ARPG's first adventure, an u
 ASSET_TOOLING_BLENDER=<blender> bun scripts/build-crypt-kit.ts --out <directory>
 ```
 
-[`scripts/build-crypt-kit.ts`](../scripts/build-crypt-kit.ts) works like the [inn build](https://github.com/moenarch-games/mmorpg/blob/main/kits/greyhaven-inn.md):
+[`scripts/build-crypt-kit.ts`](../scripts/build-crypt-kit.ts) works like the [inn build](https://github.com/moenarch-games/mmorpg/blob/develop/kits/greyhaven-inn.md):
 
 - It runs the recipe once per module through `external.blender.script@1`, then imports each GLB through `scene.import.gltf@2` with no validator exceptions.
 - It writes the descriptor from the recipe's observations and the bounds measured on the imported GLBs.
