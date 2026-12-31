@@ -834,7 +834,7 @@ A house is built by part groups, each a node that does one thing. Town House is 
 
 ![House Plan on its own in the viewer: the outline of every bay, and the eaves](../review/town-house/parts-plan-in-viewer.jpg)
 
-![The one Town House group, the graph of its parts, and the same graph with another Window: three panes by four, a thinner frame, a sill board and shutters](../review/town-house/parts-one-group-graph-other-windows.jpg)
+![The one Town House group, the graph of its parts, and the same graph with other Windows, from the corner and from the front: more panes, a thinner frame, a sill board and shutters](../review/town-house/parts-one-group-graph-other-windows.jpg)
 
 - **Why the walls come after the windows.** A wall has to be left open where a door or a window goes, and a door stands behind it. Which bays those are is only known once Door and Windows have picked. So House Plan hands on bays and no mesh; Door and Windows each take bays, mark them and hand the rest on; Walls, Timber Frame and Wall Stones read the bays after both.
 - **Why the roof has the gables.** A gable's outline is the roof's, so the roof closes itself: any roof on the same eaves brings gables that fit it. It leaves an opening in each where it has room, and hands that on as a bay for Windows to fill.
