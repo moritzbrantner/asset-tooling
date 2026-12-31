@@ -73,12 +73,11 @@ fetch() {
       cp "$work/SHA256SUMS" "$work/kit/.sha256sums"
     fi
     while read -r _ name; do
-      [[ "$name" != */* && "$name" != .* ]] || { echo "$release: $files_url lists the path $name" >&2; return 1; }
-      printf 'url = "%s/%s"\noutput = "%s/kit/%s"\n' "${files_url%/*}" "$name" "$work" "$name"
+      [[ "$name" != */* && "$name" != .* && "$name" != *[\"\\]* ]] || { echo "$release: $files_url lists the path $name" >&2; return 1; }
+      printf 'url = "%s/%s"\noutput = "%s"\n' "${files_url%/*}" "$name" "$name"
     done <"$work/kit/.sha256sums" >"$work/downloads"
-    download --parallel --parallel-max 8 --config "$work/downloads"
-    (cd "$work/kit" && sha256sum --check --quiet .sha256sums) ||
-      { echo "$release: a file is not the one $files_url lists" >&2; return 1; }
+    (cd "$work/kit" && download --parallel --parallel-max 8 --config ../downloads && sha256sum --check --quiet .sha256sums) ||
+      { echo "$release: a file did not arrive or is not the one $files_url lists" >&2; return 1; }
   else
     echo "$pin names neither tarUrl nor filesUrl" >&2
     return 1

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 
@@ -26,7 +27,7 @@ test("a pinned tar is unpacked beside itself, left alone while whole, and refuse
   await writeFile(path.join(releases, "huts/resources/wall.bin"), "wall");
   assert.equal(spawnSync("tar", ["-cf", "../huts.kit.tar", "manifest.json", "resources"], { cwd: path.join(releases, "huts") }).status, 0);
   const tar = path.join(releases, "huts.kit.tar"), pin = path.join(game, "assets/kits/huts.pin.json");
-  const write = (tarSha256: string) => writeFile(pin, JSON.stringify({ release: "huts", tarUrl: `file://${tar}`, tarSha256 }));
+  const write = (tarSha256: string) => writeFile(pin, JSON.stringify({ release: "huts", tarUrl: pathToFileURL(tar).href, tarSha256 }));
   await write(sha256(await readFile(tar)));
 
   const first = run(game);
@@ -54,7 +55,7 @@ test("single files come from the build's list, all of them or the ones the pin n
   for (const [name, text] of Object.entries(files)) await writeFile(path.join(releases, name), text);
   const sums = Object.entries(files).map(([name, text]) => `${sha256(text)}  ${name}\n`).join("");
   await writeFile(path.join(releases, "SHA256SUMS"), sums);
-  const pin = { release: "people", filesUrl: `file://${releases}/SHA256SUMS`, filesSha256: sha256(sums) };
+  const pin = { release: "people", filesUrl: pathToFileURL(path.join(releases, "SHA256SUMS")).href, filesSha256: sha256(sums) };
   await writeFile(path.join(game, "assets/kits/people.pin.json"), JSON.stringify(pin));
 
   assert.equal(run(game, "--into", "public/kits").status, 0);
