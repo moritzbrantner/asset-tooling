@@ -1078,6 +1078,57 @@ The oracle ([oracle parity](oracle-parity.md)) is Infinigen's own `flower_rand`,
 
 **Not included:** a stem, leaves, textures, wind, and Infinigen's petal and centre materials.
 
+## Climbing Stems
+
+[Climbing Stems](../adapters/blender/geometry_nodes/climbers.py) ([#1563](https://github.com/moritzbrantner/asset-tooling/issues/1563)) grows a vine's woody stems over any mesh from its **Seed**: up a wall, round its corners, over its top, up a trunk or a rock. [Ivy Leaves](#ivy-leaves) puts the leaves on. They are two groups, so that another plant's leaves can go on the same stems.
+
+![Ivy on a wall, a pillar, a trunk and a rock](../review/climbers/wall-pillar-trunk-rock.jpg)
+
+It is a port of the climbing vines of [TreeGen Studio](https://github.com/SamG-Coder/ProcThreeTree) 2.33.0 (`growClimb`, MIT, [notice](../THIRD_PARTY_NOTICES.md#treegen-studio)). A stem's tip goes 5 cm at a time: up towards the light, sideways by its own lean and some wander, and back in at the edge of the fan. It grows side shoots left and right in turn, and usually ends where it meets another stem, always where the surface does.
+
+- **Surface** is the mesh, with its faces looking outwards. **Foot** is where the vine is rooted, in Blender's axes: on the surface, or on the ground up to 80 cm beside it. **Feet** is a point cloud that stands in for it, with a vine from every point. Where nothing is in reach nothing grows.
+- **Height** and **Spread** are the metres it climbs and spreads to each side. **Main Stems** leave the foot; TreeGen Studio grows three, and two up to a Height of 1.5 m. **Levels** says how often stems branch, **Branching** how densely side shoots follow each other.
+- **Thickness** scales the stems: 1 is a young vine, whose main stems are about 2 cm thick at the foot. **Sides** is for the main stems, and side shoots have two fewer.
+- **Stems** is every stem as a curve with `radius`, `surface_normal` and `level` (0 for a main stem). **Mesh** is the tubes, open at their ends, with the slot **Climber Stem** and the UV map `UVMap`.
+
+A vine 3 m high grows in 0.1 to 0.3 s. A run that builds the family's nodes first takes about 5 s, and only the first of a [preview session](#a-preview-session) does.
+
+![TreeGen Studio's stems above, Climbing Stems below: two seeds each on a wall, a pillar and a trunk](../review/climbers/oracle-top-group-below.jpg)
+
+**Decided difference.** At an outside corner two faces are equally near. TreeGen Studio takes the one it finds first, so whether a stem goes round or ends there depends on the order of the triangles: with the same 192 seeds, 0.20 to 0.27 of a vine is behind the test's pillar for five orders of them. Here every stem goes round. The test judges the pillar only by what the corners don't decide (`ROUND_CORNERS`), and checks that vines do go round both sides and over the top.
+
+The oracle ([oracle parity](oracle-parity.md)) is TreeGen Studio's own code, run unchanged. [`scripts/treegen-studio.ts`](../scripts/treegen-studio.ts) fetches the pinned package.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/oracles/climbers.test.ts` grows 96 of the oracle's vines and 24 of the group's on each of four things: a wall, a trunk, an inside corner and the pillar. [`climbing-parity.ts`](../test/blender/oracles/climbing-parity.ts) measures both by 29 numbers: how many stems of each level and how long, how high and wide, how much of them at which height, how steep, how bent and how thick. Each limit is the distance that 99 % of random picks of as many of the oracle's vines keep to its others. **Climbing Stems meets every limit**, with no known gaps. The oracle's stems drawn straight, and its vines at two thirds of their size, miss.
+
+**Not included:** strands that hang free where a surface ends, and the thin shoots TreeGen Studio covers a wall with between the stems. For a denser cover raise Branching and Levels, or grow more vines.
+
+## Ivy Leaves
+
+[Ivy Leaves](../adapters/blender/geometry_nodes/climbers.py) puts English ivy on **Stems**, those of [Climbing Stems](#climbing-stems) or any curves with `surface_normal`: a leaf on its stalk every **Spacing** metres, left and right in turn, its face to the light and its tip hanging.
+
+```sh
+bun scripts/geometry-nodes.ts run stems.json leaves.json --out out --warm
+```
+
+```jsonc
+// stems.json
+{ "schemaVersion": 1, "group": "Climbing Stems", "values": { "Seed": 3, "Foot": [0, 0, 0], "Height": 2.5 }, "geometry": { "Surface": { "glb": "wall.glb" } } }
+// leaves.json
+{ "schemaVersion": 1, "group": "Ivy Leaves", "values": { "Seed": 3 }, "geometry": { "Stems": { "glb": "out/stems/stems.glb", "sidecar": "out/stems/stems.geometry.json" } } }
+```
+
+- **Leaf Size** is about a leaf's length: each has 0.72 to 1.22 of it, and the last ones on a stem are young and smaller. **Stalk** is the stalk's length as a share of the leaf's. **Bare Foot** leaves the old foot of the main stems without leaves.
+- A leaf has ivy's five lobes in 11 triangles, or with **Cards** is a folded card of 4 for a leaf texture. Both have the same UVs, so a texture fits either. **Stalks** adds 6 triangles to a leaf. A vine 3 m high has 600 to 900 leaves: 10,000 to 16,000 triangles, or 2,400 to 3,600 as cards without stalks. A larger Spacing with a larger Leaf Size costs less again.
+- **Leaf** is a mesh of your own in place of ivy's: 1 long, its stalk at the origin, its tip along +Y and its face up +Z, in Blender's axes. **Foliage** is a point on the stem for every leaf, with `surface_normal`, `direction` and `size`.
+- **Mesh** has the slots **Ivy Leaf** and **Climber Stem** (the stalks), each with a plain colour.
+
+![Ivy on the pillar from near](../review/climbers/close.jpg)
+
+How a leaf sits and hangs, the outline and the sizes are those of TreeGen Studio's English Ivy (`src/hanging/grow.js` and `plants.js`). The same test gives the group the oracle's own shoots of eight vines and compares the leaves: which way faces and tips look, on average and in their spread, by eight numbers. **Ivy Leaves meets every limit**, and leaves pressed flat on the wall miss all eight. One thing is ours: TreeGen Studio makes a leaf young by how far its shoot was meant to grow, this by how far it did, so that every stem ends in young leaves. It makes leaves 1 to 2 % smaller on average.
+
+**Not included:** textures, wind, other climbers' leaves, and levels of detail: no profile of [Application LODs](#application-lods) reduces leaves of a few triangles yet, as with [Tree](#tree) ([#1426](https://github.com/moritzbrantner/asset-tooling/issues/1426)).
+
 ## Table
 
 [Table](../adapters/blender/geometry_nodes/furniture.py) ([#1358](https://github.com/moritzbrantner/asset-tooling/issues/1358)) builds a dining table from its **Seed**, **Length**, **Depth** and **Height**: a slab on four legs with or without stretchers, on a turned pedestal, or on two frames. It takes no geometry. The table's middle is over the origin and its lowest point on the floor. All sizes are metres. It is the first group of the `furniture` family.

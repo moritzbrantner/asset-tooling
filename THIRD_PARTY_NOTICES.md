@@ -37,6 +37,16 @@ The optional local sources downloaded by `bun scripts/fetch-world-sources.ts` ar
 
 [py_straight_skeleton 0.1.0](https://pypi.org/project/py_straight_skeleton/0.1.0/) (Copyright 2024 ICON, BSD-3-Clause) computes roof faces in the optional Village outline workflow. The generated Blender add-on contains the original wheel including the copyright, terms and disclaimer in py_straight_skeleton-0.1.0.dist-info/LICENSE. Keep the wheel intact when sharing the add-on.
 
+## TreeGen Studio
+
+The Climbing Stems and Ivy Leaves [groups](adapters/blender/geometry_nodes/climbers.py) are ports of the hanging plants of
+[TreeGen Studio](https://github.com/SamG-Coder/ProcThreeTree) (ProcThreeTree) 2.33.0 ([MIT](licenses/treegen-studio-MIT.txt),
+Copyright (c) 2026 SamG-Coder and contributors): how stems climb a surface (`src/hanging/climb.js`), how a leaf sits and
+hangs (`src/hanging/grow.js`), and the outline, sizes and colours of its English Ivy (`src/hanging/plants.js`), rewritten as
+Geometry Nodes groups on the library's seed function. The module carries the licence text. `test/blender/oracles/climbers.test.ts`
+runs TreeGen Studio's own code as the reference, and `scripts/tree-species.ts` measures its species. Both read the pinned
+package that `scripts/treegen-studio.ts` fetches; it is not in this repository.
+
 ## MTree (Modular Tree)
 
 The tree kits grow their spruces and firs with [MTree](https://github.com/GoodPie/modular_tree) 5.6.0

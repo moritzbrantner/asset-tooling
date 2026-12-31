@@ -139,7 +139,8 @@ export const GROUP_PROFILES = {
     "Rain Streaks", "Soot Deposits", "Edge Wear", "Metal Oxidation", "Surface Scratches", "Raised Trim", "Warning Decal",
     // No profile builds Tree's levels yet: the wood misses the solid floor at the last level and every reduction
     // collapses its two-triangle leaf cards (#1426). Give both a row of their own before a graph changes MTree over.
-    "Tree",
+    // The same goes for ivy's leaves, and for its stems, which are a few sides thick already.
+    "Tree", "Climbing Stems", "Ivy Leaves",
     "Curve to Mesh", "Boolean Cut", "Instance on Points", "Set Material",
     "Simplify Mesh", "Bake Maps", "Bake Rock Surface", "Collision Mesh", "Levels of Detail", "Check Levels", "Pack Atlas", "Grade Stone",
   ],
