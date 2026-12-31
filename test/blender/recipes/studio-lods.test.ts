@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TorusGeometry } from "three";
+import { TorusGeometry, Vector3 } from "three";
 import { Document, NodeIO } from "@gltf-transform/core";
+import { measureFoliageCoverage, thinLeaves, thinTubes } from "../../../scripts/foliage-lods.ts";
 import { buildStudioLods, facesAway, GROUP_PROFILES, groupProfile, packLevel } from "../../../scripts/studio-lods.ts";
 import { listGeometryOperations, runGeometryNodeGroup } from "../../../src/geometry-nodes.ts";
 import { sha256Bytes } from "../../../src/hash.js";
+import { LOD_SILHOUETTE, type LodChain } from "../../../src/kit-lod-policy.js";
 
 test("a stale Studio digest fails before Blender and leaves no kit", async () => {
   const root = await mkdtemp(join(tmpdir(), "studio-digest-"));
@@ -44,7 +46,8 @@ test("an outside tool's group and ours that took over from it have one LOD profi
     for (const [theirs, ours] of pairs) assert.deepEqual([groupProfile(theirs), groupProfile(ours)], [row, row], `${theirs} and ${ours}`);
   }
   assert.deepEqual([groupProfile("MTree"), groupProfile("Rock Field")], ["blade-canopy", "baked"]);
-  assert.equal(groupProfile("Tree", "Leaves"), groupProfile("Tree"), "a group's row is for every mesh output it has");
+  assert.equal(groupProfile("Table", "Another Mesh"), "by-materials", "a group's row is for every mesh output it has");
+  assert.deepEqual([groupProfile("Tree"), groupProfile("Tree", "Leaves")], ["twigs", "leaves"], "but for one with a row of its own");
   assert.equal(groupProfile("A Group Added Later"), undefined);
 });
 
@@ -66,6 +69,127 @@ test("every mesh output of the library has a row in GROUP_PROFILES, and every ro
   } finally {
     await rm(root, { force: true, recursive: true });
   }
+});
+
+// --- A plant's leaves and stems (#1426) --------------------------------------------------------------------------
+
+type Triangles = { points: number[][]; uvs?: number[][]; faces: number[] };
+
+/** Triangles as a GLB's document: a primitive for each material, with a UV on every corner. */
+function plant(materials: Record<string, Triangles>) {
+  const doc = new Document(), buffer = doc.createBuffer(), mesh = doc.createMesh();
+  for (const [name, { points, uvs, faces }] of Object.entries(materials)) {
+    mesh.addPrimitive(doc.createPrimitive().setMaterial(doc.createMaterial(name))
+      .setAttribute("POSITION", doc.createAccessor().setType("VEC3").setArray(new Float32Array(points.flat())).setBuffer(buffer))
+      .setAttribute("TEXCOORD_0", doc.createAccessor().setType("VEC2").setArray(new Float32Array((uvs ?? points.map(() => [0, 0])).flat())).setBuffer(buffer))
+      .setIndices(doc.createAccessor().setType("SCALAR").setArray(new Uint32Array(faces)).setBuffer(buffer)));
+  }
+  doc.createScene().addChild(doc.createNode().setMesh(mesh));
+  return doc;
+}
+
+/** Every triangle of a document as its three corners. */
+const triangles = (doc: Document) => doc.getRoot().listMeshes().flatMap(mesh => mesh.listPrimitives()).flatMap(part => {
+  const at = part.getAttribute("POSITION")!, indices = part.getIndices()!.getArray()!;
+  return Array.from({ length: indices.length / 3 }, (_, i) => [0, 1, 2].map(k => new Vector3().fromArray(at.getElement(indices[3 * i + k]!, []))));
+});
+const normal = (face: Vector3[]) => face[1]!.clone().sub(face[0]!).cross(face[2]!.clone().sub(face[0]!));
+const middleOf = (points: Vector3[]) => points.reduce((sum, each) => sum.add(each), new Vector3()).divideScalar(points.length);
+
+test("leaves get simpler, then fewer and larger, and show the area they all had", async () => {
+  // 200 cards of 10 by 20 cm on a ball, each with a stalk of another material.
+  const cards = { points: [] as number[][], uvs: [] as number[][], faces: [] as number[] }, stalks: Triangles = { points: [], faces: [] }, middles: Vector3[] = [];
+  for (let i = 0; i < 200; i++) {
+    const rise = 1 - (2 * i + 1) / 200, turn = i * 2.4, ring = Math.sqrt(1 - rise * rise), first = 4 * i;
+    const [x, y, z] = [2 * ring * Math.cos(turn), 2 * rise, 2 * ring * Math.sin(turn)];
+    middles.push(new Vector3(x, y, z));
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) {
+      cards.points.push([x + (u - .5) * .1 * Math.cos(turn), y + (v - .5) * .2, z + (u - .5) * .1 * Math.sin(turn)]);
+      cards.uvs.push([u, v]);
+    }
+    cards.faces.push(first, first + 1, first + 2, first, first + 2, first + 3);
+    stalks.points.push([x, y, z], [x + .002, y, z], [x, y - .05, z]);
+    stalks.faces.push(3 * i, 3 * i + 1, 3 * i + 2);
+  }
+  for (const [budget, leaves] of [[400, 200], [200, 200], [50, 50], [7, 7]] as const) {
+    const doc = plant({ Leaf: cards, Stalk: stalks });
+    await thinLeaves(doc, budget);
+    const left = triangles(doc), each = left.length / leaves;
+    assert.deepEqual([left.length, doc.getRoot().listMaterials().map(material => material.getName())], [budget, ["Leaf"]], "the stalks go first");
+    const area = left.reduce((sum, face) => sum + normal(face).length() / 2, 0);
+    assert.ok(Math.abs(area / (200 * .02) - 1) < 1e-3, `${budget}: ${area} m² of leaves`);
+    // A leaf that stays is where it was, and those that stay are all round the ball.
+    const stay = Array.from({ length: leaves }, (_, i) => middleOf(left.slice(each * i, each * (i + 1)).map(middleOf)));
+    for (const middle of stay) assert.ok(Math.min(...middles.map(other => other.distanceTo(middle))) < 1e-4, `${budget}: a leaf has moved`);
+    assert.equal(new Set(stay.map(middle => middle.toArray().map(value => value.toFixed(3)).join())).size, leaves);
+    assert.ok(middleOf(stay).length() < .5, `${budget}: the leaves that stay lean to one side`);
+  }
+});
+
+/** An open tube along a line, as Curve to Mesh makes it: its seam has two vertices for each place, with U 0 and U 1. */
+function tube(line: Vector3[], radius: number, sides: number, into: Required<Triangles>) {
+  const first = into.points.length, row = sides + 1;
+  line.forEach((middle, ring) => {
+    const along = line[Math.min(ring + 1, line.length - 1)]!.clone().sub(line[Math.max(0, ring - 1)]!).normalize();
+    const across = new Vector3(0, 0, 1).cross(along).normalize(), up = along.clone().cross(across);
+    for (let side = 0; side <= sides; side++) {
+      const turn = 2 * Math.PI * (side % sides) / sides;
+      into.points.push(middle.clone().addScaledVector(across, radius * Math.cos(turn)).addScaledVector(up, radius * Math.sin(turn)).toArray());
+      into.uvs.push([side / sides, ring]);
+    }
+    if (ring) for (let side = 0; side < sides; side++) {
+      const low = first + (ring - 1) * row + side, high = low + row;
+      into.faces.push(low, low + 1, high + 1, low, high + 1, high);
+    }
+  });
+}
+
+/** A line `height` metres up from `x`, bowed sideways by `bend`. */
+const bow = (rings: number, x: number, bend: number, height: number) => Array.from({ length: rings }, (_, i) => {
+  const share = i / (rings - 1);
+  return new Vector3(x + bend * Math.sin(Math.PI * share), height * share, 0);
+});
+
+test("thin stems keep their width and lose sides, the rings that bend them least, and the smallest stems", async () => {
+  const stems: Required<Triangles> = { points: [], uvs: [], faces: [] };
+  tube(bow(17, 0, .4, 3), .02, 6, stems);
+  tube(bow(17, 1, 0, 3), .02, 4, stems);
+  tube(bow(5, 2, 0, .15), .005, 4, stems);
+  assert.equal(stems.faces.length / 3, 16 * 12 + 16 * 8 + 4 * 8);
+  for (const budget of [176, 88, 44, 8]) {
+    const doc = plant({ Stem: stems });
+    assert.equal(await thinTubes(doc, budget), true);
+    const left = triangles(doc), near = (x: number) => left.filter(face => Math.abs(middleOf(face).x - x) < .5);
+    assert.ok(left.length <= budget && left.length > 0, `${left.length} of ${budget}`);
+    assert.ok(doc.getRoot().listMaterials().every(material => material.getDoubleSided()), "a trough is seen from both sides");
+    // The straight stem needs no ring between its ends, keeps its width, and its faces look outwards as they did.
+    const straight = near(1);
+    if (budget <= 44) assert.ok(straight.length <= 6, `${budget}: a ring that bends nothing stayed`);
+    // How wide it looks, on average from all round: a square tube 4 cm across its corners looks 3.6 cm wide.
+    const widths = Array.from({ length: 36 }, (_, i) => {
+      const across = straight.flat().map(corner => corner.x * Math.cos(i * Math.PI / 36) + corner.z * Math.sin(i * Math.PI / 36));
+      return Math.max(...across) - Math.min(...across);
+    });
+    const width = widths.reduce((sum, value) => sum + value / 36, 0);
+    assert.ok(Math.abs(width - .036) < .001, `${budget}: ${width} m wide`);
+    for (const face of straight) assert.ok(normal(face).dot(middleOf(face).sub(new Vector3(1, middleOf(face).y, 0))) > 0, `${budget}: a face looks inwards`);
+    if (budget > 8) assert.ok(Math.max(...near(.2).flat().map(corner => corner.x)) > .35, `${budget}: the bow is gone`);
+    if (budget <= 44) assert.equal(near(2).length, 0, `${budget}: the twig of 15 cm stayed`);
+    // No face runs back over the texture's seam.
+    for (const part of doc.getRoot().listMeshes()[0]!.listPrimitives()) {
+      const uvs = part.getAttribute("TEXCOORD_0")!, indices = part.getIndices()!.getArray()!;
+      for (let i = 0; i < indices.length; i += 3) {
+        const u = [0, 1, 2].map(k => uvs.getElement(indices[i + k]!, [])[0]!);
+        assert.ok(Math.max(...u) - Math.min(...u) <= .51, `${budget}: a face spans U ${u}`);
+      }
+    }
+  }
+  // What is not all tubes is left as it was, for the ordinary reduction.
+  const ring = new TorusGeometry(1, .2, 6, 12), at = ring.getAttribute("position");
+  const other = plant({ Stem: stems, Ring: { points: Array.from({ length: at.count }, (_, i) => new Vector3().fromBufferAttribute(at, i).toArray()), faces: [...ring.index!.array] } });
+  const before = triangles(other).length;
+  assert.equal(await thinTubes(other, 10), false);
+  assert.equal(triangles(other).length, before);
 });
 
 const step = (rise: number) => rise * rise * (3 - 2 * rise);
@@ -234,6 +358,53 @@ test("a Cliff builds its levels as a sheet, measured from the side its face show
     for (const level of ["lod1", "lod2", "lod3"]) {
       assert.deepEqual(outline(await io.read(join(kit, `cliff.${level}.glb`))).border, source.border, `${level} keeps every point of the sheet's border`);
     }
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("a tree and an ivy build their levels, all of a plant at the same distances, and another tree is no level of this one", {
+  skip: blender, timeout: 1200000,
+}, async () => {
+  const root = await mkdtemp(join(tmpdir(), "studio-plants-"));
+  try {
+    const io = new NodeIO(), nodes: object[] = [];
+    const grow = async (id: string, group: string, values: Record<string, number | boolean | number[]>, geometry: Record<string, { glb: string; sidecar?: string }> = {}) => {
+      const { outputs } = await runGeometryNodeGroup({ schemaVersion: 1, group, values, geometry },
+        { outputDirectory: join(root, id), baseDirectory: root, cacheDirectory: join(root, "cache") });
+      nodes.push({ id, group, request: { geometry }, outputs: Object.entries(outputs).map(([socket, { glb, summary }]) => ({ socket, key: socket.toLowerCase(), glb, summary })) });
+      return Object.fromEntries(Object.entries(outputs).map(([socket, { glb, sidecar }]) => [socket, { glb: glb.path, sidecar: sidecar.path }]));
+    };
+    const tree = await grow("tree", "Tree", { Seed: 42 });
+    // A step that leaves the leaves as they are leaves them their profile.
+    await grow("swaying", "Wind Weights", {}, { Part: tree.Leaves! });
+    await io.write(join(root, "wall.glb"), plant({ Wall: { points: [[-3, 0, 0], [3, 0, 0], [3, 4, 0], [-3, 4, 0]], faces: [0, 1, 2, 0, 2, 3] } }));
+    const stems = await grow("stems", "Climbing Stems", { Seed: 3, Foot: [0, 0, 0], Height: 3 }, { Surface: { glb: join(root, "wall.glb") } });
+    await grow("ivy", "Ivy Leaves", { Seed: 3 }, { Stems: stems.Stems! });
+    // So few leaves that half of them, enlarged, are no longer where the leaves were. They are judged with their tree.
+    await grow("sparse", "Tree", { Seed: 9, "Leaves per Point": 1 });
+    await writeFile(join(root, "geometry.json"), JSON.stringify({ schema: "procgen-studio.geometry-run.v1", nodes }));
+
+    const kit = await buildStudioLods(root, join(root, "lods"));
+    const { assets } = JSON.parse(await readFile(join(kit, "studio.json"), "utf8")) as { assets: { key: string; profile: string; silhouettesMeasured: string; silhouettesAlone?: number[]; lodChain: LodChain }[] };
+    assert.deepEqual(Object.fromEntries(assets.map(asset => [asset.key, asset.profile])),
+      { tree: "twigs", "tree-leaves": "leaves", swaying: "leaves", stems: "twigs", ivy: "leaves", sparse: "twigs", "sparse-leaves": "leaves" });
+    const chain = (key: string) => assets.find(asset => asset.key === key)!.lodChain, ends = (key: string) => chain(key).levels.map(level => level.referenceMaxDistance);
+    assert.deepEqual([ends("tree-leaves"), ends("swaying"), ends("ivy")], [ends("tree"), ends("tree"), ends("stems")]);
+    for (const { key, lodChain: { levels }, silhouettesMeasured, silhouettesAlone } of assets) {
+      const together = key === "sparse-leaves";
+      assert.deepEqual([levels.length, silhouettesMeasured, silhouettesAlone?.length], [4, "by the covered share of each pixel" + (together ? ", with the rest of the plant" : ""), together ? 3 : undefined], key);
+      // Every level is above the floor or there would be no kit. The least when this was written: .68, the last level of the stems.
+      for (const level of levels.slice(1)) assert.ok(level.silhouette!.iou >= .66, `${key} ${level.level}: ${level.silhouette!.iou}`);
+    }
+    const near = await io.read(join(kit, "tree-leaves.default.glb"));
+    assert.ok(near.getRoot().listMaterials().every(material => material.getDoubleSided()), "leaves are seen from both sides from the first level on");
+
+    // What the floor is for: another tree of the kind is no level of this one, nor is what a collapse leaves of its leaves.
+    const other = await readFile((await grow("other", "Tree", { Seed: 7 })).Leaves!.glb), own = await readFile(tree.Leaves!.glb);
+    const wrong = await measureFoliageCoverage(chain("tree-leaves"), { default: own, lod1: other, lod2: other, lod3: other }, { workspace: join(root, "wrong"), assetId: "studio.wrong" });
+    for (const level of wrong.levels.slice(1)) assert.ok(level.silhouette!.iou < LOD_SILHOUETTE.minIoU.cutout - .1, `another tree at ${level.level}: ${level.silhouette!.iou}`);
+    await assert.rejects(buildStudioLods(tree.Leaves!.glb, join(root, "collapsed"), "foliage"), /silhouette IoU/);
   } finally {
     await rm(root, { force: true, recursive: true });
   }
