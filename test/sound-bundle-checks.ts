@@ -116,7 +116,7 @@ export async function assertBundleBuild(recipe: SoundBundleRecipe) {
     assert.deepEqual(conforms(schema, descriptor, schema), []);
     assert.deepEqual(descriptor, result.descriptor);
 
-    for (const cue of descriptor.cues) for (const clip of cue.clips) {
+    for (const [index, cue] of descriptor.cues.entries()) for (const clip of cue.clips) {
       const bytes = await readAssetBundleAsset(result.bundleDir, manifest, clip.key, SOUND_BUNDLE_VARIANT);
       const audio = decodePcmWav(bytes);
       assert.equal(audio.sampleRate, rules.sampleRate);
@@ -131,7 +131,7 @@ export async function assertBundleBuild(recipe: SoundBundleRecipe) {
       } else {
         let onset = 0;
         while (Math.abs(audio.samples[onset]!) < rules.peakTarget / rules.onsetDivisor) onset += 1;
-        assert.ok(onset < frames(5), `${clip.id} starts within 5 ms of its transient`);
+        assert.ok(onset < frames(5 + (recipe.cues[index]!.fades?.fadeInMs ?? 0)), `${clip.id} starts within 5 ms of its transient, or of the fade it asks for`);
       }
       assert.equal(clip.path, manifest.assets.find((entry) => entry.key === clip.key)!.path);
     }
