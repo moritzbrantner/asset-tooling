@@ -41,6 +41,8 @@ export type BakedRockKit<Part extends string> = {
   parts: readonly Part[];
   /** The recipe, and the recipes it loads, by declared input name. */
   recipe: string; recipeInputs: Record<string, string>;
+  /** Reads a recipe by its file name, for a kit of another repository (`readKitRecipe`, src/game-kit.ts); else those of adapters/blender. */
+  readRecipe?: typeof readBlenderRecipeSource;
   /** Catalog sources by declared input name. */
   sources: Record<string, string>;
   /** Where LOD0 and lod1 end, in metres at the reference FOV, for every piece. */
@@ -249,13 +251,14 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
   if (surface === "layered" && !kit.surface) throw new Error(`${kit.release} has no layered surface`);
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
-  const source = await readBlenderRecipeSource(fileOf(kit.recipe));
-  const lodSource = await readBlenderRecipeSource("nature_lod.py");
+  const readRecipe = kit.readRecipe ?? readBlenderRecipeSource;
+  const source = await readRecipe(fileOf(kit.recipe));
+  const lodSource = await readRecipe("nature_lod.py");
   const recipeFiles: Record<string, Uint8Array> = { [fileOf(kit.recipe)]: source.bytes };
   const recipeSha256: Record<string, string> = { script: source.sha256 };
   const recipeLineage: Record<string, { script: string; sha256: string }> = {};
   for (const [name, recipe] of Object.entries(kit.recipeInputs)) {
-    const loaded = await readBlenderRecipeSource(fileOf(recipe));
+    const loaded = await readRecipe(fileOf(recipe));
     recipeFiles[fileOf(recipe)] = loaded.bytes;
     recipeSha256[name] = loaded.sha256;
     recipeLineage[name] = { script: recipe, sha256: loaded.sha256 };
@@ -583,7 +586,7 @@ async function layerRockSurface<Part extends string>(kit: BakedRockKit<Part>, { 
   recipeSha256: Record<string, string>; source: { sha256: string; blenderVersion: string }; log: (line: string) => void;
 }) {
   const surface = kit.surface!;
-  const recipe = await readBlenderRecipeSource(fileOf(surface.recipe));
+  const recipe = await (kit.readRecipe ?? readBlenderRecipeSource)(fileOf(surface.recipe));
   // A scanned piece's game mesh is cut from its scans, so the surface runs take them too.
   const scanInputs: Record<string, BlenderSpecInput> = Object.fromEntries(Object.entries(kit.sources).filter(([name]) => name.startsWith("scan:"))
     .map(([name, sourceId]) => [name, { path: sourceFile(name, sourceId), sha256: sha256Bytes(files[sourceFile(name, sourceId)]!) }]));

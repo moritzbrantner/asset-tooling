@@ -5,7 +5,14 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { readAssetBundleTar } from "./asset-bundle-pack.js";
 import { sha256Bytes } from "./hash.js";
 
-const DOWNLOADS = "https://github.com/moritzbrantner/asset-tooling/releases/download";
+/** Shared kits that have moved to a repository of their own (docs/kits-in-games.md). The others are releases of this one. */
+const REPOSITORIES: Record<string, string> = {
+  "combat-sounds": "moenarch-games/kit-effects",
+  "sandstone-kit": "moenarch-games/kit-places",
+  "siege-castle": "moenarch-games/kit-places",
+  "zoo-scenery": "moenarch-games/kit-places",
+};
+const downloads = (release: string) => `https://github.com/${REPOSITORIES[release] ?? "moritzbrantner/asset-tooling"}/releases/download`;
 const STORE = path.resolve(import.meta.dirname, "..", ".artifacts", "releases");
 
 async function fetched(url: string): Promise<Uint8Array> {
@@ -23,11 +30,11 @@ async function fetched(url: string): Promise<Uint8Array> {
 
 /** The directory `release`'s live `tarName` is unpacked in, and the tar's checksum. */
 export async function releasedKit(release: string, tarName: string): Promise<{ directory: string; sha256: string }> {
-  const listed = new TextDecoder().decode(await fetched(`${DOWNLOADS}/${release}/${tarName}.sha256`)).trim().split(/\s+/)[0]!;
+  const listed = new TextDecoder().decode(await fetched(`${downloads(release)}/${release}/${tarName}.sha256`)).trim().split(/\s+/)[0]!;
   if (!/^[0-9a-f]{64}$/.test(listed)) throw new Error(`${release} names no checksum for ${tarName}`);
   const directory = path.join(STORE, `${release}-${listed.slice(0, 16)}`), done = path.join(directory, "manifest.json");
   if (await readFile(done).then(() => true, () => false)) return { directory, sha256: listed };
-  const tar = await fetched(`${DOWNLOADS}/${release}/${tarName}`), sha256 = sha256Bytes(tar);
+  const tar = await fetched(`${downloads(release)}/${release}/${tarName}`), sha256 = sha256Bytes(tar);
   if (sha256 !== listed) throw new Error(`${release}/${tarName} is ${sha256}, not the ${listed} it says`);
   const partial = `${directory}.part`;
   await rm(partial, { recursive: true, force: true });
