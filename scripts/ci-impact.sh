@@ -8,7 +8,8 @@ plan() {
 }
 
 # The catalog manifests as they were before the change, under $RUNNER_TEMP/catalog-before, so the plan can tell which
-# entries changed and pick only the suites that use them (#1340). `$1` lists the changed paths; the rest is the
+# entries changed and pick only the suites that use them (#1340). package.json lies beside them, for a change of its
+# `exports` alone (#1453). `$1` lists the changed paths; the rest is the
 # command that prints one file's old content. A manifest that cannot be fetched is left out and then counts as
 # changed as a whole, as before.
 CATALOG_BEFORE="$RUNNER_TEMP/catalog-before"
@@ -16,7 +17,7 @@ catalog_before() {
   local changed=$1 file
   shift
   mkdir -p "$CATALOG_BEFORE/catalog"
-  for file in catalog/storage.json catalog/sources.json; do
+  for file in catalog/storage.json catalog/sources.json package.json; do
     grep -qxF "$file" "$changed" || continue
     if ! "$@" "$file" > "$CATALOG_BEFORE/$file" 2>/dev/null; then
       rm -f "$CATALOG_BEFORE/$file"

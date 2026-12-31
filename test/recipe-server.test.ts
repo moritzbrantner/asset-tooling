@@ -137,6 +137,10 @@ describe.skipIf(skip)("warm Blender (stand-in)", () => {
     await expect(new WarmBlender({ executable: missing, workers: 1 }).start()).rejects.toThrow(`the warm Blender could not start (${missing})`);
   });
 
+  test("the wrapper that takes the GPU lease for each Blender is refused (#1278)", () => {
+    expect(() => new WarmBlender({ executable: path.resolve("scripts/blender-heavy.sh") })).toThrow(/cannot run through .*blender-heavy\.sh.*heavy --gpu/);
+  });
+
   test("a connection without a worker's token is dropped", async () => {
     const warm = await new WarmBlender({ workers: 1 }).start();
     try {

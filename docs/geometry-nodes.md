@@ -222,6 +222,7 @@ const rock = await withWarmGeometryNodes(async () => {
 - **The cold run decides.** The first run of each group and version (its Python files' SHA-256) on a Blender also runs cold, side by side, and the bytes and observations are compared. An identical one is kept in `<cacheDirectory>/warm-blender` and runs warm from then on, in later calls too. One that differs or fails warm returns the cold output and runs cold for the rest of the call. It is never kept, so the next call checks it again. `check: "always"` compares every run, `check: "off"` none.
 - **Report.** `steps` receives each Blender run: `warm`, `cold` or `checked`, its seconds, and the reason for a cold one.
 - **Cancel.** `signal` kills a warm run in flight. During a comparison the cold run finishes first. After a crash the step fails, and the next one gets a new Blender.
+- **Blender itself.** `ASSET_TOOLING_BLENDER` must not be `scripts/blender-heavy.sh`: the warm Blender would keep the GPU lease that the cold runs beside it wait for, so the call refuses it. Put the whole command under `heavy`, or `heavy --gpu` when a step bakes or renders.
 - **One at a time.** Steps that run side by side take turns on the one Blender. `workers` starts more.
 
 What it saves is Blender's start: 0.4 to 1 s, twice for a step that runs and once for a cached one. That decides a graph of light or cached steps, not one of heavy ones. Seconds on a shared 8-core machine, 2026-12-22, all runs, waits for a Blender slot taken out:
@@ -241,7 +242,7 @@ Other work on the machine moved the rock graph's totals by more than the starts 
 A run builds the core's blocks and the group's family before it evaluates the group, and for a large family that is the whole wait: Town House took 32.1 s to build its 2,181 nodes and 0.05 s to evaluate ([#1451](https://github.com/moritzbrantner/asset-tooling/issues/1451) has the reason). That was Town House as one tree; as [its parts](#the-parts-of-a-house) the family builds in about 4.5 s, and the times below are from before. A warm Blender does not change that, because it starts every request from Blender's factory state. A preview session keeps the trees instead, so a changed value is answered from them:
 
 ```ts
-import { openGeometryPreview } from "asset-tooling/src/geometry-preview.ts"; // beside geometry-nodes.ts
+import { openGeometryPreview } from "asset-tooling/operations/geometry-preview";
 
 const session = openGeometryPreview({ cacheDirectory });
 const house = await session.run(

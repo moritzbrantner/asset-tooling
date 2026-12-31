@@ -235,6 +235,12 @@ describe("publish-release", () => {
     expect(planDependencyChanges(["package.json"], JSON.stringify(previousManifest), lock, manifest, lock, root)).toEqual([]);
     expect(planDependencyChanges(["package.json"], JSON.stringify(previousManifest), lock, manifest, lock, root, true)).toEqual([]);
 
+    // A new export selects what imports its file: for a new file, nothing (#1453).
+    const exporting = (file: string) => { const next = JSON.parse(manifest); next.exports["./extra"] = file; return JSON.stringify(next); };
+    const planned = (file: string) => planDependencyChanges(["package.json"], manifest, lock, exporting(file), lock, root).map(({ release }) => release);
+    expect(planned("./src/no-such-module.ts")).toEqual([]);
+    expect(planned("./src/shooter-sounds.ts")).toEqual(["shooter-sounds"]);
+
     const unsupported = planDependencyChanges(["bun.lock"], manifest, lock, manifest, "unreadable", root, true);
     expect(unsupported).toHaveLength(ROLLING_RELEASES.length);
     expect(unsupported[0]?.reasons).toEqual([{ rule: "dependency-fallback", path: "bun.lock", reason: "unclassified-dependency-diff" }]);
