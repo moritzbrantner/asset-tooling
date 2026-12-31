@@ -104,7 +104,6 @@ As of 2026-12-24, 16 of 79 rolling releases have no active consumer:
 - `village-garden`
 - `villagers`
 - `young-residents`
-- `zoo-hud`
 
 Before removing anything, check the uses the register leaves out. These are not games, so a publish does not wait for them:
 
@@ -287,14 +286,6 @@ The [selected-bundle adoption example](examples/selected-bundle/README.md) consu
 [Modular fence pieces](docs/fence-kit.md) supply native end/straight/corner/tee GLBs, declared edge ports with quarter-turn rotation, and a reference layout evaluator for connection checks. The [fence and wall kit](docs/fence-wall-kit.md) (#143) builds rail fences and a stone wall in end, straight, corner, tee and cross pieces. Their ports share one cross-section with an identity, so every joint meets in the same edge loop with matching normals and UVs at any quarter turn. It has a typed manifest, component builds that keep the other pieces when one changes, and a review kit that render-engine draws.
 
 The [household kit](docs/household-kit.md) is a house, its furniture and garden, and a woman and a man with everyday clothes and movements, for Household.
-
-The [Tidefall kit](docs/tidefall-kit.md) is two heroes, two lane soldiers, towers and cores that break and fall, an island and spell effects, each in the colours of two teams, for Tidefall.
-
-The [Arcania board](docs/arcania-board.md) is a tabletop for Arcania: painted miniatures in parts, eighteen beasts and engines with their movements, buildings, wells and a terrace over a gorge, all in colour slots the game paints itself.
-
-The [undead of the crypt](docs/crypt-undead.md) are three skeletons, an executioner and a hulk with their movements, put together from the figure, garment and arms releases, for ARPG.
-
-The [halls of the crypt](docs/crypt-halls.md) are the stones, slabs, gate, fires and things ARPG lays its dungeon from, for a camera above walls without a roof.
 
 [Weapon recipes](docs/weapon-recipes.md) author an original arming sword and heater shield in the [humanlike style](docs/style-humanlike.md), each with a `grip` node at its origin. The [humanoid-sockets-v1](docs/humanoid-sockets.md) descriptor attaches them to the Ranger's hands, back and hip.
 

@@ -51,7 +51,7 @@ A shared kit has the same files in a `moenarch-games/kit-*` repository, but its 
 
 1. Copy its script, recipes, docs and test to the game, and commit the models that the game uses now, unchanged. Build once to see that the script works there.
 2. Switch the game from the download to `assets/kits/<name>` and merge that.
-3. Then remove the kit here: script, recipes, docs, test, review pictures, `releases/<name>.json` and its `consumers.json` entries. A recipe that another kit here still takes tools from stays until that kit moves as well. So do `crypt_halls.py` and `crypt_undead.py`, from which mmorpg's `greyhaven-workings` takes shapes: copy them to mmorpg's `kits/recipes` before they leave.
+3. Then remove the kit here: script, recipes, docs, test, review pictures, `releases/<name>.json` and its `consumers.json` entries. A recipe that another kit here still takes tools from stays until that kit moves as well.
 4. A shared kit goes the same way. Its first release there is a copy of the one here, with the same number, so that a game changes only the address.
 5. Leave the published release alone. Old versions of the game download it, and deleting a release is the owner's decision.
 
@@ -65,5 +65,11 @@ A shared kit has the same files in a `moenarch-games/kit-*` repository, but its 
 | [dustline](https://github.com/moenarch-games/dustline/tree/main/kits) | `wasteland-kit`, `wasteland-field` |
 | [medieval](https://github.com/moritzbrantner/medieval/tree/main/kits) | `battle-army` |
 | [crusader](https://github.com/moritzbrantner/crusader/tree/main/kits) | `levant-mounts` |
+| [arpg](https://github.com/moenarch-games/arpg/tree/main/kits) | `crypt-undead`, `crypt-halls` |
+| [zoo](https://github.com/moenarch-games/zoo/tree/main/kits) | `zoo-animals`, `zoo-buildings`, `zoo-effects`, `zoo-sounds`, `zoo-ambience`, `zoo-hud` |
+| [arcania](https://github.com/moritzbrantner/arcania/tree/main/kits) | `arcania-board` |
+| [greenwave](https://github.com/moenarch-games/greenwave/tree/main/kits) | `road-vehicles`, `street-kit` |
+| [mmorpg](https://github.com/moenarch-games/mmorpg/tree/main/kits) | `greyhaven-workings` |
+| moba (not on GitHub) | `tidefall-kit` |
 
-`railway_kit.py` and `railway_atlas.py` are still here for `street-kit` and `road-vehicles`, and `raid_settlement_shapes.py` for `toy-farm`.
+Still here, although their kits have moved: `src/tidefall-clips.ts`, which the kits of moba, arpg and arcania import, `raid_settlement_shapes.py` for `toy-farm`, `crypt_halls.py` and `crypt_undead.py` for mmorpg's `greyhaven-workings`, `zoo_animals.py` for `animal-animations`, and `zoo_scenery.py`, whose kit is shared.

@@ -40,10 +40,10 @@ A family may package both kinds together: a member that names `profile: BIPED_RI
 
 ```sh
 git lfs pull --include="assets/canonical/zoo.zebra-glb/**,assets/canonical/zoo.giraffe-glb/**"
-bun scripts/build-zoo-animals.ts --out .artifacts/zoo-animals
+cd ../zoo && bun kits/zoo-animals.ts
 ```
 
-It writes `zoo-animals.tar` (+ `.sha256`), `export.ref.json`, `zoo-animals.descriptor.json`, `zoo-animals.LICENSE.txt` and `lineage.json`, in under a second and without Blender. The descriptor `zoo-animals-descriptor-v1` is attached to the first animal and holds the conventions, the licence with its full text, and per animal the source `AssetRef`, provenance and measured rig. `lineage.json` holds the same per packaged member plus its imported `AssetRef`, at `animals[<key>][<variant>]`, for example `animals["zoo.animal.zebra"].expressive`; up to `zoo-animals-v5` it was keyed by key only and kept just one variant ([#1312](https://github.com/moritzbrantner/asset-tooling/issues/1312)). CI publishes the rolling `zoo-animals` release when this merges ([Publishing a rolling release](../README.md#publishing-a-rolling-release)).
+It writes `zoo-animals.tar` (+ `.sha256`), `export.ref.json`, `zoo-animals.descriptor.json`, `zoo-animals.LICENSE.txt` and `lineage.json`, in under a second and without Blender. The descriptor `zoo-animals-descriptor-v1` is attached to the first animal and holds the conventions, the licence with its full text, and per animal the source `AssetRef`, provenance and measured rig. `lineage.json` holds the same per packaged member plus its imported `AssetRef`, at `animals[<key>][<variant>]`, for example `animals["zoo.animal.zebra"].expressive`; up to `zoo-animals-v5` it was keyed by key only and kept just one variant ([#1312](https://github.com/moritzbrantner/asset-tooling/issues/1312)). The kit is Zoo's own: its script and models are in [zoo/kits](https://github.com/moenarch-games/zoo/blob/main/kits/zoo-animals.md).
 
 Conventions are as authored: metres, +Y up, right-handed, the animal faces **+X** (the Greyhaven animals face +Z), and the root is on the ground plane. Each entry stays presentation only. Placement, gameplay and physics belong to the consumer.
 
@@ -60,7 +60,7 @@ Open `viewer/?asset=zoo.zebra-glb` or `viewer/?asset=zoo.giraffe-glb` in the [ex
 
 ## Follow-up slices
 
-1. **Zoo runtime adoption** stays with [Zoo #112](https://github.com/moenarch-games/zoo/issues/112): load `zoo-animals`, decide whether to replace the sideways walk (a new or corrected source of the same animal, through this path), and meet its own guest-viewable exhibit acceptance.
+1. **Zoo runtime adoption** stays with [Zoo #112](https://github.com/moenarch-games/zoo/issues/112): decide whether to replace the sideways walk (a new or corrected source of the same animal, through this path), and meet its own guest-viewable exhibit acceptance.
 2. **More Zoo quadrupeds.** The elephant and capybara share this rig shape; each needs a catalog entry and a key in `ZOO_ANIMALS`. Check them against the profile first. The penguin and flamingo are bipeds and use the `biped-rigid` sibling.
 3. **An MMORPG/ARPG creature** ([Atlas 6.6.20](decisions/atlas.md)) is a skinned rig with its own family-specific attacks and boss signature clips, so it needs its own validated profile. It may reuse this profile's bundle and clip conventions, but it is not delivered by this proof.
 4. **Mounted units and siege equipment** have separate rider composition and mechanical motion needs, and come much later.

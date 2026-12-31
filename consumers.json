@@ -267,33 +267,9 @@
     },
     {
       "repo": "moenarch-games/zoo",
-      "release": "zoo-effects",
-      "updates": "renovate",
-      "pinFile": "assets/effects/zoo-effects.pin.json"
-    },
-    {
-      "repo": "moenarch-games/zoo",
-      "release": "zoo-animals",
-      "updates": "renovate",
-      "pinFile": "assets/animals/zoo-animals.pin.json"
-    },
-    {
-      "repo": "moenarch-games/zoo",
       "release": "procedural-materials",
       "updates": "renovate",
       "pinFile": "assets/materials/procedural-materials.pin.json"
-    },
-    {
-      "repo": "moenarch-games/zoo",
-      "release": "zoo-sounds",
-      "updates": "renovate",
-      "pinFile": "assets/sounds/zoo-sounds.pin.json"
-    },
-    {
-      "repo": "moenarch-games/zoo",
-      "release": "zoo-ambience",
-      "updates": "renovate",
-      "pinFile": "assets/sounds/zoo-ambience.pin.json"
     },
     {
       "repo": "moenarch-games/zoo",
@@ -306,18 +282,6 @@
       "release": "animal-animations",
       "updates": "renovate",
       "pinFile": "assets/animals/animal-animations.pin.json"
-    },
-    {
-      "repo": "moenarch-games/zoo",
-      "release": "zoo-hud",
-      "updates": "renovate",
-      "pinFile": "assets/icons/zoo-hud.pin.json"
-    },
-    {
-      "repo": "moenarch-games/zoo",
-      "release": "zoo-buildings",
-      "updates": "renovate",
-      "pinFile": "assets/scenery/zoo-buildings.pin.json"
     },
     {
       "repo": "moenarch-games/my-farm",
@@ -607,18 +571,6 @@
     },
     {
       "repo": "moenarch-games/arpg",
-      "release": "crypt-undead",
-      "pinned": false,
-      "note": "web/scripts/fetch-kits.ts acquires the five figures' downloads into a local copy at setup and does not pin the live release"
-    },
-    {
-      "repo": "moenarch-games/arpg",
-      "release": "crypt-halls",
-      "pinned": false,
-      "note": "web/scripts/fetch-kits.ts acquires the one download into a local copy at setup and does not pin the live release"
-    },
-    {
-      "repo": "moenarch-games/arpg",
       "release": "humanoid-equipment",
       "pinned": false,
       "note": "web/scripts/fetch-character-assets.ts acquires the selected entries into a local copy and does not pin the live release"
@@ -647,12 +599,6 @@
       "release": "maps-shortbread",
       "pinned": false,
       "note": "scripts/fetch-atlas-tiles.ts downloads the two digest-named .pmtiles archives demo/atlas-source.ts lists; a publish with new archives removes the old ones, so update that list by hand"
-    },
-    {
-      "repo": "moritzbrantner/arcania",
-      "release": "arcania-board",
-      "updates": "renovate",
-      "pinFile": "frontend/src/arcania/board/arcania-board.pin.json"
     }
   ]
 }

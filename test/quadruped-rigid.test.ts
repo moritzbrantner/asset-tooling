@@ -9,7 +9,6 @@ import { animationViewerIneligibility, animationViewerRigKind } from "../src/ani
 import { storeAssetObject } from "../src/asset-store.ts";
 import { assertAssetCatalogSourceReusable, createAssetCatalog } from "../src/catalog.ts";
 import { assertQuadrupedRigid, inspectQuadrupedRigid, packageQuadrupedRigidFamily, type QuadrupedFamilyLicense } from "../src/quadruped-rigid.ts";
-import { ROLLING_RELEASES, planEntry, rollingRelease } from "../scripts/publish-release.ts";
 import { quadruped, type Quadruped } from "./quadruped-rigid-fixture.ts";
 
 const readJson = (file: string) => JSON.parse(require("node:fs").readFileSync(path.join(import.meta.dir, "..", file), "utf8"));
@@ -303,11 +302,6 @@ describe("Zoo animal source lineage", () => {
     const text = await readFile(new URL("../licenses/zoo-animals-MIT.txt", import.meta.url), "utf8");
     expect(text).toContain("MIT License");
     expect(text).toContain("Copyright (c) 2026 moritzbrantner");
-  });
-
-  test("zoo-animals is one rolling release built from the canonical payloads and the Blender recipe", () => {
-    expect(planEntry(rollingRelease("zoo-animals"))).toEqual({ release: "zoo-animals", blender: true, lfs: true, processor: "", ktx: false, timeout: 60 });
-    expect(ROLLING_RELEASES.filter((release) => release.name === "zoo-animals")).toHaveLength(1);
   });
 
   for (const { id, sha256, byteLength } of animals) {
