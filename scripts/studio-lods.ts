@@ -169,6 +169,9 @@ export function groupProfile(group: string, socket = "Mesh") {
 const GROWN_ON: Record<string, string> = {
   "Set Material": "Mesh", "Wind Weights": "Part", "Smooth By Angle": "Part", "Box Projection UV": "Part", "Ivy Leaves": "Stems",
 };
+// The input whose copies a group sets down. Copies of leaves are leaves and copies of wood are wood, but a whole grove in
+// one mesh is a piece of its own: it is larger than the plant it came from and switches at its own distances.
+const COPIES_OF: Record<string, string> = { "Instance on Points": "Instance", "Place Part": "Part", "Repeat Part": "Part", "Radial Repeat": "Part" };
 /** The plant a piece belongs to: the box round all of it, and the levels of those of its pieces that are built. */
 type Plant = { bounds: { min: number[]; max: number[] }; built: Record<string, Uint8Array>[] };
 // What a piece of a plant must keep by itself when it is judged with the rest of the plant. Another tree of the same
@@ -674,10 +677,11 @@ async function* sources(run: string, requested?: Profile) {
     return bytes;
   };
   const madeBy = new Map(nodes.flatMap(node => node.outputs.map(output => [output.glb.path, { node, output }] as const)));
+  const given = ({ request }: Node, input = "") => madeBy.get(request?.geometry?.[input]?.glb ?? "");
   /** What a node's piece was grown on or made from, if both belong to one plant. */
-  const before = ({ group, request }: Node) => madeBy.get(request?.geometry?.[GROWN_ON[group] ?? ""]?.glb ?? "");
+  const before = (node: Node) => given(node, GROWN_ON[node.group]);
   const rowOf = (node: Node, socket?: string): ReturnType<typeof groupProfile> => {
-    const row = groupProfile(node.group, socket), source = row === "by-materials" ? before(node) : undefined;
+    const row = groupProfile(node.group, socket), source = row === "by-materials" ? before(node) ?? given(node, COPIES_OF[node.group]) : undefined;
     const made = source && rowOf(source.node, source.output.socket);
     return ofPlant(made) ? made : row;
   };
