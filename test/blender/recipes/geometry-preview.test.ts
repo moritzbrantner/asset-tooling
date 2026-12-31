@@ -267,9 +267,9 @@ test("an edited family module is built again by the next request, and its change
     // The edit: every group the family builds gets twice the spiral's default turns.
     await appendFile(module, [
       "", "", "_build_before_edit = build", "", "",
-      "def build(core):", "    trees = _build_before_edit(core)",
-      "    next(item for item in trees[SPIRAL].interface.items_tree if item.name == 'Turns').default_value = 4.0",
-      "    return trees", "",
+      "def build(core):", "    makers = _build_before_edit(core)", "    def edited():", "        tree = makers[SPIRAL]()",
+      "        next(item for item in tree.interface.items_tree if item.name == 'Turns').default_value = 4.0",
+      "        return tree", "    return {**makers, SPIRAL: edited}", "",
     ].join("\n"));
     const listing = await nodes.listGeometryNodeGroups({ cacheDirectory: cache });
     assert.equal(listing.groups.find((group) => group.name === "Spiral")!.inputs.find((socket) => socket.name === "Turns")!.default, 4);
