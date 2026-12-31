@@ -79,23 +79,10 @@ describe("publish-release", () => {
     expect(() => rollingRelease("no-such-release")).toThrow();
   });
 
-  test("every release CI builds has its build script; the Ranger figures build in CI (#399)", () => {
+  test("every release CI builds has its build script", () => {
     for (const release of ROLLING_RELEASES) expect(releaseSources(release)).toContain(release.script);
     expect(() => rollingRelease("greyhaven-starter")).toThrow("not built in CI");
     expect(() => rollingRelease("humanoid-ranger-male-v9")).toThrow("unknown rolling release");
-    for (const figure of ["male", "female"]) {
-      const release = rollingRelease(`humanoid-ranger-${figure}`);
-      expect(release.args).toEqual(["--figure", figure]);
-      expect(planEntry(release)).toEqual({
-        release: `humanoid-ranger-${figure}`, blender: true, lfs: true, processor: "three-d-animation-retarget", ktx: true, timeout: 240,
-      });
-      // #517: a cost budget, so a Ranger build over it is refused like any kit.
-      expect(KIT_BUDGETS[release.name]).toBeDefined();
-      expect(releaseSources(release)).toEqual(expect.arrayContaining([
-        "scripts/build-ranger-character.ts", "scripts/pack-downloads.ts", "adapters/blender/gait_clips.py", "adapters/blender/hit_clips.py",
-        "adapters/blender/swim_clips.py", "adapters/blender/traversal_clips.py", "adapters/blender/sword_clips.py", "adapters/blender/dagger_clips.py", "adapters/blender/crossbow_clips.py", "adapters/blender/cast_clips.py", "adapters/blender/social_clips.py", "adapters/blender/chore_clips.py", "adapters/blender/post_clips.py", "adapters/blender/gather_clips.py", "adapters/blender/raid_clips.py", "adapters/blender/strike_clips.py", "adapters/blender/ready_clips.py", "adapters/blender/defend_clips.py", "adapters/blender/move_clips.py", "adapters/blender/ride_clips.py", "adapters/blender/tinker_clips.py", "src/mounts.ts", "stability/processors.json", "assets/canonical",
-      ]));
-    }
     expect(planEntry(rollingRelease("maps-shortbread"))).toEqual({
       release: "maps-shortbread", blender: false, lfs: false, processor: "", ktx: false,
       timeout: 60, java: "25.0.5+100000002.0.LTS",
@@ -106,13 +93,12 @@ describe("publish-release", () => {
   });
 
   test("a release's sources follow its imports and the recipe files it names", () => {
-    const settlement = releaseSources(rollingRelease("settlement-props"));
-    expect(settlement).toEqual(expect.arrayContaining([
-      "scripts/build-settlement-props.ts", "src/kit-bundle.ts", "adapters/blender/settlement_props.py",
-      "adapters/blender/outpost.py", "adapters/blender/kit_common.py", "adapters/blender/release.json", "src/asset-bundle.ts",
+    const traps = releaseSources(rollingRelease("spike-traps"));
+    expect(traps).toEqual(expect.arrayContaining([
+      "scripts/build-spike-traps.ts", "src/kit-bundle.ts", "adapters/blender/spike_traps.py", "adapters/blender/kit_common.py", "adapters/blender/release.json", "src/asset-bundle.ts",
     ]));
-    expect(settlement).not.toContain("adapters/blender");
-    expect(releaseSources(rollingRelease("monuments"))).toEqual(expect.arrayContaining(["assets/canonical", "catalog/storage.json"]));
+    expect(traps).not.toContain("adapters/blender");
+    expect(releaseSources(rollingRelease("gravestones"))).toEqual(expect.arrayContaining(["assets/canonical", "catalog/storage.json"]));
     expect(touches(["assets/canonical"], "assets/canonical/a/b.glb")).toBe(true);
     expect(touches(["adapters/blender/outpost.py"], "adapters/blender/outpost.pyc")).toBe(false);
   });
@@ -134,12 +120,8 @@ describe("publish-release", () => {
   }, 30_000);
 
   test("plans only the releases a change touches", () => {
-    expect(plan(["adapters/blender/outpost.py"]).map((entry) => entry.release)).toEqual(["greyhaven-marshal-house", "settlement-props"]);
-    // The Redbrand, hair and textured hair kits read the Ranger figure from src/ranger-figure.ts, not the Ranger build, so a Ranger clip
-    // does not rebuild them (#517).
-    // #846: the generic bodies are the same figure build's body product, so they author the same clips.
-    expect(plan(["adapters/blender/hit_clips.py"]).map((entry) => entry.release)).toEqual(["humanoid-animations", "humanoid-body-female", "humanoid-ranger-female", "humanoid-ranger-male"]);
-    expect(plan(["src/ranger-figure.ts"]).map((entry) => entry.release)).toEqual(["hair-kit", "humanoid-animations", "humanoid-body-female", "humanoid-ranger-female", "humanoid-ranger-male", "redbrand-kit", "textured-hair-kit"]);
+    expect(plan(["adapters/blender/combat_robot.py"]).map((entry) => entry.release)).toEqual(["shooter-arena", "shooter-combat-robot", "shooter-robot-locomotion", "shooter-weapons"]);
+    expect(plan(["adapters/blender/hit_clips.py"]).map((entry) => entry.release)).toEqual(["humanoid-animations"]);
     expect(plan(["docs/outpost-kit.md", "README.md", "consumers.json", ".github/workflows/publish-releases.yml"])).toEqual([]);
     expect(plan("all")).toHaveLength(ROLLING_RELEASES.length);
     // #574: each release's own data file (scripts/release-data.ts) rebuilds only that release.
@@ -158,12 +140,12 @@ describe("publish-release", () => {
       return JSON.parse(result.stdout.toString());
     };
     try {
-      await writeFile(changes, "adapters/blender/monsters.py\nREADME.md\n");
+      await writeFile(changes, "adapters/blender/combat_robot.py\nREADME.md\n");
       const matrix = cli("--changed", changes);
-      // The sculpted wildlife (#968) takes the monsters recipe's tools as a declared input, so both releases read it.
-      expect(matrix).toEqual([planEntry(rollingRelease("greyhaven-monsters")), planEntry(rollingRelease("greyhaven-wildlife"))]);
+      // The robot's recipe is a declared input of the things made for it, so all of them read it.
+      expect(matrix).toEqual(["shooter-arena", "shooter-combat-robot", "shooter-robot-locomotion", "shooter-weapons"].map((name) => planEntry(rollingRelease(name))));
       expect(cli("--changed", changes, "--explain")).toEqual(matrix.map((entry: object) => ({
-        ...entry, reasons: [expect.objectContaining({ rule: "path-literal", path: "adapters/blender/monsters.py", source: "adapters/blender/monsters.py", from: expect.any(String) })],
+        ...entry, reasons: [expect.objectContaining({ rule: "path-literal", path: "adapters/blender/combat_robot.py", source: "adapters/blender/combat_robot.py", from: expect.any(String) })],
       })));
 
       await writeFile(changes, "scripts/pack-asset-bundle.ts\n");

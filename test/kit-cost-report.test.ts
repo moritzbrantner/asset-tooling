@@ -80,7 +80,7 @@ describe("kit cost report", () => {
     const tar = `${dir}.tar`;
     try {
       expect(spawnSync("tar", ["-cf", tar, "-C", dir, "."]).status).toBe(0);
-      expect((await tarBudgetViolations("greyhaven-marsh-plants", tar))[0]).toContain("2 materials (iron, rock), limit 1");
+      expect((await tarBudgetViolations("gravestones", tar))[0]).toContain("2 materials (iron, rock), limit 1");
       expect(await tarBudgetViolations("no-such-release", tar)).toEqual([]);
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -89,7 +89,7 @@ describe("kit cost report", () => {
   });
 
   test("budgets the kits packed into atlases, and only rolling releases", () => {
-    expect(KIT_BUDGETS["greyhaven-marsh-plants"]!.materials).toBe(1);
+    expect(KIT_BUDGETS["gravestones"]!.materials).toBe(1);
     const rolling = new Set(ROLLING_RELEASES.map((release) => release.name));
     for (const name of Object.keys(KIT_BUDGETS)) expect(rolling.has(name)).toBe(true);
   });

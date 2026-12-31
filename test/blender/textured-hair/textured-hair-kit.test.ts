@@ -18,8 +18,7 @@ import {
   TEXTURED_HAIR_DESCRIPTOR_ATTACHMENT, TEXTURED_HAIR_DESCRIPTOR_SCHEMA, TEXTURED_HAIR_FITS, TEXTURED_HAIR_MATERIAL, TEXTURED_HAIR_PIECES, TEXTURED_HAIR_RELEASE,
   TEXTURED_HAIR_TAR_NAME, TEXTURED_HAIR_VARIANTS, TEXTURED_HAIR_YOUNG, buildTexturedHairKit, createTexturedHairSpec, texturedHairChains, texturedHairHeadRest,
 } from "../../../scripts/build-textured-hair-kit.ts";
-import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
-import { ROLLING_RELEASES } from "../../../scripts/publish-release.ts";
+import { kitBudget, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
 const root = path.resolve(import.meta.dirname, "../../..");
 const lfsPointer = async (file: string) => (await readFile(path.join(root, file))).subarray(0, 64).toString().startsWith("version https://git-lfs");
@@ -37,9 +36,8 @@ test("the spec runs the packaged recipe on one head, with its body and buffer", 
   assert.deepEqual(spec.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, fit: "female" } });
   assert.equal(spec.assetId, "textured-hair.kit.female");
   assert.deepEqual(Object.keys(spec.inputs).sort(), ["body", "buffer", "script"]);
-  assert.equal(TEXTURED_HAIR_RELEASE, "textured-hair-kit", "one rolling release, never numbered");
+  assert.equal(TEXTURED_HAIR_RELEASE, "textured-hair-kit", "what kit-characters publishes it as");
   assert.equal(TEXTURED_HAIR_TAR_NAME, "textured-hair.kit.tar");
-  assert.ok(ROLLING_RELEASES.some((r) => r.name === TEXTURED_HAIR_RELEASE && r.script === "scripts/build-textured-hair-kit.ts" && r.blender && r.lfs && r.ktx));
   for (const bodyFile of bodies) assert.ok(bodyFile.includes("superhero-"), bodyFile);
 });
 
@@ -113,7 +111,7 @@ test("the recipe builds a verified, reproducible kit of hairstyles on both heads
 
     const cost = await kitCost(built.bundleDir);
     assert.ok(cost.materials.length <= 2, cost.materials.join(", "));
-    assert.deepEqual(kitBudgetViolations(cost, KIT_BUDGETS[TEXTURED_HAIR_RELEASE]!), []);
+    assert.deepEqual(kitBudgetViolations(cost, kitBudget({ materials: 2, textureMemoryMB: 2, downloadMB: 3 })), []);
 
     const rebuilt = await buildTexturedHairKit({ outDir: rebuildDir });
     assert.equal(rebuilt.tarSha256, built.tarSha256, "two builds are byte-identical");

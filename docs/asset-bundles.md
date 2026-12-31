@@ -268,7 +268,7 @@ GPU memory is an estimate: a KTX2 texture as a 1-byte-per-texel block format and
 
 ### Texture modes
 
-Every kit builder that encodes KTX2 textures takes `--textures full|half`, for example `bun scripts/build-shrine-kit.ts --textures half --out <directory>`. `full` is the default and what the releases ship. `half` halves each texture's edge as it is encoded (`KIT_TEXTURE_MODES` in `src/kit-bundle.ts`), which takes the texture memory to a quarter. A `half` build records `textures` in its `lineage.json`. The sandstone kit also has its own [atlas modes](https://github.com/moenarch-games/kit-places/blob/main/kits/sandstone-kit.md#build), which generate the atlas at the chosen size.
+Every kit builder that encodes KTX2 textures takes `--textures full|half`, for example `bun scripts/build-spike-traps.ts --textures half --out <directory>`. `full` is the default and what the releases ship. `half` halves each texture's edge as it is encoded (`KIT_TEXTURE_MODES` in `src/kit-bundle.ts`), which takes the texture memory to a quarter. A `half` build records `textures` in its `lineage.json`. The sandstone kit also has its own [atlas modes](https://github.com/moenarch-games/kit-places/blob/main/kits/sandstone-kit.md#build), which generate the atlas at the chosen size.
 
 ## Opt-in bundle performance benchmark (#453)
 
