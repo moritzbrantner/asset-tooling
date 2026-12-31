@@ -44,13 +44,19 @@ function conforms(schema: any, value: any, rootSchema: any, at = "$"): string[] 
   return errors;
 }
 
-/** Cue kinds and clip ids are unique, and every source is a CC0, pinned, tagged, LFS-stored catalog record. */
+/** Cue kinds and clip ids are unique, and every source is a CC0, pinned, tagged, LFS-stored catalog record or a pinned recording of the recipe. */
 export function assertRecipeCatalog(recipe: SoundBundleRecipe) {
   const kinds = recipe.cues.map((cue) => cue.kind), clipIds = recipe.cues.flatMap((cue) => cue.clips.map((clip) => clip.id));
   assert.equal(new Set(kinds).size, kinds.length);
   assert.equal(new Set(clipIds).size, clipIds.length);
   const stored = new Set(storage.entries.map((entry) => entry.sourceId));
   for (const source of recipeSources(recipe)) {
+    const recording = recipe.recordings?.[source.archive ?? source.id];
+    if (recording) {
+      assert.match(recording.sha256, /^[0-9a-f]{64}$/, `${source.id} is pinned`);
+      assert.ok(recording.title && recording.author && recording.page.startsWith("https://") && recording.url.startsWith("https://"), `${source.id} says whose it is and where its licence stands`);
+      continue;
+    }
     const record = records.get(source.id);
     assert.ok(record, `${source.id} is registered`);
     assert.equal(record.license.spdx, "CC0-1.0");
@@ -64,7 +70,8 @@ export function assertRecipeCatalog(recipe: SoundBundleRecipe) {
       assert.equal(record.source.path, source.path);
     }
   }
-  for (const cue of recipe.cues) for (const clip of cue.clips) for (const layer of clip.layers) {
+  // The catalog tags what the bundles of this repository use; a kit elsewhere names its sources itself.
+  if (!recipe.recipeRoot) for (const cue of recipe.cues) for (const clip of cue.clips) for (const layer of clip.layers) {
     assert.ok(records.get(layer.source.id).tags.includes(cueTag(cue.kind)), `${layer.source.id} carries ${cueTag(cue.kind)}`);
   }
 }
@@ -73,6 +80,7 @@ export function assertRecipeCatalog(recipe: SoundBundleRecipe) {
 export async function buildSkipReason(recipe: SoundBundleRecipe): Promise<string | false> {
   const pointers: string[] = [];
   for (const source of recipeSources(recipe)) {
+    if (recipe.recordings?.[source.archive ?? source.id]) continue;
     const entry = storage.entries.find((candidate) => candidate.sourceId === source.id)!;
     if ((await readFile(path.join(root, entry.path))).subarray(0, 64).toString().startsWith("version https://git-lfs.github.com/spec/v1")) pointers.push(entry.path);
   }
