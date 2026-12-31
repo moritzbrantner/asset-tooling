@@ -21,7 +21,7 @@ Before [#1381](https://github.com/moritzbrantner/asset-tooling/issues/1381) the 
 
 ## A new species
 
-Start from a species' numbers instead of guessing them. [`scripts/tree-species.ts`](../scripts/tree-species.ts) grows one of the 958 trees or the shrubs of [TreeGen Studio](https://github.com/SamG-Coder/ProcThreeTree) (MIT, pinned), measures four of them and prints the result by the names of [`greyhaven-trees.json`](../assets/recipes/greyhaven-trees.json):
+Start from a species' numbers instead of guessing them. [`scripts/tree-species.ts`](../scripts/tree-species.ts) grows one of the 958 trees or the shrubs of [TreeGen Studio](https://github.com/SamG-Coder/ProcThreeTree) (MIT, pinned) from four seeds, measures them and prints the average by the names of [`greyhaven-trees.json`](../assets/recipes/greyhaven-trees.json):
 
 ```sh
 bun scripts/tree-species.ts --find hornbeam
