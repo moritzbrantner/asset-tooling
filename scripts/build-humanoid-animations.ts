@@ -1,4 +1,4 @@
-// Build the humanoid animation kit (docs/humanoid-animations.md), the rolling release `humanoid-animations`:
+// Build the humanoid animation kit (docs/humanoid-animations.md), which `kits/humanoid-animations.ts` of moenarch-games/kit-characters releases:
 //   ASSET_TOOLING_PROCESSOR_CHECKOUT_3DLAB=<3d-lab checkout> ASSET_TOOLING_BLENDER=<blender> \
 //     bun scripts/build-humanoid-animations.ts --out <directory>
 // The clips are the figure releases' own recipes and library clips (`buildFigureClips`), as those releases author them.

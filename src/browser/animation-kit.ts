@@ -17,7 +17,7 @@ import { viewerScene } from "./three-character.js";
 type AnimationCatalogue = SharedCatalogue | AnimalCatalogue;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const REPOSITORY = "https://github.com/moritzbrantner/asset-tooling";
+const REPOSITORY = "https://github.com/moenarch-games/kit-characters";
 const canvas = $<HTMLCanvasElement>("view"), status = $("status");
 
 const { scene, content } = viewerScene();
@@ -369,7 +369,7 @@ function drawDetail() {
   const { entry } = state.kit!, file = fileOf(clip.family);
   const a = (href: string, text: string) => { const made = document.createElement("a"); made.href = href; made.textContent = text; return made; };
   $("links").replaceChildren(...(file ? [a(`${REPOSITORY}/releases/download/${entry.release}/${file.file}`, `Download ${entry.catalogues[state.figure] ? entry.labels[state.figure]!.toLowerCase() : clip.family} (${Math.round(file.bytes / 1000)} kB)`), " · "] : []),
-    a(`${REPOSITORY}/releases/tag/${entry.release}`, "The whole kit"), " · ", a(`${REPOSITORY}/blob/main/${entry.docs}`, "How to use it"));
+    a(`${REPOSITORY}/releases/tag/${entry.release}`, "The whole kit"), " · ", a(entry.docs, "How to use it"));
 }
 
 function drawList() {

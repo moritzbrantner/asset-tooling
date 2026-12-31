@@ -8,8 +8,8 @@ import { sha256Bytes } from "./hash.js";
 /** Shared kits that have moved to a repository of their own (docs/kits-in-games.md). The others are releases of this one. */
 const KIT_REPOSITORIES = {
   "kit-characters": [
-    "animal-animations", "hair-kit", "humanoid-body-female", "humanoid-body-male", "humanoid-clothing", "humanoid-equipment", "humanoid-ranger-female", "humanoid-ranger-male",
-    "redbrand-kit", "textured-hair-kit",
+    "animal-animations", "hair-kit", "humanoid-animations", "humanoid-body-female", "humanoid-body-male", "humanoid-clothing", "humanoid-equipment", "humanoid-ranger-female", "humanoid-ranger-male",
+    "redbrand-kit", "textured-hair-kit", "toy-people",
   ],
   "kit-effects": ["combat-sounds"],
   "kit-nature": [

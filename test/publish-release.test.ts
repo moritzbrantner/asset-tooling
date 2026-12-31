@@ -121,7 +121,8 @@ describe("publish-release", () => {
 
   test("plans only the releases a change touches", () => {
     expect(plan(["adapters/blender/combat_robot.py"]).map((entry) => entry.release)).toEqual(["shooter-arena", "shooter-combat-robot", "shooter-robot-locomotion", "shooter-weapons"]);
-    expect(plan(["adapters/blender/hit_clips.py"]).map((entry) => entry.release)).toEqual(["humanoid-animations"]);
+    // The figures and their movements are released by moenarch-games/kit-characters.
+    expect(plan(["adapters/blender/hit_clips.py"])).toEqual([]);
     expect(plan(["docs/outpost-kit.md", "README.md", "consumers.json", ".github/workflows/publish-releases.yml"])).toEqual([]);
     expect(plan("all")).toHaveLength(ROLLING_RELEASES.length);
     // #574: each release's own data file (scripts/release-data.ts) rebuilds only that release.

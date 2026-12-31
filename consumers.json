@@ -8,22 +8,10 @@
       "pinFile": "assets/materials/procedural-materials.pin.json"
     },
     {
-      "repo": "moenarch-games/zoo",
-      "release": "toy-people",
-      "updates": "renovate",
-      "pinFile": "assets/people/toy-people.pin.json"
-    },
-    {
       "repo": "moenarch-games/my-farm",
       "release": "toy-farm",
       "updates": "renovate",
       "pinFile": "scripts/pins/toy-farm.pin.json"
-    },
-    {
-      "repo": "moenarch-games/my-farm",
-      "release": "toy-people",
-      "updates": "renovate",
-      "pinFile": "scripts/pins/toy-people.pin.json"
     },
     {
       "repo": "moenarch-games/shooter",
@@ -87,12 +75,6 @@
       "release": "household-kit",
       "updates": "renovate",
       "pinFile": "assets/household-kit.pin.json"
-    },
-    {
-      "repo": "moenarch-games/raid-defense",
-      "release": "toy-people",
-      "updates": "renovate",
-      "pinFile": "visualization/assets/toy-people.pin.json"
     },
     {
       "repo": "moritzbrantner/crusader",

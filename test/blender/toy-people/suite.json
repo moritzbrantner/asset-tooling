@@ -1,6 +1,0 @@
-{
-  "note": "The toy people (docs/toy-people.md): the whole kit built once, its people, skins, atlas, levels and clips checked on the finished files.",
-  "timeout": 20,
-  "ktx": true,
-  "lfs": ["assets/authored/toy-people/**"]
-}

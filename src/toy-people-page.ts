@@ -1,5 +1,5 @@
 // The Toy people page, dist/pages/toy-people/ from scripts/build-catalog-pages.ts: every person of the toy-people release, playing its clips,
-// and a park full of them. It is made from the release's own downloads. Contract: docs/toy-people.md#the-page.
+// and a park full of them. It is made from the release's own downloads. The kit is moenarch-games/kit-characters' (https://github.com/moenarch-games/kit-characters/blob/main/kits/toy-people.md#the-page).
 import path from "node:path";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { pageHeadTags } from "./pages-head.js";

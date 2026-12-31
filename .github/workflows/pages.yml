@@ -116,9 +116,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release download humanoid-animations --repo "$GITHUB_REPOSITORY" --pattern '*.glb' --pattern '*.json' --dir "$RUNNER_TEMP/animation-kits/humanoid-animations" || echo "humanoid-animations has no release yet"
+          gh release download humanoid-animations --repo moenarch-games/kit-characters --pattern '*.glb' --pattern '*.json' --dir "$RUNNER_TEMP/animation-kits/humanoid-animations" || echo "humanoid-animations has no release yet"
           gh release download animal-animations --repo moenarch-games/kit-characters --pattern '*.glb' --pattern '*.json' --dir "$RUNNER_TEMP/animation-kits/animal-animations" || echo "animal-animations has no release yet"
-          gh release download toy-people --repo "$GITHUB_REPOSITORY" --pattern '*.glb' --pattern '*.json' --pattern '*.ktx2' --dir "$RUNNER_TEMP/animation-kits/toy-people" || echo "toy-people has no release yet"
+          gh release download toy-people --repo moenarch-games/kit-characters --pattern '*.glb' --pattern '*.json' --pattern '*.ktx2' --dir "$RUNNER_TEMP/animation-kits/toy-people" || echo "toy-people has no release yet"
           echo "ASSET_TOOLING_ANIMATION_KITS=$RUNNER_TEMP/animation-kits" >> "$GITHUB_ENV"
 
       - name: Validate catalog provenance
