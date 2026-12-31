@@ -42,5 +42,5 @@ CI does not build kits: the finished models are committed and the game's own tes
 
 1. Copy its script, recipes, docs and test to the game, and commit the models that the game uses now, unchanged. Build once to see that the script works there.
 2. Switch the game from the download to `assets/kits/<name>` and merge that.
-3. Then remove the kit here: script, recipes, docs, test, review pictures, `releases/<name>.json` and its `consumers.json` entries. A recipe that another kit here still takes tools from stays until that kit moves as well.
+3. Then remove the kit here: script, recipes, docs, test, review pictures, `releases/<name>.json` and its `consumers.json` entries. A recipe that another kit here still takes tools from stays until that kit moves as well. So do `crypt_halls.py` and `crypt_undead.py`, from which mmorpg's `greyhaven-workings` takes shapes: copy them to mmorpg's `kits/recipes` before they leave.
 4. Leave the published release alone. Old versions of the game download it, and deleting a release is the owner's decision.
