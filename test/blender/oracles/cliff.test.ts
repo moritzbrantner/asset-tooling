@@ -13,10 +13,11 @@ const MEASURES: readonly Measure[] = ["heights", "slopes", "roughness", "rows", 
 /** Numbers over their limit, each with the issue that closes it (docs/oracle-parity.md). */
 const GAPS: KnownGap[] = [];
 /**
- * The first run of this comparison, eight seeds against eight with the variety judged as terrain.test.ts does, missed
- * two variety limits at 30 m by a twentieth, and 16 against 32 judged that way two others. Over 6,000 seeds the group and
- * the oracle's formula have the same averages and the same spread between seeds, so the judgement was put right and not
- * the group (`against` in relief-measure.ts has the numbers). The group was first looked at on seeds 1 to 4.
+ * The first run of this comparison, eight seeds against eight with the variety judged by the least and the most
+ * among the halves, missed two variety limits at 30 m by a twentieth, and 16 against 32 judged that way two others. Over
+ * 6,000 seeds the group and the oracle's formula have the same averages and the same spread between seeds, so the
+ * judgement was put right and not the group (`against` in relief-measure.ts has the numbers). The group was
+ * first looked at on seeds 1 to 4.
  */
 const cliff = await reliefOracle("Cliff", "Infinigen Cliff", MEASURES);
 const { skip, timeout, run, fields, measured, tool, sheet, node } = cliff;
