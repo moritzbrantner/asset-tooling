@@ -50,8 +50,8 @@ test("a pinned tar is unpacked beside itself, left alone while whole, and refuse
   assert.equal(run(game, "barns").status, 1);
 }));
 
-test("single files come from the build's list, all of them or the ones the pin names, into the pin's folder", () => game(async (game, releases) => {
-  const files = { "body.glb": "body", "clips.glb": "clips", "skin.ktx2": "skin" };
+test("single files come from the build's list, all but its archives or the ones the pin names, into the pin's folder", () => game(async (game, releases) => {
+  const files = { "body.glb": "body", "clips.glb": "clips", "skin.ktx2": "skin", "people.kit.tar": "archive", "people.kit.tar.sha256": "sum" };
   for (const [name, text] of Object.entries(files)) await writeFile(path.join(releases, name), text);
   const sums = Object.entries(files).map(([name, text]) => `${sha256(text)}  ${name}\n`).join("");
   await writeFile(path.join(releases, "SHA256SUMS"), sums);
@@ -61,10 +61,10 @@ test("single files come from the build's list, all of them or the ones the pin n
   assert.equal(run(game, "--into", "public/kits").status, 0);
   assert.deepEqual((await readdir(path.join(game, "public/kits/people"))).sort(), [".pin", ".sha256sums", "body.glb", "clips.glb", "skin.ktx2"]);
 
-  await writeFile(path.join(game, "assets/kits/people.pin.json"), JSON.stringify({ ...pin, files: ["clips.glb"], into: "web/people" }));
+  await writeFile(path.join(game, "assets/kits/people.pin.json"), JSON.stringify({ ...pin, files: ["clips.glb", "people.kit.tar"], into: "web/people" }));
   const some = run(game);
   assert.equal(some.status, 0, some.stderr);
-  assert.deepEqual((await readdir(path.join(game, "web/people"))).sort(), [".pin", ".sha256sums", "clips.glb"]);
+  assert.deepEqual((await readdir(path.join(game, "web/people"))).sort(), [".pin", ".sha256sums", "clips.glb", "people.kit.tar"]);
 
   await writeFile(path.join(game, "assets/kits/people.pin.json"), JSON.stringify({ ...pin, files: ["hat.glb"] }));
   assert.match(run(game).stderr, /does not list every file/);
@@ -74,6 +74,11 @@ test("single files come from the build's list, all of them or the ones the pin n
   const changed = run(game);
   assert.equal(changed.status, 1);
   assert.match(changed.stderr, /not the one/);
+
+  const archives = sums.split("\n").filter((line) => line.includes(".tar")).join("\n") + "\n";
+  await writeFile(path.join(releases, "SHA256SUMS"), archives);
+  await writeFile(path.join(game, "assets/kits/people.pin.json"), JSON.stringify({ ...pin, filesSha256: sha256(archives) }));
+  assert.match(run(game).stderr, /lists archives only/);
 
   const outside = `${sha256("x")}  ../outside\n`;
   await writeFile(path.join(releases, "SHA256SUMS"), outside);

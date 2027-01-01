@@ -91,7 +91,7 @@ One file per kit says which build the game uses, `assets/kits/<release>.pin.json
 }
 ```
 
-A game that loads single files pins the build's list of them instead, and may name the ones it wants:
+A game that loads single files pins the build's list of them instead, and may name the ones it wants. Without `files` it gets all but the archives (`*.tar` and `*.tar.sha256`), which `tarUrl` is for:
 
 ```json
 {
