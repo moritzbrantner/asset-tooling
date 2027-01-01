@@ -52,6 +52,6 @@ Attached as `mounts-descriptor` to `greyhaven.mount.horse/default` and written b
 
 ## Release
 
-CI publishes the rolling `mounts` release when the recipe merges ([Publishing a rolling release](../README.md#publishing-a-rolling-release)). `releases/mounts.json` holds its budget. `test/blender/mounts/` builds the real bundle and checks the key, one skin and the clips, the grounded and centred bounds, the height, the seat height the ride clips assume, the sockets against the tack points, each gait's speed, planted hooves and footfall order, the turns, provenance and a byte-identical replay. It skips without Blender or with an unhydrated source.
+[kit-characters](https://github.com/moenarch-games/kit-characters/blob/main/kits/mounts.md) publishes the kit: `kits/mounts.ts` there runs this build and holds its budget. `test/blender/mounts/` builds the real bundle and checks the key, one skin and the clips, the grounded and centred bounds, the height, the seat height the ride clips assume, the sockets against the tack points, each gait's speed, planted hooves and footfall order, the turns, provenance and a byte-identical replay. It skips without Blender or with an unhydrated source.
 
 The review sheets, rendered from both recipes with the published Rangers, are in [`review/mounts-769/`](../review/mounts-769/README.md).

@@ -1,4 +1,4 @@
-// Shared packaging for baked effect flipbooks (docs/zoo-effects.md, docs/combat-effects.md): writes each atlas PNG and
+// Shared packaging for baked effect flipbooks (docs/reward-effects.md; moenarch-games/kit-effects and zoo have more): writes each atlas PNG and
 // its review board, exports the PNGs as a static-glb-png-v1 package (asset.bundle@1), packs it into one deterministic
 // release tar (+ .sha256), and writes the consumer descriptor, export.ref.json and lineage.json next to it.
 import path from "node:path";

@@ -9,12 +9,12 @@ import { sha256Bytes } from "./hash.js";
 const KIT_REPOSITORIES = {
   "kit-characters": [
     "animal-animations", "hair-kit", "humanoid-animations", "humanoid-body-female", "humanoid-body-male", "humanoid-clothing", "humanoid-equipment", "humanoid-ranger-female", "humanoid-ranger-male",
-    "redbrand-kit", "textured-hair-kit", "toy-people",
+    "mounts", "redbrand-kit", "textured-hair-kit", "toy-people",
   ],
-  "kit-effects": ["combat-sounds"],
+  "kit-effects": ["combat-effects", "combat-sounds", "fire-effects", "nature-sounds", "weather-effects", "work-sounds"],
   "kit-nature": [
     "crag-kit", "greyhaven-deadwood", "greyhaven-forest-floor", "greyhaven-meadow", "greyhaven-nature", "greyhaven-old-growth", "greyhaven-pines", "greyhaven-terrain",
-    "greyhaven-trees", "ivy", "limestone-rocks", "moss", "river-stones", "surface-detail", "woodland-bushes",
+    "greyhaven-trees", "ivy", "limestone-rocks", "moss", "procedural-materials", "river-stones", "surface-detail", "woodland-bushes",
   ],
   "kit-places": ["outpost-kit", "sandstone-kit", "siege-castle", "zoo-scenery"],
 };

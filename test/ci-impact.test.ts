@@ -173,8 +173,7 @@ test("a review script runs its own kit's suite, or none, and nothing else reads 
   const scripts = readdirSync("adapters/blender").filter((name) => name.endsWith("_review.py")).map((name) => `adapters/blender/${name}`);
   const unread = scripts.filter((script) => !reached.has(script));
   // The whole suite, by the kit's name with or without "kit".
-  for (const [script, suite] of [["stunt_track", "stunt-track-kit"], ["household_kit", "household-kit"]] as const) {
-    expect(unread).toContain(`adapters/blender/${script}_review.py`);
+  for (const [script, suite] of [["outpost", "outpost-kit"], ["village_garden", "village-garden"]] as const) {
     expect(blenderPlan([`adapters/blender/${script}_review.py`], undefined, SOURCES())).toEqual(blenderPlan([`test/blender/${suite}/suite.json`], undefined, SOURCES()));
   }
   expect(blenderPlan(["adapters/blender/no_such_kit_review.py"], undefined, SOURCES())).toEqual([]);
@@ -182,7 +181,7 @@ test("a review script runs its own kit's suite, or none, and nothing else reads 
   expect(blenderTests(["adapters/blender/grip_review.py"])).toHaveProperty("anatomical-humans");
   // Only a job its change picks has it in its digest, so a new review picture leaves the other jobs' passes alone.
   const digests = (file: string) => blenderPlan("all").filter((job) => inputFiles(job, undefined, new Map([[file, "100644 0"]]), SOURCES()).length > 0).map((job) => job.name);
-  expect(digests("adapters/blender/stunt_track_review.py")).toEqual(["stunt-track-kit"]);
+  expect(digests("adapters/blender/village_garden_review.py")).toEqual(["village-garden"]);
   // The rule holds because no recipe and no release build loads one.
   const builds = sourceClosure(ROLLING_RELEASES.map((release) => release.script), resolve("."));
   expect(unread.filter((script) => builds.includes(script))).toEqual([]);
@@ -296,13 +295,13 @@ test("a pull request builds and loads the releases whose own sources it changed 
 
 test("a release file the tree no longer holds counts as a change to the release loader", () => {
   expect(blenderTests(["releases/retired-kit.json"])).toEqual(blenderTests(["scripts/release-data.ts"]));
-  expect(Object.keys(blenderTests(["scripts/release-data.ts"]))).toEqual(expect.arrayContaining(["kits", "gravestones", "stunt-track-kit"]));
+  expect(Object.keys(blenderTests(["scripts/release-data.ts"]))).toEqual(expect.arrayContaining(["kits", "gravestones", "village-garden"]));
 });
 
 test("shared kit code still runs every kit it reaches", () => {
   const kitBundle = blenderTests(["src/kit-bundle.ts"]);
   expect(Object.keys(kitBundle).length).toBeGreaterThan(5);
-  expect(blenderTests(["scripts/report-kit-costs.ts"]).kits).toEqual(expect.arrayContaining(["test/blender/kits/spike-traps.test.ts", "test/blender/kits/shooter-weapons.test.ts"]));
+  expect(blenderTests(["scripts/report-kit-costs.ts"]).kits).toEqual(expect.arrayContaining(["test/blender/kits/spike-traps.test.ts", "test/blender/kits/settlement-props.test.ts"]));
 });
 
 test("a push plans from its own diff, without the pull-request-only jobs", () => {
@@ -423,7 +422,7 @@ test("a Blender job's inputs digest follows the files its tests read, the job's 
   const traps = blenderPlan(["releases/spike-traps.json"], undefined, SOURCES());
   expect(traps.map(({ tests }) => tests)).toEqual(["test/blender/kits/spike-traps.test.ts"]);
   expect(inputsOf(traps, edited("releases/spike-traps.json")).kits).not.toBe(inputsOf(traps).kits!);
-  expect(inputsOf(traps, edited("releases/shooter-sounds.json")).kits).toBe(inputsOf(traps).kits!);
+  expect(inputsOf(traps, edited("releases/puzzle-tiles.json")).kits).toBe(inputsOf(traps).kits!);
 
   // The same suite with other tests is another job; every suite of a full run has a digest of its own.
   const all = inputsOf(blenderPlan("all"));
@@ -486,7 +485,7 @@ test("a release build's inputs digest follows its own sources and its job's step
   for (const file of ["releases/gravestones.json", "test/blender/settlement-facades/suite.json", "docs/cache.md", "adapters/blender/corn.py"]) expect(digest(edited(file)), file).toBe(before);
 
   // Every file that could pick a release is in its digest, so a skipped build could not have been picked by a new change.
-  for (const name of ["spike-traps", "stunt-track-kit", "gravestones", "shooter-sounds"]) {
+  for (const name of ["spike-traps", "village-garden", "gravestones", "puzzle-tiles"]) {
     const release = rollingRelease(name);
     const covered = new Set(releaseInputFiles(planEntry(release), undefined, BLOBS(), SOURCES()));
     const own = releaseSources(release);

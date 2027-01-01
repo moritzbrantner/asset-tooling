@@ -3,7 +3,6 @@
 import hashlib
 import itertools
 import json
-import runpy
 import sys
 from pathlib import Path
 
@@ -36,15 +35,6 @@ def check_steps(doc):
         except ValueError:
             continue
         raise AssertionError(spec)
-    gallery = runpy.run_path(
-        str(Path(__file__).resolve().parents[3] / "adapters/blender/arena_gallery.py")
-    )["gallery"]
-    for width in (12, 16, 32):
-        model = gallery(width)
-        assert model == gallery(width)
-        ramps = [item for item in model["placements"] if item["module"] == "arena.ramp-tall"]
-        assert [p["yaw"] for p in ramps] == [0, 180]
-        assert [p["at"][0] for p in ramps] == [100 - width * 50, width * 50 - 100]
     free = {"footprint": [[0, 0], [6.3, 0], [6.3, 4], [0, 4]]}
     moved = resize.village.envelope.move(free, 1, 0.75)
     assert moved["footprint"][1] == [7.05, 0] and free["footprint"][1] == [6.3, 0]

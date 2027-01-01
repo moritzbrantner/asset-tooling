@@ -144,6 +144,6 @@ For a new plan select a rectangular face, choose **Build from footprint → Top-
 
 - Set `storeys` and `rooms` from 1 to 4. Each floor has the same number of equal-depth rooms connected by centred doorways. Each room needs 2.8 m of depth. The exterior entrance stays on the ground floor. Windows follow room spans and the stair wall stays solid.
 - Stacked flights are 1.5 m wide, with 28 cm treads, a maximum 19 cm rise and 1.55 m of clear landing at each end. At 3 m floor height allow at least 8.02 m deep by 6.14 m wide. Increasing the height can require a longer flight. Invalid resizes preserve the last valid layout.
-- Extend [floorplan.py](../adapters/blender/floorplan.py) for circulation rules and [village_interior.py](../adapters/blender/village_interior.py) for stair and partition geometry. The [Shooter gallery](shooter-arena.md) uses the same landing solver with ramps. The house checks probe actual mesh clearance and tread elevations. They do not simulate a game character.
+- Extend [floorplan.py](../adapters/blender/floorplan.py) for circulation rules and [village_interior.py](../adapters/blender/village_interior.py) for stair and partition geometry. The [Shooter's halls](https://github.com/moenarch-games/shooter/blob/main/kits/arena.md) uses the same landing solver with ramps. The house checks probe actual mesh clearance and tread elevations. They do not simulate a game character.
 
 These plans provide connected unfurnished rooms. Arbitrary orthogonal outlines still support one open storey. The modular kit workflow remains available.

@@ -7,17 +7,11 @@
     "excluded": {
       "ability-icons": "flat icons, no meshes",
       "combat-sounds": "audio only",
-      "maps-shortbread": "map tiles, no meshes",
-      "combat-effects": "arpg's sprites",
-      "shooter-sounds": "audio only"
+      "maps-shortbread": "map tiles, no meshes"
     },
     "skip": "[./](collision|clips|wear-masks|impostor-[a-z0-9-]+)$",
     "geometryOnly": {
-      "farm-structures": "my-farm (bright toy look, Atlas Decision 1.2.2)",
-      "shooter-arena": "shooter",
-      "shooter-combat-robot": "shooter",
-      "shooter-robot-locomotion": "shooter",
-      "shooter-weapons": "shooter"
+      "farm-structures": "my-farm (bright toy look, Atlas Decision 1.2.2)"
     }
   },
   "palette": {
@@ -81,14 +75,14 @@
       { "class": "effect", "match": "^(spell-effects|strike-effects|reward-effects|feedback-kits)/" },
       { "class": "terrain-material", "match": "^(greyhaven-terrain|procedural-materials)/" },
       { "class": "character", "match": "^(humanoid-|hair-kit|textured-hair-kit|young-residents|resident-clothing|redbrand-kit)" },
-      { "class": "creature", "match": "^(greyhaven-wildlife|greyhaven-farm-animals|greyhaven-ambient-animals|greyhaven-monsters|mounts|shooter-combat-robot|shooter-robot-locomotion)/" },
+      { "class": "creature", "match": "^(greyhaven-wildlife|greyhaven-farm-animals|greyhaven-ambient-animals|greyhaven-monsters|mounts)/" },
       { "class": "interactable", "match": "^(gatherables|discoveries)/" },
       { "class": "ground-cover", "match": "^(greyhaven-meadow|greyhaven-forest-floor|greyhaven-marsh-plants|moss|ivy)/|[./-](fern|needle-litter|pebbles)" },
       { "class": "tree", "match": "^greyhaven-(trees|pines)/|[./-](ancient-|tree[./])" },
       { "class": "bush", "match": "^woodland-bushes/|[./-]bush[./-]" },
       { "class": "rock", "match": "^(limestone-rocks|river-stones|crag-kit)/|[./-](rock|boulder|stones)([./-]|$)" },
       { "class": "hero", "match": "^(monuments|greyhaven-marshal-house)/|[./-](arch|gate|statue|obelisk|mausoleum|den-mouth|central-tower|corner-tower|keep-roof|farmhouse|silo)([./-]|$)" },
-      { "class": "modular", "match": "^(fortress-kit|greyhaven-masonry|sandstone-kit|outpost-kit|limestone-caves|shrine-kit|climbing-kit|farm-structures|shooter-arena|zoo-scenery)/" }
+      { "class": "modular", "match": "^(fortress-kit|greyhaven-masonry|sandstone-kit|outpost-kit|limestone-caves|shrine-kit|climbing-kit|farm-structures|zoo-scenery)/" }
     ],
     "params": {
       "character": { "triangles": null, "levels": 3, "normals": [], "defaultRole": "character", "exemptPalette": true },

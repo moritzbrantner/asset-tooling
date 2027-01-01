@@ -7,7 +7,7 @@ A sound bundle is a set of CC0 clips, one-shots or loops, packed as one rolling 
 | [`combat-sounds`](https://github.com/moenarch-games/kit-effects/blob/main/kits/combat-sounds.md) | [`kits/combat-sounds.ts`](https://github.com/moenarch-games/kit-effects/blob/main/kits/combat-sounds.ts) | mmorpg; made for arpg |
 | [`zoo-sounds`](https://github.com/moenarch-games/zoo/blob/main/kits/zoo-sounds.md) | [`kits/zoo-sounds.ts`](https://github.com/moenarch-games/zoo/blob/main/kits/zoo-sounds.ts) | Zoo ([zoo#121](https://github.com/moenarch-games/zoo/issues/121)) |
 | [`zoo-ambience`](https://github.com/moenarch-games/zoo/blob/main/kits/zoo-ambience.md) | [`kits/zoo-ambience.ts`](https://github.com/moenarch-games/zoo/blob/main/kits/zoo-ambience.ts) | made for Zoo: looping beds and music |
-| [`shooter-sounds`](shooter-sounds.md) | [`src/shooter-sounds.ts`](../src/shooter-sounds.ts) | made for Shooter |
+| [`sounds`](https://github.com/moenarch-games/shooter/blob/main/kits/sounds.md) | [`kits/sounds.ts`](https://github.com/moenarch-games/shooter/blob/main/kits/sounds.ts) | Shooter |
 
 The bundle owns the clips, their licences and a suggested mix. The game owns playback, which event plays which cue, voice limits at runtime and spatialisation.
 
@@ -59,6 +59,6 @@ The tar is an [`audio-wav-v1`](asset-bundles.md#audio-wav-profile) package. Besi
 
 1. Name the sources as `recordings`, or register and [promote](catalog.md#promoting-from-a-local-file) them if several bundles share them. They must be CC0 and free without an account; try Kenney first. Tag each registered one with the bundle's name and the `sfx.*` tag of every cue that uses it.
 2. Write `src/<release>.ts` with the recipe, `scripts/build-<release>.ts` that passes it to `soundBundleCli`, and `releases/<release>.json` with `"lfs": true`.
-3. Add `test/hydrated/<release>.test.ts` using [`test/sound-bundle-checks.ts`](../test/sound-bundle-checks.ts), and `docs/<release>.md` listing every clip with its source.
+3. Add `kits/test/<release>.test.ts` beside the recipe, using [`test/sound-bundle-checks.ts`](../test/sound-bundle-checks.ts), and `kits/<release>.md` listing every clip with its source.
 4. Mark the release as audio in `review/production-studio/releases.json` and `src/style-conformance-greyhaven.json`.
 5. Listen to the `review/` WAVs. Nothing in the tests says a clip sounds right.

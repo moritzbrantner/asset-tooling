@@ -1,7 +1,7 @@
 // The shared sound bundle recipe (docs/sound-bundles.md): a bundle is data. It names every cue, its clip variants
 // and, per clip, the catalog source(s) it is made from, plus the trim, fade and peak rules they all follow. The
 // builder (src/sound-bundle-build.ts) turns a recipe into a packed release; src/combat-sounds.ts,
-// src/shooter-sounds.ts, src/zoo-sounds.ts and src/zoo-ambience.ts are recipes. The frame arithmetic for trimming,
+// the recipes are in the repositories of the games and of moenarch-games/kit-effects. The frame arithmetic for trimming,
 // looping and gain lives here, as pure integer functions, so tests can check it without FFmpeg or hydrated sources.
 
 /** How every clip of a bundle is trimmed, faded and normalised. Clips are mono, 16-bit PCM WAV. */

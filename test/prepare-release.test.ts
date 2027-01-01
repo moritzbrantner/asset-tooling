@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import os from "node:os";
 import path from "node:path";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { applyPins, findConsumers, loadConsumers, publishCommands, readArtifacts, type Consumer } from "../scripts/prepare-release.ts";
+import { applyPins, findConsumers, publishCommands, readArtifacts, type Consumer } from "../scripts/prepare-release.ts";
 import { pinMatches } from "../scripts/publish-release.ts";
 
 const OLD = "a".repeat(64), NEW = "b".repeat(64);
@@ -45,13 +45,6 @@ describe("prepare-release", () => {
     expect(() => findConsumers([{ repo: "o/r", release: "kit", updates: "renovate" }], "kit")).toThrow("one pinFile");
   });
 
-  test("the committed consumer list lets Renovate move every Zoo pin", async () => {
-    const consumers = await loadConsumers();
-    for (const release of ["procedural-materials"]) {
-      expect(findConsumers(consumers, release).renovate.map((c) => c.repo)).toEqual(["moenarch-games/zoo"]);
-    }
-  });
-
   test("rewrites the tar sha256 after its anchor and copies pinned release files", async () => {
     const { artifacts: dir, checkout } = await fixture();
     const artifacts = await readArtifacts(dir);
@@ -72,15 +65,18 @@ describe("prepare-release", () => {
     expect(await applyPins(checkout, [...pins], artifacts)).toEqual([]);
   });
 
-  test("rewrites the manifest sha256 beside the tar's, as the shooter pins both", async () => {
+  test("rewrites the manifest sha256 beside the tar's, where a pin has both", async () => {
     const { artifacts: dir, checkout } = await fixture();
     const manifest = "d".repeat(64), pinFile = path.join(checkout, "assets/kit.pin.json");
     await writeFile(path.join(dir, "export.ref.json"), JSON.stringify({ sha256: manifest }));
     const stale = `{ "sha256": "${OLD}", "manifestSha256": "${OLD}" }\n`;
     await writeFile(pinFile, stale);
     const artifacts = await readArtifacts(dir);
-    const pins = (await loadConsumers()).find((c) => c.repo === "moenarch-games/shooter")!.pins!.map((pin) => ({ ...pin, path: "assets/kit.pin.json" }));
-    await applyPins(checkout, pins, artifacts);
+    const pins = [
+      { type: "tar-sha256", path: "assets/kit.pin.json", after: '"sha256": "' },
+      { type: "manifest-sha256", path: "assets/kit.pin.json", after: '"manifestSha256": "' },
+    ] as const;
+    await applyPins(checkout, [...pins], artifacts);
     const pinned = await readFile(pinFile, "utf8");
     expect(pinned).toBe(`{ "sha256": "${NEW}", "manifestSha256": "${manifest}" }\n`);
     for (const pin of pins) {

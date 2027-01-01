@@ -178,7 +178,7 @@ export const HAND_TOOLS = ["hair_kit_author"].map((name) => `adapters/blender/${
 const countsForAll = (file: string, reached: Set<string>) =>
   file.startsWith("adapters/blender/") && !covers(reached, file) && !REVIEW_SCRIPT.test(file) && !HAND_TOOLS.includes(file);
 
-/** Whether `file` is the review script of `suite`'s kit: `stunt_track_review.py` of `stunt-track` or `stunt-track-kit`. One a test reaches counts through its closure instead. */
+/** Whether `file` is the review script of `suite`'s kit: `outpost_review.py` of `outpost` or `outpost-kit`. One a test reaches counts through its closure instead. */
 function reviews(file: string, suite: string, reached: Set<string>): boolean {
   const kit = REVIEW_SCRIPT.exec(file)?.[1]?.replaceAll("_", "-");
   return kit !== undefined && (suite === kit || suite === `${kit}-kit`) && !covers(reached, file);

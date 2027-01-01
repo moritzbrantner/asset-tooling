@@ -1,4 +1,4 @@
-// Shared deterministic 2D rasterizer for baked particle flipbooks (docs/zoo-effects.md, docs/combat-effects.md).
+// Shared deterministic 2D rasterizer for baked particle flipbooks (docs/reward-effects.md; moenarch-games/kit-effects and zoo have more).
 // Every frame is a fixed list of flat-colour circles, ellipses, lenses and round-capped lines, supersampled 4×4 per
 // pixel and composited "over" in order. There is no randomness, no third-party art, no Blender and no GPU, so the
 // same inputs always produce the same bytes. The renderer plays each atlas once over a particle's lifetime
