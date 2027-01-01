@@ -189,3 +189,31 @@ test("a retargeted clip document is limited by rig node index and left otherwise
   assert.notDeepEqual(document.channels[0], limited.channels[0]);
   assert.deepEqual(reports.map((report) => report.joint), ["hand"]);
 });
+
+test("#1501: a loop's arm turning past its limits is re-posed without a jump, closed, and the hand stays", () => {
+  // The wrist turns to one side and back, further than it may: each key alone has several equally good arms.
+  const frames = 24, times = Array.from({ length: frames + 1 }, (_, key) => key / 30);
+  const swing = (key: number) => Math.sin((key % frames) / frames * 2 * Math.PI);
+  const joints = {
+    upper: times.map((_, key) => rotationFromAngles(REST, { x: 20 + 10 * swing(key), y: 0, z: 0 })),
+    fore: times.map((_, key) => rotationFromAngles(REST, { x: 60, y: 0, z: 35 * swing(key) })),
+    hand: times.map((_, key) => rotationFromAngles(REST, { x: 0, y: 75 * swing(key), z: 10 })),
+  };
+  const tracks = new Map<string, Track>(Object.entries(joints).map(([joint, values]) => [joint, { times, values: [...values] }]));
+  const reports = limitClip("Turn_Loop", tracks, RIG, ARM);
+  assert.ok(reports.every((report) => report.clamped === 0), JSON.stringify(reports));
+  for (const [joint, { values }] of tracks) {
+    for (const [key, q] of values.entries()) {
+      const angles = jointAngles(REST, q), limit = ARM.joints[joint]!;
+      for (const axis of ["x", "y", "z"] as const) assert.ok(angles[axis] >= limit[axis][0] - 1e-2 && angles[axis] <= limit[axis][1] + 1e-2, `${joint}.${axis} ${angles[axis]} at ${key}`);
+      if (key) assert.ok(between(values[key - 1]!, q) < 30, `${joint} turns ${between(values[key - 1]!, q)} degrees into key ${key}`);
+    }
+    close(between(values[0]!, values.at(-1)!), 0, 1e-3);
+  }
+  const at = (key: number) => [...tracks.values()].map(({ values }) => values[key]!) as [Quat, Quat, Quat];
+  times.forEach((_, key) => {
+    const before = handPose(joints.upper[key]!, joints.fore[key]!, joints.hand[key]!), after = handPose(...at(key));
+    close(between(before.orientation, after.orientation), 0, 1e-3);
+    before.wrist.forEach((value, k) => close(after.wrist[k]!, value, 1e-6));
+  });
+});

@@ -22,9 +22,11 @@ import { ASSET_BUNDLE_REF_FILE, readAssetBundleTar } from "../src/asset-bundle-p
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
 import { canonicalJson } from "../src/canonical.js";
 import { validateHumanoidSocketDescriptor } from "../src/humanoid-sockets.js";
+import { combatCheckEntry } from "../src/combat-clip-checks.js";
 import { measureFeet } from "../src/foot-contacts.js";
 import { HUMANOID_LEGS } from "../src/humanoid-retarget.js";
 import { denseClip, rigOf } from "../src/skeletal-clip.js";
+import { assertLoopCloses, steadyAnimationDocument } from "../src/steady-clip.js";
 import { generateAsset } from "../src/index.js";
 import { generationCacheStatistics } from "../src/core.js";
 import { useSharedGenerationCache } from "./generation-cache.ts";
@@ -815,6 +817,26 @@ async function reindexClip(root: string, extracted: AssetOperationResult, target
   })).asset;
 }
 
+/** A strike, as the combat checks know it (src/combat-clip-checks.ts): its weapon keeps the recipe's path. */
+const isStrike = ({ name, fields }: RangerBuiltClip) => {
+  const role = RANGER_CLIP_ROLES[name];
+  return combatCheckEntry({ name, ...fields, ...(role ? { role: role.role } : {}), ...(role?.contact ? { contact: { seconds: 0 } } : {}) } as never) !== undefined;
+};
+
+/** #1501: arms that swing over instead of flipping, and loops that close (src/steady-clip.ts), as the animation kit ships them. The grips hold still, and a strike keeps its arms for the limits to solve. */
+async function steadyClips(root: string, clips: RangerBuiltClip[], targetRig: AssetRef) {
+  const rig = JSON.parse((await resolveAssetObject(root, targetRig)).toString("utf8"));
+  for (const clip of clips) {
+    if (clip.grip) continue;
+    const document = JSON.parse((await resolveAssetObject(root, clip.retargeted)).toString("utf8"));
+    const options = { loop: clip.name.endsWith("_Loop"), strike: isStrike(clip) };
+    clip.retargeted = (await storeAssetObject(root, {
+      bytes: Buffer.from(`${JSON.stringify(steadyAnimationDocument(clip.name, document, rig, { ...options, rate: RANGER_SAMPLE_RATE }))}\n`), kind: "animation", mediaType: clip.retargeted.mediaType,
+      metadata: { operation: "steady-clip-v1", clip: clip.name, ...options, rigSha256: targetRig.sha256 },
+    })).asset;
+  }
+}
+
 /**
  * #914: keep every clip inside the shared humanoid rig's joint limits before it ships (src/humanoid-joint-limits.ts,
  * assets/descriptors/humanoid.ranger.joint-limits.json): first the lossless transfers (a wrist's excess twist to the
@@ -829,22 +851,24 @@ async function limitClipJoints(root: string, clips: RangerBuiltClip[], targetRig
   for (const clip of clips) {
     const document = JSON.parse((await resolveAssetObject(root, clip.retargeted)).toString("utf8"));
     // #988: a two-handed clip's right arm also kept out of the trunk.
-    const options = rangerLimitOptions(clip.name);
+    const options = { ...rangerLimitOptions(clip.name), ...(isStrike(clip) ? { strike: true } : {}) };
     const { document: limited, reports } = limitAnimationDocument(clip.name, document, rig, table, options);
     if (!reports.length) continue;
     changed += 1;
-    for (const report of reports) { transferred += report.transferred; clamped += report.clamped; }
+    for (const report of reports) { transferred += report.resolved; clamped += report.clamped; }
     clip.retargeted = (await storeAssetObject(root, {
       bytes: Buffer.from(`${JSON.stringify(limited)}\n`), kind: "animation", mediaType: clip.retargeted.mediaType,
-      metadata: { operation: "joint-limits-v1", clip: clip.name, limitsSha256: tableSha256, rigSha256: targetRig.sha256, ...(options ? { options } : {}) },
+      metadata: { operation: "joint-limits-v1", clip: clip.name, limitsSha256: tableSha256, rigSha256: targetRig.sha256, ...(Object.keys(options).length ? { options } : {}) },
     })).asset;
   }
   log(`joint limits: ${changed} of ${clips.length} clips changed (${transferred} joint keys transferred to a parent's twist, ${clamped} clamped)`);
 }
 
-/** #914: fail the build when a shipped clip still turns a joint past the limits table (joint, clip and frame). */
-async function assertClipJointLimits(root: string, glb: AssetRef) {
+/** #914, #1501: fail the build when a shipped clip still turns a joint past the limits table (joint, clip and frame), or a loop does not close. */
+async function assertShippedClips(root: string, glb: AssetRef) {
   const document = await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, glb)));
+  const rig = rigOf(document);
+  for (const animation of document.getRoot().listAnimations()) if (animation.getName().endsWith("_Loop")) assertLoopCloses(denseClip(rig, animation, RANGER_SAMPLE_RATE));
   const violations = jointLimitViolations(document, readJointLimits());
   if (violations.length) {
     throw new Error(`${violations.length} clip keys exceed the humanoid joint limits (${HUMANOID_JOINT_LIMITS}):\n${violations.slice(0, 20).map(formatViolation).join("\n")}`);
@@ -879,14 +903,14 @@ export async function figureSockets(figure: RangerFigure, { restChange }: Awaite
 
 /**
  * Every clip of a figure on its rig: the library clips retargeted, then the authored families (one Blender run each),
- * all inside the joint limits. `composed` is the plain figure the clips are authored on, `embedInto` the one that ships
+ * all steadied and inside the joint limits. `composed` is the plain figure the clips are authored on, `embedInto` the one that ships
  * with them (the same rig). The figure releases pass nothing else; the animation kit (scripts/build-humanoid-animations.ts)
  * adds its own library clips and families after them, so both ship the same recipes' output.
  */
 export async function buildFigureClips(root: string, { composed, embedInto = composed, figure, processor, sources, library = RANGER_CLIPS, more = [], families = RANGER_CLIP_FAMILIES, limited = true, log }: {
   composed: AssetRef; embedInto?: AssetRef; figure: RangerFigure; processor: Awaited<ReturnType<typeof rangerProcessor>>;
   sources: Awaited<ReturnType<typeof rangerSourceImporter>>; library?: readonly RangerClip[]; more?: readonly RangerClip[]; families?: readonly ClipFamily[];
-  /** Hold every clip to the joint limits (#914). The animation kit steadies the arms itself and takes the recipes as they are. */
+  /** Steady every clip and hold it to the joint limits (#914, #1501). The animation kit takes the recipes as they are and steadies them itself. */
   limited?: boolean; log: (line: string) => void;
 }) {
   const { member, memberId } = sources;
@@ -962,12 +986,15 @@ export async function buildFigureClips(root: string, { composed, embedInto = com
     for (const clip of more) await takeLibraryClip(clip);
     // #914: the shipped clips stay inside the rig's joint limits; the authored families above were made from the
     // library clips as retargeted, and every clip is limited once, here.
-    if (limited) await limitClipJoints(root, clips, targetRig, log);
+    if (limited) {
+      await steadyClips(root, clips, targetRig);
+      await limitClipJoints(root, clips, targetRig, log);
+    }
     animated = single(await cachedEmbed(root, {
       inputs: { source: embedInto, animations: clips.map((clip) => clip.retargeted) },
       parameters: { clips: clips.map((clip) => ({ name: clip.name })), policy: POLICY },
     }));
-    if (limited) await assertClipJointLimits(root, animated);
+    if (limited) await assertShippedClips(root, animated);
   }
   return { targetRig, sourceRigs, loaded, clips, animated };
 }

@@ -12,7 +12,6 @@ import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { cloneDocument, meshopt } from "@gltf-transform/functions";
 import { MeshoptEncoder } from "meshoptimizer";
 import { ANIMATION_CATALOGUE_ATTACHMENT, ANIMATION_CATALOGUE_SCHEMA, catalogueProblems, type AnimationCatalogue, type CatalogueClip } from "../src/animation-catalogue.js";
-import { steadyArms } from "../src/arm-twist.js";
 import { EVERYDAY_CLIPS, STANDING_CLIP } from "../src/everyday-clips.js";
 import { compose, type Composed, type Composer } from "../src/motion-composer.js";
 import { readTake } from "../src/motion-capture.js";
@@ -23,17 +22,19 @@ import { blenderScriptSpec } from "../src/blender-script-spec.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { runBlenderRecipe } from "../src/blender-recipe-run.js";
 import { canonicalJson } from "../src/canonical.js";
-import { SLIDE_LIMIT, closeLoop, fromFootfall, holdFeet, loopGap, measureFeet, type FootMeasure } from "../src/foot-contacts.js";
+import { combatCheckEntry } from "../src/combat-clip-checks.js";
+import { SLIDE_LIMIT, fromFootfall, holdFeet, measureFeet, type FootMeasure } from "../src/foot-contacts.js";
 import { withoutTextures } from "../src/gltf-without-textures.js";
 import { sha256Bytes } from "../src/hash.js";
 import { KIT_CLIP_FAMILIES, KIT_FAMILIES, KIT_FIGURES, KIT_GAITS, KIT_LEFT_OUT, KIT_LIBRARY_CLIPS, KIT_LIBRARY_NOTES, KIT_RELEASE, KIT_SOURCES, catalogueClip, familyOf, sourceOf, standsOnGround, travelOf, type KitFigure } from "../src/humanoid-animation-kit.js";
-import { HUMANOID_ARMS, HUMANOID_HIPS, HUMANOID_LEGS, retargetClip, rigidClip, rigidRig } from "../src/humanoid-retarget.js";
+import { HUMANOID_HIPS, HUMANOID_LEGS, retargetClip, rigidClip, rigidRig } from "../src/humanoid-retarget.js";
 import { validateHumanoidSocketDescriptor } from "../src/humanoid-sockets.js";
 import { exportKitBundle, runKitCli, triangles } from "../src/kit-bundle.js";
 import type { AssetRef } from "../src/operations.js";
 import { RANGER_CLIP_FAMILIES } from "../src/ranger-clips.js";
 import { rigidFigureDocument } from "../src/rigid-figure.js";
 import { denseClip, rigOf, writeClip, type DenseClip, type Rig } from "../src/skeletal-clip.js";
+import { assertLoopCloses, steadyClip } from "../src/steady-clip.js";
 import { buildFigureClips, figureParts, figureSockets, rangerClipMotion, rangerProcessor } from "./build-ranger-character.ts";
 import { DOWNLOAD_INDEX_SCHEMA, clipDuration, compactClips } from "./pack-downloads.ts";
 import { rangerSourceImporter } from "./ranger-sources.ts";
@@ -49,7 +50,6 @@ export const clipsKey = (figure: string) => `${KIT_RELEASE}.clips.${figure}`;
 const KEY_TOLERANCE = 1e-4;
 /** The rigid figure is for crowds seen from afar: a fifth of a degree, 2 mm. */
 const RIGID_KEY_TOLERANCE = 2e-3;
-const FINGERS = /^(index|middle|ring|pinky|thumb)_/;
 
 /** A clip as it ships on the man's skeleton, with what was measured on it. */
 export type KitClip = {
@@ -80,21 +80,11 @@ async function clipsDocument(skeleton: Document, rig: Rig, clips: readonly Dense
 }
 
 /** Steady one recipe clip and measure it: what ships, and what its feet do. Throws where the result is not good enough. */
-export function finishClip(rig: Rig, raw: DenseClip, { name, loop, stands = standsOnGround(name), path }: { name: string; loop: boolean; stands?: boolean; path?: readonly (readonly [number, number])[] }): Omit<KitClip, "entry"> {
+export function finishClip(rig: Rig, raw: DenseClip, { name, loop, strike = false, stands = standsOnGround(name), path }: { name: string; loop: boolean; strike?: boolean; stands?: boolean; path?: readonly (readonly [number, number])[] }): Omit<KitClip, "entry"> {
   const joint = (part: string) => rig.index.get(part)!;
   const full = raw.turns.has(joint(HUMANOID_LEGS[0]!.hip)), direction = travelOf(name, full);
-  let clip = raw;
-  if (familyOf(name).family !== "grips") {
-    // A recipe that left the fingers flickering between two hands ships without them; the `grips` clips hold things.
-    const flicker = [...clip.turns].filter((j) => FINGERS.test(rig.names[j]!)).some((j) => {
-      let flips = 0;
-      for (let k = 2; k < clip.poses.length; k += 1) { const [a, b, c] = [k - 2, k - 1, k].map((i) => clip.poses[i]!.r[j]!); if (Math.abs(dot4(a!, b!)) < 0.94 && Math.abs(dot4(b!, c!)) < 0.94) flips += 1; }
-      return flips > 6;
-    });
-    if (flicker) clip = { ...clip, turns: new Set([...clip.turns].filter((j) => !FINGERS.test(rig.names[j]!))) };
-    clip = steadyArms(rig, clip, HUMANOID_ARMS, { loop });
-    if (loop) { const gap = loopGap(clip); if (gap.degrees > 0.2 || gap.metres > 1e-3) clip = closeLoop(clip); }
-  }
+  // The `grips` clips hold things: nothing in them flips.
+  let clip = familyOf(name).family === "grips" ? raw : steadyClip(rig, raw, { loop, strike });
   let velocity: [number, number] = [0, 0], feet: FootMeasure | undefined, slideBefore = 0;
   if (full && stands) {
     const way = path && ((k: number) => path[Math.min(k, path.length - 1)]!), options = { loop, travels: direction !== undefined, ...(way ? { way } : {}) };
@@ -119,10 +109,9 @@ export function finishClip(rig: Rig, raw: DenseClip, { name, loop, stands = stan
       feet = { ...feet, speed: stated, direction };
     }
   }
-  if (loop) { const gap = loopGap(clip); if (gap.degrees > 0.5 || gap.metres > 2e-3) throw new Error(`${name} does not close: ${gap.degrees.toFixed(2)} degrees, ${(gap.metres * 1000).toFixed(1)} mm`); }
+  if (loop) assertLoopCloses(clip);
   return { name, clip, loop, full, velocity, ...(path ? { path } : {}), ...(feet ? { feet } : {}), slideBefore };
 }
-const dot4 = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]! + a[3]! * b[3]!;
 
 export async function buildMannequin(root: string, figure: KitFigure, body: Uint8Array, rig: Rig) {
   const source = await readBlenderRecipeSource("humanoid_mannequin.py"), target = await withoutTextures(body);
@@ -195,7 +184,7 @@ export async function buildHumanoidAnimations({ outDir, processorCheckout = proc
   for (const entry of motion.clips as Json[]) {
     if (KIT_LEFT_OUT[entry.name]) continue;
     try {
-      clips.push({ ...finishClip(rig, denseClip(rig, animations.get(entry.name)!, 30, stand), { name: entry.name, loop: entry.loop }), entry: { ...entry, ...KIT_LIBRARY_NOTES[entry.name] } });
+      clips.push({ ...finishClip(rig, denseClip(rig, animations.get(entry.name)!, 30, stand), { name: entry.name, loop: entry.loop, strike: combatCheckEntry(entry as never) !== undefined }), entry: { ...entry, ...KIT_LIBRARY_NOTES[entry.name] } });
     } catch (error) { failures.push(error instanceof Error ? error.message : String(error)); }
   }
   log(`compose ${Object.keys(EVERYDAY_CLIPS).length} everyday clips from recorded motion`);
