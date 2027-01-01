@@ -4,13 +4,12 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, rm } from "node:fs/promises";
-import { SHOOTER_SOUNDS } from "../src/shooter-sounds.ts";
 import { decodePcmWav } from "../src/audio.js";
 import { executeAudioSynthesizeOperation } from "../src/audio-operations.js";
 import { resolveAssetObject } from "../src/asset-store.js";
 import type { AssetRef } from "../src/operations.js";
 import { bakeLoop, buildSoundBundle } from "../src/sound-bundle-build.ts";
-import { decodeRate, fadeFrames, loopWindow, msToFrames, normaliseGain, SOUND_RULES as rules, trimWindow, zeroCrossing } from "../src/sound-bundle.ts";
+import { archiveMember, decodeRate, fadeFrames, loopWindow, msToFrames, normaliseGain, SOUND_RULES as rules, trimWindow, zeroCrossing, type SoundBundleRecipe } from "../src/sound-bundle.ts";
 
 const frames = (ms: number) => msToFrames(ms, rules.sampleRate);
 
@@ -90,7 +89,12 @@ test("music crossfades linearly, a silent start counts as a zero crossing, and a
 test("a recipe whose origins don't match its clips' sources fails before anything is decoded", async () => {
   const out = await mkdtemp(path.join(os.tmpdir(), "sound-bundle-"));
   try {
-    await assert.rejects(buildSoundBundle({ ...SHOOTER_SOUNDS, origins: SHOOTER_SOUNDS.origins.slice(1) }, { outDir: out }), /origins must list exactly/);
+    const source = archiveMember("kenney.sci-fi-sounds", "Audio/laserSmall_000.ogg");
+    const cues: SoundBundleRecipe["cues"] = [{
+      kind: "weapon.laser", event: "a laser fired", sound: "short laser zap", bus: "effects", spatial: true, priority: 1, maxVoices: 4, cooldownMs: 0, pitchJitter: 0,
+      durationMs: [80, 180], clips: [{ id: "weapon.laser.1", layers: [{ source, gain: [1, 1] }] }],
+    }];
+    await assert.rejects(buildSoundBundle({ release: "test-sounds", recipeSource: "test/sound-bundle.test.ts", descriptorSchema: "sound-bundle-descriptor-v1", rules, origins: [], cues }, { outDir: out }), /origins must list exactly/);
   } finally {
     await rm(out, { recursive: true, force: true });
   }

@@ -1,4 +1,4 @@
-// Shared checks for the baked effect flipbook tests (zoo-effects, combat-effects).
+// Shared checks for the baked effect flipbook tests (reward-effects, feedback-kits).
 import assert from "node:assert/strict";
 import { inflateSync } from "node:zlib";
 

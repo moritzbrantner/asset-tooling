@@ -344,7 +344,7 @@ A preset becomes a released texture only by an owner decision in its own issue a
 1. **Garment layer:** add the texture to `GARMENT_TEXTURES` (appending keeps the existing array indices), and in the garment library build take its neutral shading and normal from `generateMaterial(preset)` instead of `garment_textures.py` (or alongside it); `metresPerTile` comes from the preset, roughness and metallic from the preset's ORM mean. The kit's encoding and descriptor stay as they are; mmorpg picks the layer up through the descriptor.
 2. **Terrain or scenery layer:** a kit build replaces a scan's maps with the preset's base colour (height into alpha for terrain), normal and ORM, and records the preset and generator in its provenance instead of a catalog source.
 
-The [procedural-materials kit](procedural-materials-kit.md) (#866) is the first release built from these generators: six presets as standalone PBR swatches for render-engine. It does not replace any game layer.
+The [procedural-materials kit](https://github.com/moenarch-games/kit-nature/blob/main/kits/procedural-materials.md) (#866) is the first release built from these generators: six presets as standalone PBR swatches for render-engine. It does not replace any game layer.
 
 Either way the rolling release republishes and the consumer adopts it in its own PR (Decision 7.1.6). A kernel change that alters any preset's pixels bumps `PROCEDURAL_MATERIALS_VERSION` and its pinned test hashes.
 

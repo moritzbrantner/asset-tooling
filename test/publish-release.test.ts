@@ -120,7 +120,7 @@ describe("publish-release", () => {
   }, 30_000);
 
   test("plans only the releases a change touches", () => {
-    expect(plan(["adapters/blender/combat_robot.py"]).map((entry) => entry.release)).toEqual(["shooter-arena", "shooter-combat-robot", "shooter-robot-locomotion", "shooter-weapons"]);
+    expect(plan(["adapters/blender/village_garden.py"]).map((entry) => entry.release)).toEqual(["settlement-bridges", "settlement-facades", "village-garden"]);
     // The figures and their movements are released by moenarch-games/kit-characters.
     expect(plan(["adapters/blender/hit_clips.py"])).toEqual([]);
     expect(plan(["docs/outpost-kit.md", "README.md", "consumers.json", ".github/workflows/publish-releases.yml"])).toEqual([]);
@@ -141,12 +141,12 @@ describe("publish-release", () => {
       return JSON.parse(result.stdout.toString());
     };
     try {
-      await writeFile(changes, "adapters/blender/combat_robot.py\nREADME.md\n");
+      await writeFile(changes, "adapters/blender/village_garden.py\nREADME.md\n");
       const matrix = cli("--changed", changes);
-      // The robot's recipe is a declared input of the things made for it, so all of them read it.
-      expect(matrix).toEqual(["shooter-arena", "shooter-combat-robot", "shooter-robot-locomotion", "shooter-weapons"].map((name) => planEntry(rollingRelease(name))));
+      // The garden's recipe is a declared input of the kits that take tools from it, so all of them read it.
+      expect(matrix).toEqual(["settlement-bridges", "settlement-facades", "village-garden"].map((name) => planEntry(rollingRelease(name))));
       expect(cli("--changed", changes, "--explain")).toEqual(matrix.map((entry: object) => ({
-        ...entry, reasons: [expect.objectContaining({ rule: "path-literal", path: "adapters/blender/combat_robot.py", source: "adapters/blender/combat_robot.py", from: expect.any(String) })],
+        ...entry, reasons: [expect.objectContaining({ rule: "path-literal", path: "adapters/blender/village_garden.py", source: "adapters/blender/village_garden.py", from: expect.any(String) })],
       })));
 
       await writeFile(changes, "scripts/pack-asset-bundle.ts\n");
@@ -239,7 +239,7 @@ describe("publish-release", () => {
     const exporting = (file: string) => { const next = JSON.parse(manifest); next.exports["./extra"] = file; return JSON.stringify(next); };
     const planned = (file: string) => planDependencyChanges(["package.json"], manifest, lock, exporting(file), lock, root).map(({ release }) => release);
     expect(planned("./src/no-such-module.ts")).toEqual([]);
-    expect(planned("./src/shooter-sounds.ts")).toEqual(["shooter-sounds"]);
+    expect(planned("./src/reward-effect-flipbooks.ts")).toEqual(["reward-effects"]);
 
     const unsupported = planDependencyChanges(["bun.lock"], manifest, lock, manifest, "unreadable", root, true);
     expect(unsupported).toHaveLength(ROLLING_RELEASES.length);

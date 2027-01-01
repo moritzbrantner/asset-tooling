@@ -149,32 +149,21 @@ The recipe is the kit. Every editor writes a file that the kit's build reads, an
 
 1. Copy its script, recipes, docs and test to the game, and commit the models that the game uses now, unchanged. Build once to see that the script works there.
 2. Switch the game from the download to `assets/kits/<name>` and merge that.
-3. Then remove the kit here: script, recipes, docs, test, review pictures, `releases/<name>.json`, its `consumers.json` entries and its row under [Not moved yet](#not-moved-yet). A recipe that another kit here still takes tools from stays until that kit moves as well.
+3. Then remove the kit here: script, recipes, docs, test, review pictures, `releases/<name>.json`, its `consumers.json` entries, and add it to the list [below](#moved). A recipe that another kit here still takes tools from stays until that kit moves as well.
 4. A shared kit goes the same way. Its first release there is a copy of the one here, with the same number, so that a game changes only the address.
 5. Leave the published release alone. Old versions of the game download it, and deleting a release is the owner's decision.
 
-
-## Not moved yet
-
-These releases are still built and published here, by `scripts/publish-release.ts`. Each goes home the way above (#1570), and until then is fixed here.
-
-| Release | Used by | Goes to |
-| --- | --- | --- |
-| `shooter-combat-robot`, `shooter-weapons`, `shooter-robot-locomotion`, `shooter-arena`, `shooter-sounds` | shooter | shooter |
-| `shade-workshop` | shade | shade |
-| `stunt-track-kit` | race-master | race-master |
-| `toy-farm` | my-farm | my-farm |
-| `household-kit` | nobody: household builds its models in its own repository | removed here |
-| `mounts` | crusader, and mmorpg once it has mounts | kit-characters |
-| `procedural-materials` | zoo, render-engine's benchmarks | kit-nature |
-| `combat-effects` | arpg (paused), render-engine's showcase | kit-effects |
-
-The releases that no game uses are listed in [the README](../README.md#releases-no-active-consumer-fetches). `maps-shortbread` is map data and stays.
-
 ## Moved
+
+Every kit that a game uses has moved (#1570). What this repository still builds and publishes, with `scripts/publish-release.ts`, is `maps-shortbread`, which is map data, and the [releases that no game uses](../README.md#releases-no-active-consumer-fetches).
 
 | Game | Kits |
 | --- | --- |
+| [shooter](https://github.com/moenarch-games/shooter/tree/main/kits) | `robot`, `weapons`, `locomotion`, `arena`, `sounds` and the halls of its large maps |
+| [shade](https://github.com/moenarch-games/shade/tree/main/kits) | `shade-workshop` |
+| [race-master](https://github.com/moenarch-games/race-master/tree/main/kits) | `stunt-track-kit` |
+| [my-farm](https://github.com/moenarch-games/my-farm/tree/main/kits) | `toy-farm`, `farm-art` |
+| [household](https://github.com/moenarch-games/household/tree/main/kits) | `household-kit` |
 | [railhead](https://github.com/moenarch-games/railhead/tree/main/kits) | `railway`, `railway-country`, `railway-people` |
 | [siege](https://github.com/moenarch-games/siege/tree/main/kits) | `siege-field`, `siege-garrison`, `siege-tower` |
 | [raid-defense](https://github.com/moenarch-games/raid-defense/tree/main/kits) | `raid-settlement`, `raid-nature`, `raid-effects` |
@@ -192,5 +181,5 @@ The shared kits are in [kit-characters](https://github.com/moenarch-games/kit-ch
 
 Still here, although their kits have moved, since something else uses them:
 
-- **Whole build scripts with their recipes and tests**, which the kit repository calls: `greyhaven-trees` and `greyhaven-pines` (the tree editor), `limestone-rocks` and `woodland-bushes` (the rock and impostor steps are tested on them), `outpost-kit` (other kits are made from it), and all of `kit-characters` but the animals and the toy people: the figures, their clothes, equipment, hair and movements are built from the same parts. `settlement-props`, which mmorpg calls, is here because other kits use its pieces.
-- **Recipes and modules** that kits elsewhere read: `src/tidefall-clips.ts` (moba, arpg, arcania), `raid_settlement_shapes.py` (`toy-farm`), `crypt_halls.py` and `crypt_undead.py` (mmorpg), `skinned_bake.py`, `quadruped.py`, `cliff_outcrop.py` and `kit_common.py` (mmorpg), `greyhaven_marsh.py` (`kit-nature` and mmorpg), `animal_bodies.py` and `animal_skins.py` (crusader), `zoo_animals.py` and the other `animal_*.py` (`animal-animations`, `toy-farm`), the clip modules (`foot-contacts.ts`, `humanoid-retarget.ts`, `skeletal-clip.ts` and others, for `toy-people` and games), and what several kits of a `kit-*` repository share with kits here.
+- **Whole build scripts with their recipes and tests**, which the kit repository calls: `greyhaven-trees` and `greyhaven-pines` (the tree editor), `limestone-rocks` and `woodland-bushes` (the rock and impostor steps are tested on them), `outpost-kit` (other kits are made from it), and all of `kit-characters` but the animals and the toy people: the figures, their clothes, equipment, hair and movements are built from the same parts, and the riding clips share `src/mounts.ts` with `mounts`. `settlement-props`, which mmorpg calls, is here because other kits use its pieces.
+- **Recipes and modules** that kits elsewhere read: `src/tidefall-clips.ts` (moba, arpg, arcania), `crypt_halls.py` and `crypt_undead.py` (mmorpg), `farm_structures.py` and the Wheat, Corn and feedback examples (my-farm), `floorplan.py` and `village.py` (shooter), `kit_common.py` (most kits), `skinned_bake.py`, `quadruped.py` and `cliff_outcrop.py` (mmorpg), `greyhaven_marsh.py` (`kit-nature` and mmorpg), `animal_bodies.py` and `animal_skins.py` (crusader), `zoo_animals.py` and the other `animal_*.py` (`animal-animations`, `toy-farm`), the clip modules (`foot-contacts.ts`, `humanoid-retarget.ts`, `skeletal-clip.ts` and others, for `toy-people` and games), and what several kits of a `kit-*` repository share with kits here.

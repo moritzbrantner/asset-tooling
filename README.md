@@ -86,11 +86,10 @@ The consumer's Renovate config extends `github>moritzbrantner/asset-tooling//ren
 
 ### Releases no active consumer fetches
 
-`bun scripts/report-unconsumed-releases.ts` compares `consumers.json` with `ROLLING_RELEASES` and lists the releases no active consumer fetches. It only reports: a new kit starts without a consumer, and deleting a release stays an owner action. moenarch-games/arpg is paused, so its entries stay in the register but do not count as active (`PAUSED_CONSUMERS` in the script).
+`bun scripts/report-unconsumed-releases.ts` compares `consumers.json` with `ROLLING_RELEASES` and lists the releases no active consumer fetches. It only reports: deleting a release stays an owner action.
 
-As of 2026-12-31, 13 of 25 rolling releases have no active consumer:
+As of 2027-01-01 that is every release but `maps-shortbread`; the kits that games use are published by their own repositories ([the guide](docs/kits-in-games.md#moved)):
 
-- `combat-effects` (paused: moenarch-games/arpg)
 - `farm-structures`
 - `feedback-kits`
 - `gravestones`
@@ -106,9 +105,8 @@ As of 2026-12-31, 13 of 25 rolling releases have no active consumer:
 
 Before removing anything, check the uses the register leaves out. These are not games, so a publish does not wait for them:
 
-- render-engine's showcases pin releases by tar sha256 in its `scripts/fetch-kits.sh`, including `combat-effects`.
 - The settings playground pins `greyhaven-nature` and the old `humanoid-ranger-male-v9` in its `scene-kit.lock.json`.
-- my-farm builds `farm-structures` and `feedback-kits` from a checkout of this repository instead of fetching the releases.
+- my-farm's own kits read recipes of `farm-structures` and `feedback-kits` from a checkout of this repository.
 
 ## Stability
 
@@ -283,8 +281,6 @@ The [selected-bundle adoption example](examples/selected-bundle/README.md) consu
 [Grass/soil corner tiles](docs/transition-tiles.md) provide a complete sixteen-piece 2D transition family, ordered edge ports, selected atlas bundles and independently checked pixel seams. [Field path tiles](docs/field-path-tiles.md) (#143) add the edge family a path network needs: ends, straights, bends, tees and a crossroads. They are textured, with patterns that repeat once per tile in world space, so tiles that agree on an edge continue each other's pixels. Turned pieces are redrawn with the world's furrows and light, mirroring is refused, and a typed manifest and component builds go with them.
 
 [Modular fence pieces](docs/fence-kit.md) supply native end/straight/corner/tee GLBs, declared edge ports with quarter-turn rotation, and a reference layout evaluator for connection checks. The [fence and wall kit](docs/fence-wall-kit.md) (#143) builds rail fences and a stone wall in end, straight, corner, tee and cross pieces. Their ports share one cross-section with an identity, so every joint meets in the same edge loop with matching normals and UVs at any quarter turn. It has a typed manifest, component builds that keep the other pieces when one changes, and a review kit that render-engine draws.
-
-The [household kit](docs/household-kit.md) is a house, its furniture and garden, and a woman and a man with everyday clothes and movements, for Household.
 
 [Weapon recipes](docs/weapon-recipes.md) author an original arming sword and heater shield in the [humanlike style](docs/style-humanlike.md), each with a `grip` node at its origin. The [humanoid-sockets-v1](docs/humanoid-sockets.md) descriptor attaches them to the Ranger's hands, back and hip.
 

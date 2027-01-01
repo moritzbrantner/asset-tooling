@@ -1,4 +1,4 @@
-// The socket-grid part convention shared by the Shooter robot, weapon and locomotion kits (docs/combat-robot-kit.md,
+// The socket-grid part convention shared by the Shooter robot, weapon and locomotion kits (moenarch-games/shooter kits/robot.md,
 // #595, #594, #634). It mirrors Shooter's part frames (crates/shooter-sim/src/robot.rs, shooter#71): parts are cuboids of
 // whole 20 cm cells, sockets sit one per surface cell on the faces a part type declares, numbered face by face and row
 // by row, and a child sits on one parent socket with its own mount face (its -z face) against the parent's face.

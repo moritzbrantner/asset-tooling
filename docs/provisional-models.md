@@ -195,4 +195,4 @@ Each needs a new kit (a creature on the humanoid or a new rig, with its clips), 
 - **Shooter's `shooter-combat-robot`, `shooter-weapons`, `shooter-robot-locomotion`, `shooter-arena`** (P3): one
   material and a KTX2 atlas per kit, hard-surface parts on Shooter's cell grid, so the box construction is the style,
   not a shortcut. The weapons (478–872 triangles, on every robot) are the likeliest to want more detail. Shooter has no
-  approved style capture yet ([combat-robot-kit.md](combat-robot-kit.md)); triage needs one before any rework.
+  approved style capture yet ([its robot kit](https://github.com/moenarch-games/shooter/blob/main/kits/robot.md)); triage needs one before any rework.
