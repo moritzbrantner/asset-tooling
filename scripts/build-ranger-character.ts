@@ -26,7 +26,7 @@ import { combatCheckEntry } from "../src/combat-clip-checks.js";
 import { measureFeet } from "../src/foot-contacts.js";
 import { HUMANOID_LEGS } from "../src/humanoid-retarget.js";
 import { denseClip, rigOf } from "../src/skeletal-clip.js";
-import { assertLoopCloses, steadyAnimationDocument } from "../src/steady-clip.js";
+import { assertLoopCloses, changeAnimationDocument, steadyClip } from "../src/steady-clip.js";
 import { generateAsset } from "../src/index.js";
 import { generationCacheStatistics } from "../src/core.js";
 import { useSharedGenerationCache } from "./generation-cache.ts";
@@ -49,9 +49,10 @@ import { mergeSkinnedParts, variantKeep } from "../src/skinned-part-merge.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { blenderScriptSpec } from "../src/blender-script-spec.js";
 import { runBlenderRecipe } from "../src/blender-recipe-run.js";
-import { RANGER_ARC_CLIPS, RANGER_CLIP_FAMILIES, RANGER_SWORD_CLIPS, rangerLimitOptions, type ClipFamily, type ClipFamilyContext, type RangerSocket } from "../src/ranger-clips.js";
+import { RANGER_ARC_CLIPS, RANGER_CLIP_FAMILIES, RANGER_SWORD_CLIPS, offHandHold, rangerLimitOptions, type ClipFamily, type ClipFamilyContext, type RangerSocket } from "../src/ranger-clips.js";
 import { encodeRgba8Image, parseRgba8Image, RGBA8_IMAGE_MEDIA_TYPE, type Rgba8Image } from "../src/image-rgba8.js";
 import { sha256Bytes } from "../src/hash.js";
+import { holdHumanoidOffHand } from "../src/off-hand.js";
 import { HUMANOID_JOINT_LIMITS, formatViolation, jointLimitViolations, limitAnimationDocument, readJointLimits } from "../src/humanoid-joint-limits.js";
 import { ARMOR_CLASS_HOODS, ARMOR_CLASS_MATERIAL, ARMOR_FACTION, ARMOR_FACTION_KITS, ARMOR_GREY_SKIN_KITS, ARMOR_KIT_LABELS, ARMOR_FEMALE_OUTFIT_KITS, ARMOR_OUTFIT_KITS, createArmorAssetSpec, readArmorRecipeSource, type ArmorKit, type ArmorOutfitKit, type ArmorOutput } from "../src/armor-recipes.js";
 import { FACE_MORPH_NODES, addFaceVariants, applyFaceVariants, faceAppearance } from "../src/face-variants.js";
@@ -831,7 +832,7 @@ async function steadyClips(root: string, clips: RangerBuiltClip[], targetRig: As
     const document = JSON.parse((await resolveAssetObject(root, clip.retargeted)).toString("utf8"));
     const options = { loop: clip.name.endsWith("_Loop"), strike: isStrike(clip) };
     clip.retargeted = (await storeAssetObject(root, {
-      bytes: Buffer.from(`${JSON.stringify(steadyAnimationDocument(clip.name, document, rig, { ...options, rate: RANGER_SAMPLE_RATE }))}\n`), kind: "animation", mediaType: clip.retargeted.mediaType,
+      bytes: Buffer.from(`${JSON.stringify(changeAnimationDocument(clip.name, document, rig, RANGER_SAMPLE_RATE, (of, raw) => steadyClip(of, raw, options)))}\n`), kind: "animation", mediaType: clip.retargeted.mediaType,
       metadata: { operation: "steady-clip-v1", clip: clip.name, ...options, rigSha256: targetRig.sha256 },
     })).asset;
   }
@@ -862,6 +863,28 @@ async function limitClipJoints(root: string, clips: RangerBuiltClip[], targetRig
     })).asset;
   }
   log(`joint limits: ${changed} of ${clips.length} clips changed (${transferred} joint keys transferred to a parent's twist, ${clamped} clamped)`);
+}
+
+/** #988: the left hand on the shaft of a two-handed weapon, where the recipe or the limits left it off (src/off-hand.ts). */
+async function holdOffHands(root: string, clips: RangerBuiltClip[], targetRig: AssetRef, sockets: Json[], log: (line: string) => void) {
+  const table = readJointLimits(), rig = JSON.parse((await resolveAssetObject(root, targetRig)).toString("utf8"));
+  let changed = 0;
+  for (const clip of clips) {
+    if (!offHandHold(clip.name)) continue;
+    let held = false;
+    const document = changeAnimationDocument(clip.name, JSON.parse((await resolveAssetObject(root, clip.retargeted)).toString("utf8")), rig, RANGER_SAMPLE_RATE, (of, raw) => {
+      const out = holdHumanoidOffHand(of, raw, sockets as never, table, { loop: clip.name.endsWith("_Loop") });
+      held = out !== raw;
+      return out;
+    });
+    if (!held) continue;
+    changed += 1;
+    clip.retargeted = (await storeAssetObject(root, {
+      bytes: Buffer.from(`${JSON.stringify(document)}\n`), kind: "animation", mediaType: clip.retargeted.mediaType,
+      metadata: { operation: "off-hand-v1", clip: clip.name, rigSha256: targetRig.sha256 },
+    })).asset;
+  }
+  log(`off hand: put back on the shaft in ${changed} clips`);
 }
 
 /** #914, #1501: fail the build when a shipped clip still turns a joint past the limits table (joint, clip and frame), or a loop does not close. */
@@ -989,6 +1012,7 @@ export async function buildFigureClips(root: string, { composed, embedInto = com
     if (limited) {
       await steadyClips(root, clips, targetRig);
       await limitClipJoints(root, clips, targetRig, log);
+      await holdOffHands(root, clips, targetRig, JSON.parse((await figureSockets(figure, sources)).toString("utf8")).sockets, log);
     }
     animated = single(await cachedEmbed(root, {
       inputs: { source: embedInto, animations: clips.map((clip) => clip.retargeted) },

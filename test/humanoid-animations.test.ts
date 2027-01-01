@@ -12,7 +12,7 @@ import { LIMB_NAMES } from "../src/humanoid-animation-fit.js";
 import { HUMANOID_ARMS, HUMANOID_HIPS, HUMANOID_LEGS, fitRigidFigure, retargetClip, rigidClip, rigidRig, type RigidJoint } from "../src/humanoid-retarget.js";
 import { angleBetween, axisAngle, copyPose, length, qmul, restPoseOf, solveLimb, sub, worldOf, type DenseClip, type Pose, type Q4, type Rig, type V3 } from "../src/skeletal-clip.js";
 import { RANGER_CLIP_FAMILIES } from "../src/ranger-clips.js";
-import { steadyAnimationDocument } from "../src/steady-clip.js";
+import { changeAnimationDocument, steadyClip } from "../src/steady-clip.js";
 
 /** A figure with the shared joint names, held in a T, `size` tall in proportion; no bone is turned at rest. */
 function figure(size = 1): Rig {
@@ -115,7 +115,7 @@ test("a figure release's clip document is steadied and closed, and keeps its len
   const still = { kind: "rotation", node: head, keyframes: [{ time: 0, value: [0, 0, 0, 1] }, { time: 1.01, value: [0, 0, 0, 1] }] };
   const document = { schemaVersion: 1, channels: [upper, lower, hand, spine].map(keys).concat(still) };
   const nodes = rig.names.map((_, k) => ({ parent: rig.parent[k]! < 0 ? null : rig.parent[k]!, rotation: rig.rotation[k]! as number[], translation: rig.translation[k]! as number[] }));
-  const steady = steadyAnimationDocument("Emote_Wave_Loop", document, { jointNames: rig.names, nodes }, { loop: true, rate: 30 });
+  const steady = changeAnimationDocument("Emote_Wave_Loop", document, { jointNames: rig.names, nodes }, 30, (of, clip) => steadyClip(of, clip, { loop: true }));
   const of = (joint: number) => steady.channels.find(({ node }) => node === joint)!.keyframes;
   for (const joint of [upper, lower, hand, spine]) {
     assert.ok(angleBetween(of(joint)[0]!.value, of(joint).at(-1)!.value) < 0.01, rig.names[joint]);

@@ -41,10 +41,10 @@ type RigDocument = { jointNames: string[]; nodes: { parent?: number | null; rota
 type Channel = { kind: string; node: number; keyframes: { time: number; value: number[] }[] };
 
 /**
- * `steadyClip` on a clip document of the asset operations (channels by the rig document's node index), at `rate` keys a
- * second. A channel the step leaves as it was keeps its keys.
+ * `change` on a clip document of the asset operations (channels by the rig document's node index), at `rate` keys a second.
+ * A channel it leaves as it was keeps its keys.
  */
-export function steadyAnimationDocument<T extends { channels: Channel[] }>(name: string, document: T, { jointNames, nodes }: RigDocument, { rate, ...options }: SteadyOptions & { rate: number }): T {
+export function changeAnimationDocument<T extends { channels: Channel[] }>(name: string, document: T, { jointNames, nodes }: RigDocument, rate: number, change: (rig: Rig, clip: DenseClip) => DenseClip): T {
   const rig: Rig = {
     names: jointNames, parent: nodes.map(({ parent }) => parent ?? -1), index: new Map(jointNames.map((joint, k) => [joint, k])),
     translation: nodes.map(({ translation }) => translation as V3), rotation: nodes.map(({ rotation }) => rotation as Q4),
@@ -55,7 +55,7 @@ export function steadyAnimationDocument<T extends { channels: Channel[] }>(name:
   const start = Math.min(...keyed.map(({ times }) => times[0]!)), seconds = Math.max(...keyed.map(({ times }) => times.at(-1)!)) - start;
   if (!(seconds > 0)) return document;
   // Whole frames, a little shorter or longer than asked, so the clip keeps its length.
-  const frames = Math.max(1, Math.round(seconds * rate)), raw = denseChannels(rig, name, keyed, frames / seconds), clip = steadyClip(rig, raw, options);
+  const frames = Math.max(1, Math.round(seconds * rate)), raw = denseChannels(rig, name, keyed, frames / seconds), clip = change(rig, raw);
   const arms = new Set(HUMANOID_ARMS.flatMap(({ upper, lower, hand }) => [upper, lower, hand]).map((joint) => rig.index.get(joint)!));
   const values = (of: DenseClip, { kind, node }: Channel) => of.poses.map((pose) => (kind === "rotation" ? pose.r[node]! : pose.t[node]!));
   // Neighbouring turns on one hemisphere, so each segment goes the short way round.

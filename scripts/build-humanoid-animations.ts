@@ -34,6 +34,8 @@ import type { AssetRef } from "../src/operations.js";
 import { RANGER_CLIP_FAMILIES } from "../src/ranger-clips.js";
 import { rigidFigureDocument } from "../src/rigid-figure.js";
 import { denseClip, rigOf, writeClip, type DenseClip, type Rig } from "../src/skeletal-clip.js";
+import { readJointLimits } from "../src/humanoid-joint-limits.js";
+import { holdHumanoidOffHand } from "../src/off-hand.js";
 import { assertLoopCloses, steadyClip } from "../src/steady-clip.js";
 import { buildFigureClips, figureParts, figureSockets, rangerClipMotion, rangerProcessor } from "./build-ranger-character.ts";
 import { DOWNLOAD_INDEX_SCHEMA, clipDuration, compactClips } from "./pack-downloads.ts";
@@ -180,15 +182,17 @@ export async function buildHumanoidAnimations({ outDir, processorCheckout = proc
   const stand = denseClip(rig, animations.get("Idle_Loop")!).poses[0]!;
 
   log(`steady and measure ${motion.clips.length} clips`);
+  const sockets = JSON.parse((await figureSockets("male", sources)).toString("utf8")).sockets, limits = readJointLimits();
   const clips: KitClip[] = [], failures: string[] = [];
   for (const entry of motion.clips as Json[]) {
     if (KIT_LEFT_OUT[entry.name]) continue;
     try {
-      clips.push({ ...finishClip(rig, denseClip(rig, animations.get(entry.name)!, 30, stand), { name: entry.name, loop: entry.loop, strike: combatCheckEntry(entry as never) !== undefined }), entry: { ...entry, ...KIT_LIBRARY_NOTES[entry.name] } });
+      const finished = finishClip(rig, denseClip(rig, animations.get(entry.name)!, 30, stand), { name: entry.name, loop: entry.loop, strike: combatCheckEntry(entry as never) !== undefined });
+      clips.push({ ...finished, clip: holdHumanoidOffHand(rig, finished.clip, sockets, limits, { loop: entry.loop }), entry: { ...entry, ...KIT_LIBRARY_NOTES[entry.name] } });
     } catch (error) { failures.push(error instanceof Error ? error.message : String(error)); }
   }
   log(`compose ${Object.keys(EVERYDAY_CLIPS).length} everyday clips from recorded motion`);
-  await everydayClips(rig, clips, failures, stand, JSON.parse((await figureSockets("male", sources)).toString("utf8")).sockets);
+  await everydayClips(rig, clips, failures, stand, sockets);
   if (failures.length) throw new Error(`${failures.length} clips are not good enough to ship:\n${failures.join("\n")}`);
 
   const names = new Set(clips.map(({ name }) => name));

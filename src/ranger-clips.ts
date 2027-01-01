@@ -917,13 +917,13 @@ export const RANGER_TRUNK_CLEAR_PREFIXES = ["Spear_", "Staff_", "TwoHand_"] as c
 /**
  * #988: how the build limits clip `name` beyond the joint limits table (src/humanoid-joint-limits.ts `LimitOptions`): a
  * two-handed clip's right arm stays out of the trunk (`TRUNK_CAPSULES`, a centimetre clear, a centimetre inside weighing
- * 10 degrees past a limit). Not the strikes: their recipe already weighs the trunk against the limits without moving
+ * 20 degrees past a limit). Not the strikes: their recipe already weighs the trunk against the limits without moving
  * the weapon, and trading limits for the trunk here would leave more for the clamp, which turns the weapon off its
  * path. Undefined for other clips.
  */
 export function rangerLimitOptions(name: string): LimitOptions | undefined {
   if (!RANGER_TRUNK_CLEAR_PREFIXES.some((prefix) => name.startsWith(prefix)) || RANGER_STRIKE_CLIPS.includes(name)) return undefined;
-  return { trunk: { roots: ["upperarm_r"], capsules: TRUNK_CAPSULES, margin: .01, degreesPerCentimetre: 10 } };
+  return { trunk: { roots: ["upperarm_r"], capsules: TRUNK_CAPSULES, margin: .01, degreesPerCentimetre: 20 } };
 }
 /**
  * #988: the two-handed clips whose right arm still reaches into the male Ranger's trunk where the joint limits leave no
@@ -935,3 +935,24 @@ export function rangerLimitOptions(name: string): LimitOptions | undefined {
 export const RANGER_ARM_REPORTED_CLIPS: readonly string[] = [
   "Spear_Guard_Loop", "Spear_Jump_Strike", "Staff_Jump_Strike", "Staff_Strike_C", "TwoHand_Swing_B", "TwoHand_Swing_C",
 ];
+
+/**
+ * #988: where the left hand holds a two-handed weapon (src/off-hand.ts): the socket the weapon rides and the stretch of
+ * its shaft, in metres from the right hand, no nearer than two fists side by side. On a staff or a spear the hand slides;
+ * a great weapon's grip ends at its butt. `keys` and `between` are what the check allows a clip that needs more
+ * (`checkOffHand`). Undefined for a clip that holds none, or whose hands take the weapon up or let it go.
+ */
+export function offHandHold(name: string): { socket: string; range: readonly [number, number]; keys?: number; between?: number } | undefined {
+  const family = /^(Staff|Spear|TwoHand)_(?!Draw$|Sheathe$)/.exec(name)?.[1] as keyof typeof OFF_HAND_HOLDS | undefined;
+  if (!family) return undefined;
+  const keys = OFF_HAND_BEYOND_REACH[name];
+  return { ...OFF_HAND_HOLDS[family], ...(keys ? { keys } : {}), ...(RANGER_STRIKE_CLIPS.includes(name) ? { between: .14 } : {}) };
+}
+const OFF_HAND_HOLDS = {
+  Staff: { socket: "hand_r.staff", range: [.1, .7] }, Spear: { socket: "hand_r.staff", range: [.1, .6] }, TwoHand: { socket: "hand_r.weapon", range: [-.27, -.11] },
+} as const;
+/** #988: the clips that swing the weapon further out than the left arm reaches, and how far off the shaft that leaves the hand for a few frames (metres, either figure). */
+const OFF_HAND_BEYOND_REACH
+: Readonly<Record<string, number>> = {
+  Staff_Run_Strike: .12, Staff_Jump_Strike: .1, TwoHand_Sword_Run_Strike: .05, TwoHand_Sword_Run_Loop: .05,
+};
