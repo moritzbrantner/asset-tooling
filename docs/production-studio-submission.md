@@ -14,6 +14,8 @@ The [`Publish rolling releases`](../.github/workflows/publish-releases.yml) work
 
 A manual dispatch (`gh workflow run publish-releases.yml -f release=<release>`, optionally `-f review_github_ref=owner/repo#n`) does the same; `-f review_entries='*'` submits every entry of the release, or `-f review_entries=<id>,<id>` named ones, whether changed or not. Unchanged bytes stay a no-op in the studio, so a repeat is safe.
 
+**A shared kit** is published from its own repository. [`scripts/publish-kit.sh`](../scripts/publish-kit.sh) starts the [`Submit a shared kit`](../.github/workflows/production-studio-kit.yml) workflow here for every new build, which compares the kit's release there with the numbered build before it and goes on as above (#1572). The kit's profile stays in `releases.json` here; a kit without one is published and not submitted. By hand: `gh workflow run production-studio-kit.yml -f repository=moenarch-games/kit-nature -f release=river-stones -f against=river-stones-v1`, with `-f entries='*'` for every entry and `-f dry_run=true` to send nothing.
+
 ## What is submitted
 
 - **Logical asset:** one bundle key and base variant, with its levels (`lod1`, `<variant>.lod1`, `<variant>-lod1`): ID `<key>` for `default`, else `<key>.<variant>`. A change to any level's entry, resource (a texture) or attachment is a change.

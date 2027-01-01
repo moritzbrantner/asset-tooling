@@ -75,7 +75,7 @@ CI does not build kits: a game's finished models are committed and its own tests
 A shared kit has the same files in a `moenarch-games/kit-*` repository, but its finished models are not committed: they are releases of that repository, and the games download them.
 
 1. The script names the files of the release in `files` of `runGameKit`: the archive (`<name>.kit.tar` for a new kit), its `.sha256`, `export.ref.json` and the descriptor. They land in `assets/kits/<name>`, which Git ignores there.
-2. Merge the recipe, then run `../asset-tooling/scripts/publish-kit.sh <name>` on `main` there. It makes `<name>-v<N>`, which never changes, and puts the same files into `<name>`, the newest build under one address. This is the only way a shared kit is published; the workflow here publishes only what is [still here](#not-moved-yet).
+2. Merge the recipe, then run `../asset-tooling/scripts/publish-kit.sh <name>` on `main` there. It makes `<name>-v<N>`, which never changes, and puts the same files into `<name>`, the newest build under one address. What is new or changed in it goes to the [Production Studio](production-studio-submission.md), if the kit has a profile in `review/production-studio/releases.json` here. This is the only way a shared kit is published; the workflow here publishes only what is [still here](#not-moved-yet).
 3. A new kit is added to its repository's list in [`src/released-kit.ts`](../src/released-kit.ts), so that other kits' builds find it.
 4. `<name>` is for a person who wants the newest build, and for a kit's build that takes another kit in (`releasedKit`; the script writes the checksum of the build it took into `lineage.json`). A game pins `<name>-v<N>`.
 
