@@ -84,17 +84,24 @@ export function worldOf(rig: Rig, pose: Pose): World {
   return { r, p };
 }
 
+/** One joint's keys; `step` holds each until the next. */
+export type KeyedChannel = { joint: number; kind: "rotation" | "translation"; times: readonly number[]; values: readonly (readonly number[])[]; step: boolean };
+
 /** `animation` on `rig` at `rate`; a joint it leaves alone keeps `under`'s pose (the rest pose when absent). */
 export function denseClip(rig: Rig, animation: Animation, rate = 30, under: Pose = restPoseOf(rig)): DenseClip {
-  const channels = animation.listChannels().flatMap((channel) => {
+  return denseChannels(rig, animation.getName(), animation.listChannels().flatMap((channel) => {
     const joint = rig.index.get(channel.getTargetNode()?.getName() ?? ""), kind = channel.getTargetPath();
     if (joint === undefined || (kind !== "rotation" && kind !== "translation")) return [];
     const sampler = channel.getSampler()!, input = sampler.getInput()!, output = sampler.getOutput()!;
     const times = Array.from({ length: input.getCount() }, (_, k) => input.getScalar(k));
     const values = times.map((_, k) => { const out: number[] = []; output.getElement(k, out); return out; });
     return [{ joint, kind, times, values, step: sampler.getInterpolation() === "STEP" }];
-  });
-  if (!channels.length) throw new Error(`${animation.getName()} moves no joint of the rig`);
+  }), rate, under);
+}
+
+/** `denseClip` of bare keys. */
+export function denseChannels(rig: Rig, name: string, channels: readonly KeyedChannel[], rate = 30, under: Pose = restPoseOf(rig)): DenseClip {
+  if (!channels.length) throw new Error(`${name} moves no joint of the rig`);
   const start = Math.min(...channels.map(({ times }) => times[0]!)), end = Math.max(...channels.map(({ times }) => times.at(-1)!));
   const frames = Math.max(1, Math.round((end - start) * rate));
   const poses: Pose[] = [];
@@ -111,7 +118,7 @@ export function denseClip(rig: Rig, animation: Animation, rate = 30, under: Pose
     poses.push(pose);
   }
   const keyed = (kind: string) => new Set(channels.filter((channel) => channel.kind === kind).map((channel) => channel.joint));
-  return { name: animation.getName(), rate, poses, turns: keyed("rotation"), moves: keyed("translation") };
+  return { name, rate, poses, turns: keyed("rotation"), moves: keyed("translation") };
 }
 
 /**

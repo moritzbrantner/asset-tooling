@@ -27,6 +27,7 @@
     "src/skeletal-clip.ts",
     "src/foot-contacts.ts",
     "src/arm-twist.ts",
+    "src/steady-clip.ts",
     "src/humanoid-retarget.ts",
     "src/rigid-figure.ts",
     "src/humanoid-animation-fit.ts",

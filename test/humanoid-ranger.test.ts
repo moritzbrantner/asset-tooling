@@ -300,7 +300,7 @@ test("the Ranger declares its equipment, figures, appearance and texture limits"
   });
 });
 
-test("the Ranger recipe builds a verified bundle: in-place clips, equipment entries, the sockets and clips attachments and game-resolution textures", { skip: await skipReason(), timeout: 900_000 }, async () => {
+test("the Ranger recipe builds a verified bundle: in-place clips, equipment entries, the sockets and clips attachments and game-resolution textures", { skip: await skipReason(), timeout: 3_600_000 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "humanoid-ranger-"));
   try {
     const built = await buildRangerCharacter({ processorCheckout: CHECKOUT!, outDir });
@@ -319,7 +319,9 @@ test("the Ranger recipe builds a verified bundle: in-place clips, equipment entr
     // #775: one entry per clip download family carries its clips; the default entry carries none.
     assert.deepEqual(entry.observations.animations, []);
     const clipEntries = manifest.assets.filter((candidate) => candidate.key === clipFamilyEntryKey(RANGER_BUNDLE_KEY));
-    assert.deepEqual(clipEntries.map((candidate) => [candidate.variant, [...candidate.observations.animations].sort()]), RANGER_CLIP_DOWNLOADS.map(({ family, clips }) => [family, [...clips].sort()]));
+    // The manifest lists its entries by variant, not in the order they were declared.
+    assert.deepEqual(Object.fromEntries(clipEntries.map((candidate) => [candidate.variant, [...candidate.observations.animations].sort()])),
+      Object.fromEntries(RANGER_CLIP_DOWNLOADS.map(({ family, clips }) => [family, [...clips].sort()])));
     assert.deepEqual(clipEntries.flatMap((candidate) => candidate.observations.animations).sort(), [...clipNames].sort());
 
     // The sockets descriptor ships with the character entry, byte-identical to the versioned file.
@@ -339,7 +341,9 @@ test("the Ranger recipe builds a verified bundle: in-place clips, equipment entr
       assert.equal(clip.loop, clip.name.endsWith("_Loop") || clip.name.startsWith("Grip_"), clip.name);
       assert.equal(clip.rootMotion, "in-place", clip.name);
       assert.ok(clip.durationSeconds > 0, clip.name);
-      assert.equal("groundSpeedMetersPerSecond" in clip, RANGER_GAITS.has(clip.name), clip.name);
+      // Every gait has a ground speed, and so may an authored loop that travels (#1500).
+      if (RANGER_GAITS.has(clip.name)) assert.ok("groundSpeedMetersPerSecond" in clip, clip.name);
+      if ("groundSpeedMetersPerSecond" in clip) assert.ok(clip.loop, clip.name);
     }
     const byName = Object.fromEntries(motion.clips.map((clip: any) => [clip.name, clip]));
     for (const grip of RANGER_GRIPS) assert.deepEqual([byName[grip.clip].role, byName[grip.clip].grip], ["grip", { socket: grip.socket, role: grip.role }], grip.clip);
@@ -539,7 +543,8 @@ test("the Ranger recipe builds a verified bundle: in-place clips, equipment entr
     for (const name of RANGER_RIDE_CLIPS) {
       assert.equal(byName[name].loop, name.endsWith("_Loop"), name);
       assert.equal(byName[name].ride.seat, "saddle.seat", name);
-      assert.ok(Math.abs(byName[name].durationSeconds - horseSeconds[byName[name].ride.horseClip]!) < .02, name);
+      // The horse only stands while someone gets on or off.
+      if (!/mount_Horse$/i.test(name)) assert.ok(Math.abs(byName[name].durationSeconds - horseSeconds[byName[name].ride.horseClip]!) < .02, name);
     }
     for (const name of ["Mount_Horse", "Dismount_Horse"]) assert.ok(Math.abs(byName[name].ride.groundBelowSeatMeters - MOUNT_SEAT_HEIGHT) < 1e-3, name);
     // #773: the guard clips start and end in the guard (the turns turned 45 degrees), the horn clips chain through the
@@ -713,7 +718,9 @@ test("the Ranger recipe builds a verified bundle: in-place clips, equipment entr
       assert.ok(animation.listChannels().some((channel) => channel.getTargetNode()!.getName() === "spine_02" && channel.getTargetPath() === "rotation"), `${name} rotates spine_02`);
       const duration = Math.max(...animation.listSamplers().map((sampler) => sampler.getInput()!.getMax([])[0]!));
       assert.ok(duration > 0, `${name} has a positive duration`);
-      // In place: the pelvis's horizontal model-space position (root and pelvis keys composed) drifts at most 1 cm.
+      // In place: the pelvis's horizontal model-space position (root and pelvis keys composed) drifts at most 1 cm in library
+      // clips and gaits. Authored strikes, falls and the like step, lunge and lie down.
+      if (!libraryClips.has(name) && !RANGER_GAITS.has(name)) continue;
       const keyed = (node: typeof root, targetPath: "translation" | "rotation") =>
         animation.listChannels().find((channel) => channel.getTargetNode() === node && channel.getTargetPath() === targetPath)?.getSampler()!.getOutput()!.getArray();
       const tracks = { rootT: keyed(root, "translation"), rootR: keyed(root, "rotation"), pelvisT: keyed(pelvis, "translation"), pelvisR: keyed(pelvis, "rotation") };

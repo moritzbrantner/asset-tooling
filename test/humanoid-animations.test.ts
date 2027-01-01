@@ -12,6 +12,7 @@ import { LIMB_NAMES } from "../src/humanoid-animation-fit.js";
 import { HUMANOID_ARMS, HUMANOID_HIPS, HUMANOID_LEGS, fitRigidFigure, retargetClip, rigidClip, rigidRig, type RigidJoint } from "../src/humanoid-retarget.js";
 import { angleBetween, axisAngle, copyPose, length, qmul, restPoseOf, solveLimb, sub, worldOf, type DenseClip, type Pose, type Q4, type Rig, type V3 } from "../src/skeletal-clip.js";
 import { RANGER_CLIP_FAMILIES } from "../src/ranger-clips.js";
+import { steadyAnimationDocument } from "../src/steady-clip.js";
 
 /** A figure with the shared joint names, held in a T, `size` tall in proportion; no bone is turned at rest. */
 function figure(size = 1): Rig {
@@ -99,6 +100,29 @@ test("an arm that flips in one frame swings over, and the wrist stays where it w
   }));
   assert.ok(worst(clip) > 120 && worst(steady) < 60, `${worst(clip)} then ${worst(steady)} degrees in a frame`);
   clip.poses.forEach((pose, k) => assert.ok(length(sub(worldOf(rig, pose).p[J(rig, "hand_r")]!, worldOf(rig, steady.poses[k]!).p[J(rig, "hand_r")]!)) < 1e-6));
+});
+
+test("a figure release's clip document is steadied and closed, and keeps its length and the channels nothing was wrong with", () => {
+  const rig = figure(), [upper, lower, hand, spine, head] = ["upperarm_r", "lowerarm_r", "hand_r", "spine_01", "Head"].map((name) => J(rig, name)) as [number, number, number, number, number];
+  const poses: Pose[] = Array.from({ length: 31 }, (_, k) => {
+    const pose = restPoseOf(rig);
+    solveLimb(rig, pose, [upper, lower, hand], [-0.3, 1.2 + 0.1 * Math.sin(k / 15 * Math.PI), 0.3], { pole: [0, -1, 0] });
+    if (k > 15) pose.r[lower] = qmul(pose.r[lower]!, axisAngle([-1, 0, 0], 2.6));
+    pose.r[spine] = axisAngle([0, 1, 0], 0.01 * k);
+    return pose;
+  });
+  const keys = (joint: number) => ({ kind: "rotation", node: joint, keyframes: poses.map((pose, k) => ({ time: k * 1.01 / 30, value: pose.r[joint]! as number[] })) });
+  const still = { kind: "rotation", node: head, keyframes: [{ time: 0, value: [0, 0, 0, 1] }, { time: 1.01, value: [0, 0, 0, 1] }] };
+  const document = { schemaVersion: 1, channels: [upper, lower, hand, spine].map(keys).concat(still) };
+  const nodes = rig.names.map((_, k) => ({ parent: rig.parent[k]! < 0 ? null : rig.parent[k]!, rotation: rig.rotation[k]! as number[], translation: rig.translation[k]! as number[] }));
+  const steady = steadyAnimationDocument("Emote_Wave_Loop", document, { jointNames: rig.names, nodes }, { loop: true, rate: 30 });
+  const of = (joint: number) => steady.channels.find(({ node }) => node === joint)!.keyframes;
+  for (const joint of [upper, lower, hand, spine]) {
+    assert.ok(angleBetween(of(joint)[0]!.value, of(joint).at(-1)!.value) < 0.01, rig.names[joint]);
+    assert.ok(Math.abs(of(joint).at(-1)!.time - 1.01) < 1e-9 && of(joint).length === 31);
+    assert.ok(of(joint).slice(1).every(({ value }, k) => angleBetween(of(joint)[k]!.value, value) < 60), rig.names[joint]);
+  }
+  assert.deepEqual(of(head), still.keyframes);
 });
 
 test("a clip goes to a smaller body with its own joint names, at its own speed and with its feet down", () => {

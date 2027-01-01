@@ -117,7 +117,7 @@ The takes are pinned in [`motion-takes.json`](../assets/descriptors/motion-takes
 
 ## Arms
 
-A clip says where the wrists are. Which way the elbow points and how far the arm rolls along its length is left over, and the recipes, which solve each frame alone, let it flip between two frames in about a third of their clips. [`src/arm-twist.ts`](../src/arm-twist.ts) sets it anew: the wrists do not move, a flip becomes a swing over a few frames, the elbow's bend gives the upper arm's roll and the forearm takes half the hand's. The figure releases still ship those clips as they were.
+A clip says where the wrists are. Which way the elbow points and how far the arm rolls along its length is left over, and the recipes, which solve each frame alone, let it flip between two frames in about a third of their clips. [`src/arm-twist.ts`](../src/arm-twist.ts) sets it anew: the wrists do not move, a flip becomes a swing over a few frames, the elbow's bend gives the upper arm's roll and the forearm takes half the hand's. [`src/steady-clip.ts`](../src/steady-clip.ts) does this, closes the loops and leaves out fingers that flicker between two hands. The figure releases pass their clips through it too, and then hold them to the [joint limits](humanoid-joint-limits.md). A strike keeps its arms: they turn that fast on purpose, and spreading the turn would put the blade through the body.
 
 ## The mannequin
 

@@ -16,7 +16,7 @@
  *    clip gave it: the elbow or knee swings round the line from the shoulder or hip to the wrist or ankle (`ψ`), the
  *    upper limb turns about its own bone and the forearm or shin takes it back (`θ`), and the forearm or shin turns about
  *    its bone and the hand or foot takes it back (`τ`). The solve takes the pose with the least excess left, the
- *    smallest change on ties, and starts from the previous key's answer so the limb does not jump between keys. A held
+ *    least turning from key to key over the whole clip, so the limb does not jump and a loop stays closed. A held
  *    item, a planted foot and a strike's path stay as the clip made them. Where that cannot bring a wrist back in range
  *    (a clip that turns a weapon further than a wrist can), the hand may also roll about its chain's `keep` axis, the
  *    axis a held item lies along: the item keeps its direction and only turns about itself, its grip a few centimetres
@@ -57,8 +57,10 @@ export const HUMANOID_JOINT_LIMITS = "assets/descriptors/humanoid.ranger.joint-l
 export const JOINT_LIMIT_TOLERANCE_DEGREES = 0.05;
 /** An excess this small (degrees) is float rounding of a key already limited: limiting again leaves it alone. */
 const SETTLED_DEGREES = 1e-3;
-/** How far (degrees per key) a re-posed limb eases back towards the clip's own pose once it may. */
-const RELAX_DEGREES = 5;
+/** A limb whose first and last keys are this near each other (degrees) is a loop's, and stays closed. */
+const CLOSED_DEGREES = 0.5;
+/** A limb re-posed by less than this (degrees) is left as the clip has it. */
+const UNMOVED_DEGREES = 0.02;
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const DEG = 180 / Math.PI;
@@ -105,7 +107,7 @@ const mul = (a: readonly number[], b: readonly number[]): Quat => [
 ];
 const conj = (q: readonly number[]): Quat => [-q[0]!, -q[1]!, -q[2]!, q[3]!];
 const normalize = (q: readonly number[]): Quat => {
-  const length = Math.hypot(q[0]!, q[1]!, q[2]!, q[3]!);
+  const length = Math.sqrt(q[0]! * q[0]! + q[1]! * q[1]! + q[2]! * q[2]! + q[3]! * q[3]!);
   return [q[0]! / length, q[1]! / length, q[2]! / length, q[3]! / length];
 };
 const aboutAxis = (axis: readonly number[], degrees: number): Quat => {
@@ -147,6 +149,9 @@ export function limitExcess(rest: readonly number[], q: readonly number[], limit
   const over = (axis: Axis) => Math.max(0, limit[axis][0] - angles[axis], angles[axis] - limit[axis][1]);
   return { x: over("x"), y: over("y"), z: over("z"), angles };
 }
+
+/** The turn between two rotations. */
+const turnDegrees = (a: readonly number[], b: readonly number[]) => 2 * Math.acos(Math.min(1, Math.abs(a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]! + a[3]! * b[3]!))) * DEG;
 
 const totalExcess = (rest: readonly number[], q: readonly number[], limit: JointLimit) => {
   const excess = limitExcess(rest, q, limit);
@@ -195,8 +200,11 @@ export type TrunkClearance = {
   margin: number;
   degreesPerCentimetre: number;
 };
-/** How a clip is limited beyond the table: `trunk` (#988). */
-export type LimitOptions = { trunk?: TrunkClearance };
+/**
+ * How a clip is limited beyond the table: `trunk` (#988); `strike` (#1501), a strike: the weapon's path comes before the
+ * arm's calm, so turning costs a tenth and as little as can be is left for the clamp.
+ */
+export type LimitOptions = { trunk?: TrunkClearance; strike?: boolean };
 /** A joint's world frame: rotation and position. */
 export type JointFrame = { q: Quat; t: Vec3 };
 /** Every joint's world frame at a time of a clip, by name, and each joint's parent. */
@@ -296,7 +304,7 @@ function trunkTerm(limb: Pick<Limb, "middleTranslation" | "end">, rootTranslatio
 export function reposeLimb(limb: Pick<Limb, "middleTranslation" | "end">, q: readonly [Quat, Quat, Quat], [psi, theta, tau, roll]: LimbAngles): [Quat, Quat, Quat] {
   const [u, l, h] = q;
   const reach = rotate(u, limb.middleTranslation.map((value, k) => value + rotate(l, limb.end.translation)[k]!));
-  const length = Math.hypot(...reach);
+  const length = Math.sqrt(reach.reduce((sum, value) => sum + value * value, 0));
   const swing = length < 1e-9 ? ([0, 0, 0, 1] as Quat) : aboutAxis(reach.map((value) => value / length), psi);
   const u1 = mul(swing, u);
   let h1 = mul(conj(mul(u1, l)), mul(mul(u, l), h));
@@ -304,71 +312,149 @@ export function reposeLimb(limb: Pick<Limb, "middleTranslation" | "end">, q: rea
   return [normalize(mul(u1, aboutY(theta))), normalize(mul(mul(aboutY(-theta), l), aboutY(tau))), normalize(mul(aboutY(-tau), h1))];
 }
 
+/** The coarse search's step (degrees) over the swing and the two twists, and over the roll. */
+const GRID_DEGREES = 15, CELLS = 360 / GRID_DEGREES;
+/** What a limb pays for turning, per joint and squared degree from key to key at 30 keys a second: a jump of 100 degrees as much as 10 degrees past a limit. Much more, and limbs are left outside for the clamp, which moves the hand. */
+const TURN_COST = 0.001;
+/** What a degree away from the clip's own pose costs against a degree of excess. */
+const AWAY_COST = 0.002;
+
+const wrapDegrees = (degrees: number) => ((((degrees + 180) % 360) + 360) % 360) - 180;
+const cellAngle = (cell: number) => wrapDegrees(cell * GRID_DEGREES);
+
+/** One key of a limb: its local rotations, the seconds since the key before, and what a pose costs beyond the joints' limits (the trunk, #988). */
+export type LimbKey = { q: readonly [Quat, Quat, Quat]; seconds?: number; clearance?: (posed: readonly [Quat, Quat, Quat]) => number };
+
 /**
- * The limb pose with the least excess over the three joints' limits that keeps the end joint where the clip put it:
- * a coarse search of the swing, the two twists and (for a hand) the roll, refined, preferring no roll and the smallest
- * change from `previous` (the previous key's answer). `clearance` adds a term of the posed limb to its excess (#988:
- * the trunk). Returns the angles and the excess left.
+ * The re-posing of a limb over a whole clip: per key the angles that keep the end joint where the clip put it (see
+ * `reposeLimb`), with the least excess over the three joints' limits and the least turning from key to key together, so a
+ * limb does not jump to another of two equally good poses. Where the clip itself turns a hand round in one key, the
+ * solve spreads the swing that needs over the keys beside it as far as the limits allow. `closed` (a loop, whose last key
+ * is its first) gives both ends the same angles.
+ *
+ * Two steps: the cheapest path through a grid of the swing and the two twists (each joint's excess depends on two of the
+ * three, so a key's grid is three small tables), then each key refined between its neighbours.
  */
-export function solveLimb(limb: Limb, q: readonly [Quat, Quat, Quat], previous: LimbAngles = [0, 0, 0, 0],
-  clearance?: (posed: readonly [Quat, Quat, Quat]) => number): { angles: LimbAngles; excess: number } {
-  const excessOf = (angles: LimbAngles) => {
-    const posed = reposeLimb(limb, q, angles), [u, l, h] = posed;
+export function solveLimbPath(limb: Limb, keys: readonly LimbKey[], { closed = false, turnCost = TURN_COST }: { closed?: boolean; turnCost?: number } = {}): LimbAngles[] {
+  const count = closed ? keys.length - 1 : keys.length, size = CELLS ** 3;
+  const at = (key: number) => keys[key % count]!;
+  const spring = (key: number) => turnCost / Math.max(0.25, 30 * (keys[closed && key % count === 0 ? count : key % count]!.seconds ?? 1 / 30));
+  const excessOf = (key: number, posed: readonly [Quat, Quat, Quat]) => {
+    const [u, l, h] = posed;
     return totalExcess(limb.root.rest, u, limb.root.limit) + totalExcess(limb.middle.rest, l, limb.middle.limit) + totalExcess(limb.end.rest, h, limb.end.limit)
-      + (clearance ? clearance(posed) : 0);
+      + (at(key).clearance?.(posed) ?? 0);
   };
-  const wrap = (degrees: number) => ((((degrees + 180) % 360) + 360) % 360) - 180;
-  const change = (angles: LimbAngles) => angles.reduce((sum, value, k) => sum + Math.abs(wrap(value - previous[k]!)), 0);
-  // Excess first; a roll only where it brings the joints back in; among the rest, the smaller change.
-  const score = (angles: LimbAngles) => excessOf(angles) + ROLL_COST * Math.abs(angles[3]) + 1e-4 * change(angles);
-  const dimensions = limb.end.keep ? [1, 2, 3] : [1, 2];
-  let best: LimbAngles = [0, 0, 0, 0], bestScore = score(best);
-  const consider = (angles: LimbAngles) => {
-    const value = score(angles);
-    if (value < bestScore - 1e-9) { best = angles; bestScore = value; }
-  };
-  // Back towards the clip's own pose (0) by at most RELAX_DEGREES per key, while that adds no excess: a limb re-posed
-  // for a stretch of keys eases back afterwards instead of jumping.
-  const relax = (angles: LimbAngles): { angles: LimbAngles; excess: number } => {
-    const eased = angles.map((value) => Math.sign(value) * Math.max(0, Math.abs(value) - RELAX_DEGREES)) as LimbAngles;
-    const [now, then] = [excessOf(angles), excessOf(eased)];
-    return then <= now + SETTLED_DEGREES ? { angles: eased, excess: then } : { angles, excess: now };
-  };
-  if (previous.every((value) => value === 0) && bestScore <= SETTLED_DEGREES) return { angles: best, excess: bestScore };
-  consider(previous);
-  if (excessOf(best) <= SETTLED_DEGREES) return relax(best);
-  for (let psi = -180; psi < 180; psi += 10) {
-    // For each swing, the twists (and the roll) by alternating sweeps (each mostly moves one pair of joints).
-    let angles: LimbAngles = [psi, 0, 0, 0], current = score(angles);
-    for (let round = 0; round < 2; round += 1) {
-      for (const index of dimensions) {
-        for (let turn = -180; turn < 180; turn += 12) {
-          const candidate = [...angles] as LimbAngles;
-          candidate[index] = turn;
-          const value = score(candidate);
-          if (value < current) { angles = candidate; current = value; }
+  const away = (angles: LimbAngles) => AWAY_COST * (Math.abs(angles[0]) + Math.abs(angles[1]) + Math.abs(angles[2])) + ROLL_COST * Math.abs(angles[3]);
+
+  // Per key, the cost of every cell [swing][upper twist][lower twist].
+  const rolls = limb.end.keep ? Array.from({ length: CELLS }, (_, cell) => cellAngle(cell)).sort((a, b) => Math.abs(a) - Math.abs(b)) : [0];
+  const turned = Array.from({ length: CELLS }, (_, cell) => aboutY(cellAngle(cell))), back = turned.map(conj), rolled = rolls.map((roll) => (limb.end.keep ? aboutAxis(limb.end.keep, roll) : aboutY(0)));
+  const grids = Array.from({ length: count }, (_, key) => {
+    const { q, clearance } = at(key), grid = new Float64Array(size);
+    const root = new Float64Array(CELLS * CELLS), middle = new Float64Array(CELLS * CELLS), end = new Float64Array(CELLS * CELLS);
+    for (let a = 0; a < CELLS; a += 1) {
+      const swung = reposeLimb(limb, q, [cellAngle(a), 0, 0, 0]), lower = mul(back[a]!, q[1]);
+      for (let b = 0; b < CELLS; b += 1) {
+        const [x, y] = [cellAngle(a), cellAngle(b)];
+        root[a * CELLS + b] = totalExcess(limb.root.rest, mul(swung[0], turned[b]!), limb.root.limit) + AWAY_COST * (Math.abs(x) + Math.abs(y));
+        middle[a * CELLS + b] = totalExcess(limb.middle.rest, mul(lower, turned[b]!), limb.middle.limit) + AWAY_COST * Math.abs(y);
+        let least = Infinity;
+        for (const [index, roll] of rolls.entries()) {
+          if (ROLL_COST * Math.abs(roll) >= least) break;
+          least = Math.min(least, totalExcess(limb.end.rest, mul(back[b]!, mul(swung[2], rolled[index]!)), limb.end.limit) + ROLL_COST * Math.abs(roll));
+        }
+        end[a * CELLS + b] = least;
+      }
+      // The elbow's place, and so the trunk's term, hangs on the swing alone.
+      const inside = clearance?.(swung) ?? 0;
+      for (let b = 0; b < CELLS; b += 1) root[a * CELLS + b]! += inside;
+    }
+    for (let a = 0, cell = 0; a < CELLS; a += 1) for (let b = 0; b < CELLS; b += 1) for (let c = 0; c < CELLS; c += 1, cell += 1) {
+      grid[cell] = root[a * CELLS + b]! + middle[b * CELLS + c]! + end[a * CELLS + c]!;
+    }
+    return grid;
+  });
+
+  // The cheapest way to each cell. A loop is gone through three times and the middle one kept, whose ends know both sides.
+  const turns = Float64Array.from({ length: CELLS }, (_, cell) => cellAngle(cell) ** 2);
+  const line = new Float64Array(2 * CELLS), length = closed ? 3 * count : count, reached: Float64Array[] = [grids[0]!];
+  for (let key = 1; key < length; key += 1) {
+    const cost = spring(key);
+    let from = reached[key - 1]!;
+    for (const stride of [1, CELLS, CELLS * CELLS]) {
+      const to = new Float64Array(size);
+      for (let first = 0; first < size; first += 1) {
+        if (Math.floor(first / stride) % CELLS) continue;
+        for (let other = 0; other < CELLS; other += 1) line[other] = line[other + CELLS] = from[first + other * stride]!;
+        for (let own = 0; own < CELLS; own += 1) {
+          let least = line[own]!;
+          for (let turn = 1; turn < CELLS; turn += 1) { const value = line[own + turn]! + cost * turns[turn]!; if (value < least) least = value; }
+          to[first + own * stride] = least;
         }
       }
+      from = to;
     }
-    consider(angles);
+    const grid = grids[key % count]!;
+    for (let cell = 0; cell < size; cell += 1) from[cell]! += grid[cell]!;
+    reached.push(from);
   }
-  // Pattern search round the best, halving the step.
-  for (let step = 8; step > 0.02; step /= 2) {
-    let improved = true;
-    while (improved) {
-      improved = false;
-      for (const index of [0, ...dimensions]) {
-        for (const sign of [1, -1]) {
-          const candidate = [...best] as LimbAngles;
-          candidate[index] = wrap(candidate[index]! + sign * step);
-          const before = bestScore;
-          consider(candidate);
-          if (bestScore < before) improved = true;
+  const cells: number[] = Array.from({ length }, () => 0);
+  const places = (cell: number) => [Math.floor(cell / CELLS / CELLS), Math.floor(cell / CELLS) % CELLS, cell % CELLS] as const;
+  for (let key = length - 1; key >= 0; key -= 1) {
+    const next = key + 1 < length ? places(cells[key + 1]!) : undefined, cost = next ? spring(key + 1) : 0;
+    let least = Infinity;
+    for (let cell = 0; cell < size; cell += 1) {
+      const turn = next ? places(cell).reduce((sum, place, index) => sum + turns[(place - next[index]! + CELLS) % CELLS]!, 0) : 0;
+      const value = reached[key]![cell]! + cost * turn;
+      if (value < least) { least = value; cells[key] = cell; }
+    }
+  }
+
+  const path: LimbAngles[] = [];
+  for (let key = 0; key < count; key += 1) {
+    const [psi, theta, tau] = places(cells[closed ? count + key : key]!).map(cellAngle) as [number, number, number];
+    const before = path[key - 1]?.[3] ?? 0;
+    let best: LimbAngles = [psi, theta, tau, 0], least = Infinity;
+    for (const roll of rolls) {
+      const angles: LimbAngles = [psi, theta, tau, roll], value = excessOf(key, reposeLimb(limb, at(key).q, angles)) + away(angles) + spring(key) * wrapDegrees(roll - before) ** 2;
+      if (value < least) { best = angles; least = value; }
+    }
+    path.push(best);
+  }
+
+  // Each key between its neighbours, in ever smaller steps, now by how far the joints themselves turn.
+  const posed = path.map((angles, key) => reposeLimb(limb, at(key).q, angles));
+  const moves: LimbAngles[] = [];
+  for (const [i, a] of [0, 1, 2, ...(limb.end.keep ? [3] : [])].entries()) {
+    const single: LimbAngles = [0, 0, 0, 0];
+    single[a] = 1;
+    moves.push(single);
+    for (let b = 0; b < i; b += 1) for (const sign of [1, -1]) { const pair = [...single] as LimbAngles; pair[b] = sign; moves.push(pair); }
+  }
+  for (const move of [...moves]) moves.push(move.map((value) => -value) as LimbAngles);
+  const near = (key: number) => [
+    ...(closed || key > 0 ? [[(key + count - 1) % count, spring(key)] as const] : []),
+    ...(closed || key < count - 1 ? [[(key + 1) % count, spring(key + 1)] as const] : []),
+  ];
+  const turning = (key: number, pose: readonly [Quat, Quat, Quat]) => near(key).reduce((sum, [other, cost]) => sum + cost * pose.reduce((squares, q, joint) => squares + turnDegrees(q, posed[other]![joint]!) ** 2, 0), 0);
+  for (let step = 2 * GRID_DEGREES; step > 0.01; step /= 2) {
+    for (let sweep = 0; sweep < 4; sweep += 1) {
+      for (let index = 0; index < count; index += 1) {
+        const key = sweep % 2 ? count - 1 - index : index;
+        let best = path[key]!, pose = posed[key]!, least = excessOf(key, pose) + away(best) + turning(key, pose);
+        const from = best;
+        for (const move of moves) {
+          const angles = from.map((value, k) => wrapDegrees(value + step * move[k]!)) as LimbAngles, tried = reposeLimb(limb, at(key).q, angles);
+          const held = away(angles) + turning(key, tried);
+          if (held >= least) continue;
+          const value = held + excessOf(key, tried);
+          if (value < least - 1e-9) { best = angles; pose = tried; least = value; }
         }
+        path[key] = best; posed[key] = pose;
       }
     }
   }
-  return relax(best);
+  return closed ? [...path, path[0]!] : path;
 }
 
 /** One joint's rotation keys in a clip; `values` are replaced when the joint changes. */
@@ -384,7 +470,7 @@ const sameTimes = (a: ArrayLike<number>, b: ArrayLike<number>) => a.length === b
  * are also kept out of the trunk, with `pose` the clip's pose as it came (for the limb's parent and the trunk per key).
  */
 export function limitClip(clip: string, tracks: Map<string, Track>, rest: RestPose, table: JointLimitsTable,
-  { trunk, pose }: LimitOptions & { pose?: ClipPose } = {}): ClampReport[] {
+  { trunk, strike, pose }: LimitOptions & { pose?: ClipPose } = {}): ClampReport[] {
   const reports = new Map<string, ClampReport>();
   const report = (joint: string) => {
     if (!reports.has(joint)) reports.set(joint, { clip, joint, keys: tracks.get(joint)!.values.length, resolved: 0, clamped: 0, worstDegrees: 0, worstAxis: "x", worstFrame: 0 });
@@ -413,19 +499,23 @@ export function limitClip(clip: string, tracks: Map<string, Track>, rest: RestPo
       middleTranslation: poses[1]!.translation,
     };
     const clear = trunk && pose && trunk.roots.includes(chain.root) ? pose.parent.get(chain.root) : undefined;
-    let previous: LimbAngles = [0, 0, 0, 0];
-    for (let key = 0; key < limbTracks[0]!.values.length; key += 1) {
+    const times = limbTracks[0]!.times;
+    const keys = Array.from({ length: times.length }, (_, key): LimbKey => {
       const q = limbTracks.map((track) => track!.values[key]!) as [Quat, Quat, Quat];
-      let clearance: ((posed: readonly [Quat, Quat, Quat]) => number) | undefined;
+      let clearance: LimbKey["clearance"];
       if (clear) {
-        const world = pose!.at(limbTracks[0]!.times[key]!);
+        const world = pose!.at(times[key]!);
         const capsules = trunk!.capsules.map(({ from, to, radius }) => ({ a: world.get(from)!.t, b: world.get(to)!.t, radius }));
         clearance = trunkTerm(limb, poses[0]!.translation, world.get(clear)!, capsules, trunk!);
       }
-      const { angles } = solveLimb(limb, q, previous, clearance);
-      previous = angles;
-      if (angles.every((value) => value === 0)) continue;
-      const posed = reposeLimb(limb, q, angles);
+      return { q, seconds: key ? times[key]! - times[key - 1]! : 0, ...(clearance ? { clearance } : {}) };
+    });
+    const settled = ({ q, clearance }: LimbKey) => [limb.root, limb.middle, limb.end].reduce((sum, { rest, limit }, index) => sum + totalExcess(rest, q[index]!, limit), clearance?.(q) ?? 0) <= SETTLED_DEGREES;
+    if (keys.every(settled)) continue;
+    const closed = keys.length > 2 && keys[0]!.q.every((q, index) => turnDegrees(q, keys.at(-1)!.q[index]!) < CLOSED_DEGREES);
+    for (const [key, angles] of solveLimbPath(limb, keys, { closed, ...(strike ? { turnCost: TURN_COST / 10 } : {}) }).entries()) {
+      if (angles.every((value) => Math.abs(value) < UNMOVED_DEGREES) && settled(keys[key]!)) continue;
+      const posed = reposeLimb(limb, keys[key]!.q, angles);
       joints.forEach((joint, index) => {
         limbTracks[index]!.values[key] = posed[index]!;
         report(joint).resolved += 1;
