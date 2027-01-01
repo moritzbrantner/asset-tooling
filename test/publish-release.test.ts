@@ -4,11 +4,11 @@ import path from "node:path";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { sourceClosure } from "../scripts/source-closure.ts";
-import { readArtifacts, type Consumer } from "../scripts/prepare-release.ts";
+import { loadConsumers, readArtifacts } from "../scripts/release-data.ts";
 import { KIT_BUDGETS } from "../scripts/report-kit-costs.ts";
 import {
-  FILE_LIST, FILE_LIST_SHA256, MANUAL_RELEASES, RELEASE_NODE_FAMILIES, ROLLING_RELEASES, UPLOAD_BACKOFF_MS, UPLOAD_BATCH, addFileList, blockingConsumers, changedDependencyFamilies, changedReleaseFiles, fileList, madeByWorkflow, missingOrDifferent, pinnedVersion, plan, planDependencyChanges, planEntry,
-  releaseFiles, releaseSources, retryableGhError, rollingRelease, sameJsonStructure, staleReleaseFiles, staleVersions, touches, typecheckOnlyDependencyChange, uploadBatches, versionOf, type FetchFile,
+  MANUAL_RELEASES, RELEASE_NODE_FAMILIES, ROLLING_RELEASES, UPLOAD_BACKOFF_MS, UPLOAD_BATCH, changedDependencyFamilies, changedReleaseFiles, missingOrDifferent, plan, planDependencyChanges, planEntry,
+  releaseFiles, releaseSources, retryableGhError, rollingRelease, sameJsonStructure, staleReleaseFiles, touches, typecheckOnlyDependencyChange, uploadBatches,
 } from "../scripts/publish-release.ts";
 
 const OLD = "a".repeat(64), NEW = "b".repeat(64);
@@ -286,92 +286,25 @@ describe("publish-release", () => {
     expect(sameJsonStructure(byKey, { animals: { zebra: { ...member("b"), provenance: { issue: "#1" } } } })).toBe(true);
   });
 
-  test("a pinned consumer blocks unless its default or re-pin branch pins the new build", async () => {
+  test("a build holds one tar, its checksum and its reference", async () => {
     const dir = await build();
-    const artifacts = { ...(await readArtifacts(dir)), releaseFiles: await releaseFiles(dir) };
-    const consumers: Consumer[] = [
-      { repo: "o/live", release: "kit", pinned: false },
-      { repo: "o/pinned", release: "kit", pins: [{ type: "tar-sha256", path: "pin.json", after: '"tarSha256": "' }, { type: "export-ref", path: "export.ref.json" }] },
-    ];
-    const files = (branches: Record<string, Record<string, string>>): FetchFile => (_repo, file, ref) => branches[ref ?? "main"]?.[file];
-    const stale = { "pin.json": `{ "tarSha256": "${OLD}" }`, "export.ref.json": '{"sha256":"old","byteLength":1}' };
-    const fresh = { "pin.json": `{ "tarSha256": "${NEW}" }`, "export.ref.json": '{\n  "byteLength": 1,\n  "sha256": "new"\n}\n' };
-    expect(await blockingConsumers(consumers, "kit", artifacts, files({ main: stale }))).toEqual(["o/pinned"]);
-    expect(await blockingConsumers(consumers, "kit", artifacts, files({ main: fresh }))).toEqual([]);
-    expect(await blockingConsumers(consumers, "kit", artifacts, files({ main: stale, "agent/repin-kit": fresh }))).toEqual([]);
-    expect(await blockingConsumers(consumers, "kit", artifacts, files({ main: { ...fresh, "pin.json": stale["pin.json"] } }))).toEqual(["o/pinned"]);
-    expect(await blockingConsumers(consumers, "kit", artifacts, files({}))).toEqual(["o/pinned"]);
+    expect(await readArtifacts(dir)).toEqual({ dir, tar: "kit.tar", sha256: NEW });
+    await writeFile(path.join(dir, "other.tar"), "tar");
+    await expect(readArtifacts(dir)).rejects.toThrow("exactly one .tar, found 2");
   });
 
-  test("a consumer Renovate keeps on a version never blocks a publish", async () => {
-    const dir = await build();
-    const artifacts = { ...(await readArtifacts(dir)), releaseFiles: await releaseFiles(dir) };
-    const consumers: Consumer[] = [{ repo: "o/renovate", release: "kit", updates: "renovate", pinFile: "kit.pin.json" }];
-    expect(await blockingConsumers(consumers, "kit", artifacts, () => undefined)).toEqual([]);
-  });
-
-  test("versions are the release's own -v<N> tags", () => {
-    expect(versionOf("kit", "kit-v12")).toBe(12);
-    expect(versionOf("kit", "kit")).toBeUndefined();
-    expect(versionOf("kit", "other-kit-v3")).toBeUndefined();
-    expect(versionOf("zoo", "zoo-scenery-v3")).toBeUndefined();
-    const pin = `{\n  "release": "kit",\n  "tarUrl": "https://github.com/moritzbrantner/asset-tooling/releases/download/kit-v7/kit.tar",\n  "tarSha256": "${NEW}"\n}`;
-    expect(pinnedVersion("kit", pin)).toBe("kit-v7");
-    expect(pinnedVersion("kit", pin.replace("kit-v7", "kit"))).toBeUndefined();
-  });
-
-  test("retention keeps the newest versions and every pinned one", () => {
-    const tags = ["kit", "other-v1", ...Array.from({ length: 9 }, (_, i) => `kit-v${i + 1}`)];
-    expect(staleVersions("kit", tags, ["kit-v2"])).toEqual(["kit-v1", "kit-v3", "kit-v4"]);
-    expect(staleVersions("kit", tags, [], 9)).toEqual([]);
-    expect(staleVersions("kit", ["kit-v10", "kit-v9"], [], 1)).toEqual(["kit-v9"]);
-    expect(madeByWorkflow("Immutable build 3 of the rolling `kit` release (tar sha256 `aa`).")).toBe(true);
-    expect(madeByWorkflow("v8 plus appearance variants (#116):")).toBe(false);
-  });
-
-  /** A version's assets as GitHub reports them, and an upload that adds to them and records its order. */
-  function version(files: Record<string, string>) {
-    const assets = new Map<string, string | undefined>(Object.entries(files).map(([name, sha256]) => [name, `sha256:${sha256}`]));
-    const uploads: string[][] = [], texts = new Map<string, string>();
-    const upload = async (_tag: string, dir: string, names: string[]) => {
-      uploads.push(names);
-      for (const name of names) {
-        texts.set(name, await readFile(path.join(dir, name), "utf8"));
-        assets.set(name, `sha256:${new Bun.CryptoHasher("sha256").update(texts.get(name)!).digest("hex")}`);
-      }
-    };
-    return { assets, uploads, texts, add: () => addFileList("kit-v1", () => assets, upload) };
-  }
-
-  test("a version lists the checksum of every other file, and one changed file changes the list's own", async () => {
-    const one = version({ "b.gltf": OLD, "kit.tar": NEW, "a.bin": NEW }), other = version({ "b.gltf": NEW, "kit.tar": NEW, "a.bin": NEW });
-    await one.add();
-    await other.add();
-    expect(one.texts.get(FILE_LIST)).toBe(`${NEW}  a.bin\n${OLD}  b.gltf\n${NEW}  kit.tar\n`);
-    expect(`sha256:${one.texts.get(FILE_LIST_SHA256)}`).toBe(`${one.assets.get(FILE_LIST)}  ${FILE_LIST}\n`);
-    expect(other.assets.get(FILE_LIST)).not.toBe(one.assets.get(FILE_LIST));
-    expect(() => fileList(new Map([["a.bin", undefined]]))).toThrow("no sha256 for a.bin");
-  });
-
-  test("the list's checksum goes up last, a finished list stays, and one cut off before it is finished", async () => {
-    const kit = version({ "kit.tar": NEW });
-    await kit.add();
-    expect(kit.uploads).toEqual([[FILE_LIST], [FILE_LIST_SHA256]]);
-    // Someone replaced a file afterwards: pins to the list must fail on that file, not follow it.
-    kit.assets.set("kit.tar", `sha256:${OLD}`);
-    await kit.add();
-    expect(kit.uploads).toHaveLength(2);
-    const cut = version({ "kit.tar": NEW, [FILE_LIST]: OLD });
-    await cut.add();
-    expect(cut.texts.get(FILE_LIST)).toBe(`${NEW}  kit.tar\n`);
-    expect(cut.assets.has(FILE_LIST_SHA256)).toBe(true);
+  test("the register names each consumer's release once, and only releases this repository publishes", async () => {
+    const consumers = await loadConsumers(), known = new Set([...ROLLING_RELEASES.map(({ name }) => name), ...Object.keys(MANUAL_RELEASES)]);
+    expect(consumers.filter(({ release }) => !known.has(release))).toEqual([]);
+    const pairs = consumers.map(({ repo, release }) => `${repo} ${release}`);
+    expect(pairs).toEqual([...new Set(pairs)]);
   });
 
   test("the Renovate preset reads pins of a tar and of a file list", () => {
     const [manager] = JSON.parse(readFileSync("renovate/asset-releases.json", "utf8")).customManagers;
     const base = "https://github.com/moritzbrantner/asset-tooling/releases/download";
     const shared = "https://github.com/moenarch-games/kit-nature/releases/download", packageName = "moritzbrantner/asset-tooling";
-    const tar = { release: "kit", tarUrl: `${base}/kit-v7/kit.tar`, tarSha256: OLD }, files = { release: "loose-kit", filesUrl: `${base}/loose-kit-v10/${FILE_LIST}`, filesSha256: NEW };
+    const tar = { release: "kit", tarUrl: `${base}/kit-v7/kit.tar`, tarSha256: OLD }, files = { release: "loose-kit", filesUrl: `${base}/loose-kit-v10/SHA256SUMS`, filesSha256: NEW };
     const read = (pins: unknown) => {
       const text = JSON.stringify(pins, null, 2);
       return (manager.matchStrings as string[]).flatMap((match) => [...text.matchAll(new RegExp(match, "g"))].map(({ groups }) => ({ ...groups })));
@@ -383,7 +316,6 @@ describe("publish-release", () => {
     expect(read([{ ...tar, tarUrl: `${shared}/kit-v7/kit.tar` }]).map((found) => found.packageName)).toEqual(["moenarch-games/kit-nature"]);
     expect(read([{ ...tar, tarUrl: `${shared.replace("kit-nature", "other")}/kit-v7/kit.tar` }])).toEqual([]);
     // Not the rolling release, whose files change, and not a file other than the list.
-    expect(read([{ ...files, filesUrl: `${base}/loose-kit/${FILE_LIST}` }, { ...files, filesUrl: `${base}/loose-kit-v10/a.bin` }])).toEqual([]);
-    expect(pinnedVersion("loose-kit", JSON.stringify([tar, files]))).toBe("loose-kit-v10");
+    expect(read([{ ...files, filesUrl: `${base}/loose-kit/SHA256SUMS` }, { ...files, filesUrl: `${base}/loose-kit-v10/a.bin` }])).toEqual([]);
   });
 });

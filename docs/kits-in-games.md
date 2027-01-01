@@ -103,7 +103,7 @@ A game that loads single files pins the build's list of them instead, and may na
 ```
 
 - **Fetching.** `scripts/fetch-kits.sh` is [`consumers/fetch-kits.sh`](../consumers/fetch-kits.sh) of this repository, copied as it is; a change to it is made here and copied again. It checks every download against its pin and puts a kit into `target/kits/<release>`: a tar unpacked, with the tar beside it as `kit.tar` for a page, which reads a kit in one request. `"into"` in a pin names another folder, from the repository's root, for a page that serves the files from its own. A kit that is there and whole is left alone, so a build can run the script every time; CI runs it as one step.
-- **Following.** The game's `renovate.json` extends `github>moritzbrantner/asset-tooling//renovate/asset-releases`. Renovate then moves a pin to each new `<release>-v<N>` and merges when the game's CI is green ([how the versions are made](../README.md#following-a-release-with-renovate)). So a game gets a new build soon after it is published, and never one that breaks it.
+- **Following.** The game's `renovate.json` extends `github>moritzbrantner/asset-tooling//renovate/asset-releases`. Renovate finds the newer `<release>-v<N>`, reads its checksum from the `.tar.sha256` or `SHA256SUMS.sha256` there, moves the pin and merges when the game's CI is green. It finds a pin only with the keys in the order above. So a game gets a new build soon after it is published, and never one that breaks it.
 - **No moving release.** A game does not read `<name>` itself, with or without a checksum: its builds would change, or stop, when the kit is published.
 - A game keeps no copy of a kit's descriptor or of its `export.ref.json`. Whatever it reads comes out of the fetched kit.
 
@@ -143,7 +143,7 @@ The recipe is the kit. Every editor writes a file that the kit's build reads, an
 
 1. The script names the files of the release in `files` of `runGameKit`: the archive, its `.sha256`, `export.ref.json` and the descriptor. They land in `assets/kits/<name>`, which Git ignores there.
 2. Merge the recipe, then run `../asset-tooling/scripts/publish-kit.sh <name>` on `main` there. It makes `<name>-v<N>`, which never changes, and puts the same files into `<name>`, the newest build under one address.
-3. A game pins `<name>-v<N>`, and [Renovate moves the pin](../README.md#following-a-release-with-renovate). A game that reads `<name>` without a pin gets the new build at once: look at the change there first.
+3. A game pins `<name>-v<N>`, and [Renovate moves the pin](#a-game-that-uses-a-shared-kit). A game that reads `<name>` without a pin gets the new build at once: look at the change there first.
 
 ## Moving a kit out of this repository
 

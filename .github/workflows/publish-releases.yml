@@ -171,7 +171,7 @@ jobs:
           path: ${{ runner.temp }}/studio-previous/previous.json
           if-no-files-found: error
           retention-days: 7
-      - name: Check consumers and publish
+      - name: Publish
         if: steps.runner.outputs.handed != 'true'
         env:
           RELEASE: ${{ matrix.release }}
@@ -179,7 +179,7 @@ jobs:
         run: |
           set -o pipefail
           bun scripts/publish-release.ts publish "$RELEASE" "$OUT" 2>&1 | tee "$RUNNER_TEMP/publish.log"
-      # When a pinned consumer blocks the publish, the exact build is kept for scripts/prepare-release.ts.
+      # A build over its budget, or one whose upload failed, is kept to look at.
       - name: Keep the refused build
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
