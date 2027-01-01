@@ -6,6 +6,7 @@
 # It takes the files that the kit's script wrote to assets/kits/<name>. They become a release of their own, <name>-v<N>,
 # which never changes, and replace those of <name>, the newest build under one address. Renovate moves the pins of games
 # from one <name>-v<N> to the next (renovate/asset-releases.json). A build that <name>-v<N> already holds adds nothing.
+# What is new or changed goes to the owner's Production Studio (docs/production-studio-submission.md).
 set -euo pipefail
 name="${1:?usage: publish-kit.sh <name>}"
 built="$PWD/assets/kits/$name"
@@ -44,8 +45,13 @@ else
   # The checksum of the list comes last: Renovate moves no pin to a version that is still being filled.
   gh release upload "$version" "$work/SHA256SUMS" --repo "$repository"
   gh release upload "$version" "$work/SHA256SUMS.sha256" --repo "$repository"
+  review=1
 fi
 gh release view "$name" --repo "$repository" --json tagName >/dev/null 2>&1 ||
   gh release create "$name" --repo "$repository" --latest=false --title "$name" \
     --notes "The newest build of \`$name\`, replaced in place; \`$name-v<N>\` are the builds that stay. Guide: https://github.com/$repository/blob/main/kits/$name.md"
 upload "$name"
+
+# The studio's token is a secret of asset-tooling, so a workflow there hands the build in.
+[[ -z "${review:-}" ]] || gh workflow run production-studio-kit.yml --repo moritzbrantner/asset-tooling \
+  -f repository="$repository" -f release="$name" -f against="${newest:+$name-v$newest}"
