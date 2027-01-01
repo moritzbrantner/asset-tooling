@@ -7,13 +7,15 @@
 //       release has none yet.
 //   bun scripts/production-studio-submit.ts submit <release> [--previous <file>] [--bundle <dir>] [--entries <list>]
 //       [--work <dir>] [--summary <file>] [--github-ref <owner/repo#n>] [--dry-run]
+//       [--repository <owner/repo> [--against <release>-v<N>]]
 //       Compares the published bundle (or --bundle, a build output holding the tar and descriptor.json) with
 //       --previous, builds a production-candidate-v1 (docs/production-candidates.md) for each new or changed entry
 //       with the release's facets (review/production-studio/releases.json), verifies it and submits it: a new task
 //       for a new asset, a revision (`based_on`) of the asset's task for a changed one, nothing when the task's latest
 //       revision already holds the same bytes. --entries `*` takes every entry, or a comma-separated list of logical
-//       asset IDs, whether changed or not (a manual dispatch). --dry-run builds and verifies, reads the studio when a
-//       token is set, and uploads nothing.
+//       asset IDs, whether changed or not (a manual dispatch). A kit that another repository publishes
+//       (scripts/publish-kit.sh) names it with --repository, and its build before this one with --against.
+//       --dry-run builds and verifies, reads the studio when a token is set, and uploads nothing.
 //   bun scripts/production-studio-submit.ts submit-candidates <dir or candidate.json>... [--summary <file>] [--github-ref <owner/repo#n>]
 //       [--dry-run]
 //       Submits candidate directories a producer already built (e.g. review/ranger-lod-parts/*, #907) the same way:
@@ -643,17 +645,30 @@ function run(command: string, args: string[], options: { allowFailure?: boolean 
   return { ok: result.status === 0, stdout: result.stdout };
 }
 
-function liveTarName(release: string): string | undefined {
-  const result = run("gh", ["release", "view", release, "--repo", TOOLING_REPO, "--json", "assets", "--jq", ".assets[].name"], { allowFailure: true });
+function liveTarName(release: string, repository = TOOLING_REPO): string | undefined {
+  const result = run("gh", ["release", "view", release, "--repo", repository, "--json", "assets", "--jq", ".assets[].name"], { allowFailure: true });
   return result.ok ? result.stdout.split("\n").find((name) => name.endsWith(".tar")) : undefined;
 }
 
 /** Download the live release's tar and descriptor into `dir`; returns the tar's file name. */
-function downloadLive(release: string, dir: string): string {
-  const tar = liveTarName(release);
+function downloadLive(release: string, dir: string, repository = TOOLING_REPO): string {
+  const tar = liveTarName(release, repository);
   if (!tar) throw new Error(`${release}: the live release holds no .tar`);
-  run("gh", ["release", "download", release, "--repo", TOOLING_REPO, "--pattern", tar, "--pattern", "descriptor.json", "--dir", dir, "--clobber"], { allowFailure: true });
+  run("gh", ["release", "download", release, "--repo", repository, "--pattern", tar, "--pattern", "descriptor.json", "--dir", dir, "--clobber"], { allowFailure: true });
   return tar;
+}
+
+/** The bundle manifest in the tar of `release`; undefined when the release does not exist or holds no tar. */
+async function releasedManifest(release: string, repository = TOOLING_REPO): Promise<string | undefined> {
+  const tar = liveTarName(release, repository);
+  if (!tar) return undefined;
+  const work = await mkdtemp(path.join(tmpdir(), `manifest-${release}-`));
+  try {
+    run("gh", ["release", "download", release, "--repo", repository, "--pattern", tar, "--dir", work]);
+    return run("tar", ["-xOf", path.join(work, tar), "manifest.json"]).stdout;
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
 }
 
 async function keepPrevious(release: string, file: string): Promise<number> {
@@ -665,20 +680,10 @@ async function keepPrevious(release: string, file: string): Promise<number> {
     console.log(`${release}: not reviewed in the studio (${profile.unsupported}); kept no live entries in ${file}`);
     return 0;
   }
-  const work = await mkdtemp(path.join(tmpdir(), `previous-${release}-`));
-  try {
-    const tar = liveTarName(release);
-    let manifest = "{}";
-    if (tar) {
-      run("gh", ["release", "download", release, "--repo", TOOLING_REPO, "--pattern", tar, "--dir", work]);
-      manifest = run("tar", ["-xOf", path.join(work, tar), "manifest.json"]).stdout;
-    }
-    await writeFile(file, manifest);
-    console.log(`${release}: kept the live bundle manifest (${tar ?? "no live tar"}) in ${file}`);
-    return 0;
-  } finally {
-    await rm(work, { recursive: true, force: true });
-  }
+  const manifest = await releasedManifest(release);
+  await writeFile(file, manifest ?? "{}");
+  console.log(`${release}: kept the live bundle manifest${manifest ? "" : " (no live tar)"} in ${file}`);
+  return 0;
 }
 
 type Outcome = { id: string; status: string; result: string; detail: string };
@@ -806,7 +811,7 @@ export async function submitCandidates(paths: string[], options: CandidatesOptio
   return failures ? 1 : 0;
 }
 
-type SubmitOptions = { previous?: string; bundle?: string; entries: "changed" | "*" | string[]; work?: string; summary?: string; githubRef?: string; dryRun: boolean };
+type SubmitOptions = { previous?: string; bundle?: string; entries: "changed" | "*" | string[]; work?: string; summary?: string; githubRef?: string; repository?: string; against?: string; dryRun: boolean };
 
 async function submit(release: string, options: SubmitOptions): Promise<number> {
   const profiles = await readProfiles();
@@ -828,14 +833,17 @@ async function submit(release: string, options: SubmitOptions): Promise<number> 
     tar = names[0]!;
   } else {
     await mkdir(bundleSource, { recursive: true });
-    tar = downloadLive(release, bundleSource);
+    tar = downloadLive(release, bundleSource, options.repository);
   }
   const bundleDir = path.join(work, "bundle");
   await rm(bundleDir, { recursive: true, force: true });
   await mkdir(bundleDir, { recursive: true });
   run("tar", ["-xf", path.join(bundleSource, tar), "-C", bundleDir]);
   const current = JSON.parse(await readFile(path.join(bundleDir, "manifest.json"), "utf8")) as BundleManifest;
-  const previous = options.previous ? (JSON.parse(await readFile(options.previous, "utf8")) as BundleManifest) : {};
+  const before = options.previous ? await readFile(options.previous, "utf8") : options.against ? await releasedManifest(options.against, options.repository) : "{}";
+  // Without them every entry would look new.
+  if (before === undefined) throw new Error(`${options.against}: no entries to compare with`);
+  const previous = JSON.parse(before) as BundleManifest;
   const descriptor = await readFile(path.join(bundleSource, "descriptor.json"), "utf8").then(JSON.parse).catch(() => null);
 
   const { changes, removed } = changedAssets(previous, current, options.entries);
@@ -877,11 +885,11 @@ export function parseSubmit(args: string[]): SubmitOptions {
   for (let i = 0; i < args.length; i += 1) {
     const flag = args[i]!;
     if (flag === "--dry-run") options.dryRun = true;
-    else if (["--previous", "--bundle", "--work", "--summary", "--entries", "--github-ref"].includes(flag) && args[i + 1] !== undefined) {
+    else if (["--previous", "--bundle", "--work", "--summary", "--entries", "--github-ref", "--repository", "--against"].includes(flag) && args[i + 1] !== undefined) {
       const value = args[++i]!;
       if (flag === "--entries") options.entries = value.trim() === "" ? "changed" : value.trim() === "*" ? "*" : value.split(",").map((id) => id.trim()).filter(Boolean);
       else if (flag === "--github-ref") options.githubRef = githubRefArgument(value);
-      else options[flag.slice(2) as "previous" | "bundle" | "work" | "summary"] = value;
+      else options[flag.slice(2) as "previous" | "bundle" | "work" | "summary" | "repository" | "against"] = value;
     } else throw new Error(`unknown argument '${flag}'`);
   }
   return options;
@@ -914,7 +922,7 @@ async function main(args: string[]): Promise<number> {
     const { paths, options } = parseSubmitCandidates(args.slice(1));
     if (paths.length) return submitCandidates(paths, options);
   }
-  console.error("Usage: bun scripts/production-studio-submit.ts previous <release> <file> | submit <release> [--previous <file>] [--bundle <dir>] [--entries '*'|<id,...>] [--work <dir>] [--summary <file>] [--github-ref <owner/repo#n>] [--dry-run] | submit-candidates <candidate dir or candidate.json>... [--summary <file>] [--github-ref <owner/repo#n>] [--dry-run]");
+  console.error("Usage: bun scripts/production-studio-submit.ts previous <release> <file> | submit <release> [--previous <file>] [--bundle <dir>] [--entries '*'|<id,...>] [--work <dir>] [--summary <file>] [--github-ref <owner/repo#n>] [--repository <owner/repo> [--against <release>-v<N>]] [--dry-run] | submit-candidates <candidate dir or candidate.json>... [--summary <file>] [--github-ref <owner/repo#n>] [--dry-run]");
   return 2;
 }
 

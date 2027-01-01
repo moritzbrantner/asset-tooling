@@ -401,6 +401,8 @@ test("--github-ref takes owner/repository#number on both commands (mmorpg#1669)"
   assert.equal(parseSubmit(["--entries", "*", "--github-ref", "moritzbrantner/asset-tooling#947"]).githubRef, "moritzbrantner/asset-tooling#947");
   assert.equal(parseSubmit(["--github-ref", ""]).githubRef, undefined);
   assert.equal(parseSubmit([]).githubRef, undefined);
+  const kit = parseSubmit(["--repository", "moenarch-games/kit-nature", "--against", "ivy-v1", "--entries", ""]);
+  assert.deepEqual([kit.repository, kit.against, kit.entries], ["moenarch-games/kit-nature", "ivy-v1", "changed"]);
   const { paths, options } = parseSubmitCandidates(["a/candidate.json", "--github-ref", "moenarch-games/mmorpg#1669", "b", "--dry-run"]);
   assert.deepEqual(paths, ["a/candidate.json", "b"]);
   assert.deepEqual(options, { dryRun: true, githubRef: "moenarch-games/mmorpg#1669" });
