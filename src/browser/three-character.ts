@@ -17,11 +17,12 @@ export function characterAsset(gltf: GLTF, animations: AnimationClip[] = gltf.an
     clips: animations.map((clip, index) => ({ index, name: authoredName(gltf, clip), duration: clip.duration })),
     createInstance() {
       const root = cloneSkinned(gltf.scene);
-      // GLTFLoader binds tracks of unnamed nodes by uuid; give the clone's unnamed nodes the source uuids.
+      // GLTFLoader binds the tracks of an unnamed node by its uuid, which a clone does not keep. The clone's node takes it as
+      // its name, which a track finds too.
       const sources: Object3D[] = [];
       gltf.scene.traverse((node) => { sources.push(node); });
       let position = 0;
-      root.traverse((node) => { const source = sources[position++]; if (source && !source.name) node.uuid = source.uuid; });
+      root.traverse((node) => { const source = sources[position++]; if (source && !source.name) node.name = source.uuid; });
       const mixer = new AnimationMixer(root);
       const actions = new Map<AnimationClip, AnimationAction>();
       let current: AnimationAction | null = null;
