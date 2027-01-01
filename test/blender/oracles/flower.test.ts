@@ -35,6 +35,8 @@ const MEASURES = [
   "triangles", "bladeTriangles", "stemTriangles",
 ];
 const GAPS: KnownGap[] = [];
+/** Detail 0.5 has to keep the shape for at most this share of the oracle's triangles. */
+const LIGHT = 0.55;
 
 const once = <T>(make: () => Promise<T>) => { let made: Promise<T> | undefined; return () => (made ??= make()); };
 const work = once(() => mkdtemp(path.join(os.tmpdir(), "flower-test-")));
@@ -120,7 +122,7 @@ test("every setting does what it names", { skip: skip || oracleMissing, timeout:
   // As Infinigen builds it: a petal of 5 faces along by 16 across, a centre of 8 rings of 8, grains of 6 sides in 6 parts.
   // Counted on wrinkled petals: an unwrinkled petal's sides fall on one point each, and the measure drops such triangles.
   assert.deepEqual([m("wrinkled").bladeTriangles, m("wrinkled").stalkTriangles, m("wrinkled").stemTriangles], [160, 80, 112], "Detail 1");
-  assert.deepEqual([m("coarse").bladeTriangles, m("coarse").stalkTriangles, m("coarse").stemTriangles], [48, 20, 24], "Detail 0.5");
+  assert.deepEqual([m("coarse").bladeTriangles, m("coarse").stalkTriangles, m("coarse").stemTriangles], [96, 20, 112], "Detail 0.5");
   assert.deepEqual([m("fine").bladeTriangles, m("fine").stalkTriangles, m("fine").stemTriangles], [640, 308, 480], "Detail 2");
   near(m("coarse").length / m("wrinkled").length, 1, 0.02, "Detail keeps a petal's length");
   // Variety 0 leaves the proportions to the settings, whatever the seed; Variety 1 lets the seed move them.
@@ -130,7 +132,7 @@ test("every setting does what it names", { skip: skip || oracleMissing, timeout:
   more(moved.length, 2, `Variety 1: two seeds differ by more than 2 % in ${moved}`);
 }));
 
-test("flower heads are as Infinigen's own, triangle for triangle", { skip: skip || oracleMissing, timeout: TIMEOUT }, warm(async (t) => {
+test("flower heads are as Infinigen's own, at full Detail triangle for triangle and at half for about half of them", { skip: skip || oracleMissing, timeout: TIMEOUT }, warm(async (t) => {
   const directory = await work();
   const jobs = Array.from({ length: ORACLES }, (_, i) => ({ name: `oracle-${i}`, source: "flower" as const, seed: ORACLE_SEED + i }));
   const drawn = await runOracle(directory, jobs);
@@ -139,7 +141,7 @@ test("flower heads are as Infinigen's own, triangle for triangle", { skip: skip 
   const measured = {
     ...await measurePlants(directory, [...jobs.map(({ name }) => ({ name, mesh: path.join(directory, `${name}.npz`), ...ORACLE_PARTS })), { name: "ball-0", control: "ball", parts: {}, ...LAYOUT }]),
     // What must not pass besides the ball: a bare centre, twice the petals, and every flower alike.
-    ...await grown({ ...set("ours", SEEDS, {}), ...set("bare", 6, { Petals: 0 }), ...set("twice", 12, { Petals: 48 }), ...set("alike", 12, { Variety: 0 }) }),
+    ...await grown({ ...set("ours", SEEDS, {}), ...set("light", SEEDS, { Detail: 0.5 }), ...set("bare", 6, { Petals: 0 }), ...set("twice", 12, { Petals: 48 }), ...set("alike", 12, { Variety: 0 }) }),
   };
   const of = (label: string) => Object.entries(measured).filter(([name]) => name.startsWith(`${label}-`))
     .sort(([a], [b]) => Number(a.split("-")[1]) - Number(b.split("-")[1])).map(([, value]) => value) as Measured[];
@@ -154,13 +156,18 @@ test("flower heads are as Infinigen's own, triangle for triangle", { skip: skip 
   }
 
   const judge = judgeAgainst(of("oracle"), 1, SEEDS, MEASURES);
-  const sets = Object.fromEntries(["ours", "bare", "ball", "twice", "alike"].map((label) => [label, judge(of(label))]));
+  const sets = Object.fromEntries(["ours", "light", "bare", "ball", "twice", "alike"].map((label) => [label, judge(of(label))]));
   const average = (label: string, name: string) => mean(of(label).map(({ metrics }) => metrics[name]!));
   for (const [i, { name, value, limit }] of sets.ours!.entries()) {
     t.diagnostic(`${name}: oracle ${average("oracle", name).toPrecision(4)}, ours ${average("ours", name).toPrecision(4)}; off by ${value.toFixed(2)}, limit ${limit.toFixed(2)}; `
-      + ["bare", "ball", "twice", "alike"].map((label) => `${label} ${sets[label]![i]!.value.toFixed(2)}`).join(", "));
+      + ["light", "bare", "ball", "twice", "alike"].map((label) => `${label} ${sets[label]![i]!.value.toFixed(2)}`).join(", "));
   }
   assert.deepEqual(parityProblems(sets.ours!, GAPS), []);
+  // At half the Detail the shape has to hold; its triangles are what it is for.
+  assert.deepEqual(parityProblems(sets.light!.filter(({ name }) => !name.toLowerCase().includes("triangles")), GAPS), []);
+  const share = average("light", "triangles") / average("oracle", "triangles");
+  t.diagnostic(`at Detail 0.5 ${average("light", "triangles").toFixed(0)} triangles, ${(share * 100).toFixed(0)} % of the oracle's`);
+  assert.ok(share < LIGHT, `Detail 0.5 takes ${share} of the oracle's triangles`);
 
   const missed = (label: string) => sets[label]!.filter(({ value, limit }) => value > limit).map(({ name }) => name);
   for (const [label, expected] of Object.entries({

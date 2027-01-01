@@ -129,6 +129,9 @@ LENS = .05  # the centre is a ball squashed to this share of its height
 # As Infinigen builds it, which Detail 1 gives: a petal of 5 faces along by 16 across, a centre of 8 rings of 8 faces,
 # grains of 6 sides in 6 parts.
 PETAL_ALONG, PETAL_ACROSS, CENTRE_RINGS, GRAIN_SIDES, CURVE_PARTS = 5, 16, 8, 6, 8
+# Two counts stay whole down to this Detail and only fall below it. The noise that creases a petal has eight waves across
+# it, which 16 faces just carry. And the petals stand round a centre of 8 sides: one of 4 leaves holes between them and it.
+KEPT = .5
 (F_S_RADIUS, F_S_CENTRE, F_S_GRAIN, F_S_OUTER, F_S_INNER, F_S_WRINKLE, F_S_ROLL, F_S_GRAINS, F_S_PETALS, F_S_TOP, F_S_CURL) = (*range(0, 32, 4), 32, 40, 48)
 
 # How far over the ground a leaf rests with Foot on Ground, in metres at Scale 1: in the ground's own plane it would
@@ -387,7 +390,7 @@ def flower(c, materials):
         ("Ruffle", "Metres by which the petals are pushed out of place, each point by up to half of it.", RUFFLE, 0, 1),
         ("Grains", "Grains that stand on the centre, per square metre of its surface. 0 leaves it bare.", GRAINS, 0, 1000000),
         ("Grain Size", "Metres, a grain's radius. A grain is ten of them long.", middle(F_GRAIN), .0001, .1),
-        ("Detail", "How finely it is built: 1 as Infinigen builds it, with 5 faces along a petal and 16 across. Less takes fewer triangles, more takes more.", 1, .05, 4),
+        ("Detail", "How finely it is built: 1 as Infinigen builds it, with 5 faces along a petal and 16 across. 0.5 keeps the shape for about half of the triangles: a petal keeps its faces across, which its creases need. Less takes fewer, more takes more.", 1, .05, 4),
     ]:
         c.socket(tree, name, "INPUT", "NodeSocketFloat", description, default, low, high)
     c.socket(tree, "Mesh", "OUTPUT", "NodeSocketGeometry", "The flower head, its centre over the origin and its lowest point on the ground. The material slots are " + " and ".join(FLOWER_SLOTS) + " (the grains are Centre). The petals have the UV map " + UV + ", across a petal's width and from its foot to its tip.")
@@ -419,7 +422,9 @@ def flower(c, materials):
     wrinkle, grain = value("Wrinkle") * vary(F_WRINKLE, F_S_WRINKLE), value("Grain Size") * vary(F_GRAIN, F_S_GRAIN)
 
     # One petal, from its foot at the origin along +Y, and one for every place round the centre.
-    one = paint(b, petal(c, b, b.max(1, near(PETAL_ALONG * detail)), b.max(1, near(PETAL_ACROSS / 2 * detail)) * 2, foot, b.max(0, top - foot), long, curl, wrinkle), materials["Flower Petal"])
+    kept = b.max(detail, b.min(1, detail / KEPT))
+    across = b.max(1, near(PETAL_ACROSS / 2 * kept)) * 2
+    one = paint(b, petal(c, b, b.max(1, near(PETAL_ALONG * detail)), across, foot, b.max(0, top - foot), long, curl, wrinkle), materials["Flower Petal"])
     places = b.add("GeometryNodePoints")
     b.feed(places.inputs["Count"], count)
     number = b.index()
@@ -438,7 +443,7 @@ def flower(c, materials):
     b.feed(pushed.inputs["Offset"], (c.V(b, noise(b, b.position(), "3D", 3.73, 5.41, -1).outputs["Color"]) - b.xyz(.5, .5, .5)) * value("Ruffle"))
 
     # The centre, and the grains that stand on it wherever they fall, on its underside too.
-    disc = lens(c, b, b.max(3, near(CENTRE_RINGS * detail)), centre)
+    disc = lens(c, b, b.max(3, near(CENTRE_RINGS * kept)), centre)
     spots = b.add("GeometryNodeDistributePointsOnFaces", distribute_method="RANDOM")
     b.feed(spots.inputs["Mesh"], disc)
     b.feed(spots.inputs["Density"], value("Grains"))
@@ -449,10 +454,13 @@ def flower(c, materials):
     b.feed(path.inputs["Middle"], b.xyz(grain * (GRAIN_LONG / 2), 0, 0))
     b.feed(path.inputs["End"], b.xyz(grain * GRAIN_LONG, 0, 0))
     along = b.index() / b.max(1, near(GRAIN_SIDES * detail))
+    # A grain of fewer sides has its corners further out, so that its cross-section keeps the area it has with all six.
+    sides = b.max(3, near(GRAIN_SIDES * detail))
+    corner = b.either(b.gt(GRAIN_SIDES - .5, sides), b.sqrt(GRAIN_SIDES * math.sin(math.tau / GRAIN_SIDES) / (sides * b.sin(math.tau / sides))), 1)
     standing = b.add("GeometryNodeInstanceOnPoints")
     b.feed(standing.inputs["Points"], spots.outputs["Points"])
     # A grain has its slot before it is set out: instances without one would bring an empty slot along.
-    b.feed(standing.inputs["Instance"], paint(b, tube(c, b, path.outputs["Curve"], b.max(3, near(GRAIN_SIDES * detail)), grain, curve(c, b, along, GRAIN_SHAPE) * 3), materials["Flower Centre"]))
+    b.feed(standing.inputs["Instance"], paint(b, tube(c, b, path.outputs["Curve"], sides, grain * corner, curve(c, b, along, GRAIN_SHAPE) * 3), materials["Flower Centre"]))
     standing.inputs["Rotation"].default_value = GRAIN_TURN
     # A grain's length follows a noise over where it stands. Infinigen's flowers all read the same noise at the same place.
     spread = c.F(b, noise(b, b.position(), "4D", 2.41, 2, 0, w=13.8).outputs["Fac"])
