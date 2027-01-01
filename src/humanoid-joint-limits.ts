@@ -260,7 +260,7 @@ export function clipPose(joints: ReadonlyMap<string, { parent: string | null; ro
 }
 
 /** The closest two segments `a`-`b` and `c`-`d` come. */
-function segmentsDistance(a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
+export function segmentsDistance(a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
   const sub = (x: Vec3, y: Vec3): Vec3 => [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
   const dot = (x: Vec3, y: Vec3) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
   const u = sub(b, a), w = sub(d, c), r = sub(a, c);
@@ -319,8 +319,13 @@ const TURN_COST = 0.001;
 /** What a degree away from the clip's own pose costs against a degree of excess. */
 const AWAY_COST = 0.002;
 
+/** A limb that turns further than this (degrees) between two keys, beyond what the clip does, jumps. In a clip of many still keys a slightly better pose would pay for that, so each degree more counts as this many squared ones. */
+const JUMP_DEGREES = 45, JUMP_COST = 2000;
+
 const wrapDegrees = (degrees: number) => ((((degrees + 180) % 360) + 360) % 360) - 180;
 const cellAngle = (cell: number) => wrapDegrees(cell * GRID_DEGREES);
+/** What a turn between two keys counts against `turnCost`. */
+const turnSquares = (degrees: number) => degrees ** 2 + JUMP_COST * Math.max(0, Math.abs(degrees) - JUMP_DEGREES);
 
 /** One key of a limb: its local rotations, the seconds since the key before, and what a pose costs beyond the joints' limits (the trunk, #988). */
 export type LimbKey = { q: readonly [Quat, Quat, Quat]; seconds?: number; clearance?: (posed: readonly [Quat, Quat, Quat]) => number };
@@ -335,7 +340,17 @@ export type LimbKey = { q: readonly [Quat, Quat, Quat]; seconds?: number; cleara
  * Two steps: the cheapest path through a grid of the swing and the two twists (each joint's excess depends on two of the
  * three, so a key's grid is three small tables), then each key refined between its neighbours.
  */
-export function solveLimbPath(limb: Limb, keys: readonly LimbKey[], { closed = false, turnCost = TURN_COST }: { closed?: boolean; turnCost?: number } = {}): LimbAngles[] {
+export function solveLimbPath(limb: Limb, keys: readonly LimbKey[], options: { closed?: boolean; turnCost?: number } = {}): LimbAngles[] {
+  const rolls = limb.end.keep ? Array.from({ length: CELLS }, (_, cell) => cellAngle(cell)).sort((a, b) => Math.abs(a) - Math.abs(b)) : [0];
+  const free = solveWithRolls(limb, keys, rolls, options);
+  if (rolls.length === 1 || free.jump === 0) return free.path;
+  // The grid leaves the roll out, so a hand can find itself turned half round from one key to the next: try each half alone.
+  return [free, ...[(roll: number) => Math.abs(roll) <= 90, (roll: number) => Math.abs(roll) >= 90].map((half) => solveWithRolls(limb, keys, rolls.filter(half), options))]
+    .reduce((best, other) => (other.cost < best.cost ? other : best)).path;
+}
+
+/** `solveLimbPath` with the hand's first roll one of `rolls`; `jump` counts the degrees its joints jump further than the clip's own, and `cost` includes them. */
+function solveWithRolls(limb: Limb, keys: readonly LimbKey[], rolls: readonly number[], { closed = false, turnCost = TURN_COST }: { closed?: boolean; turnCost?: number }): { path: LimbAngles[]; cost: number; jump: number } {
   const count = closed ? keys.length - 1 : keys.length, size = CELLS ** 3;
   const at = (key: number) => keys[key % count]!;
   const spring = (key: number) => turnCost / Math.max(0.25, 30 * (keys[closed && key % count === 0 ? count : key % count]!.seconds ?? 1 / 30));
@@ -347,7 +362,6 @@ export function solveLimbPath(limb: Limb, keys: readonly LimbKey[], { closed = f
   const away = (angles: LimbAngles) => AWAY_COST * (Math.abs(angles[0]) + Math.abs(angles[1]) + Math.abs(angles[2])) + ROLL_COST * Math.abs(angles[3]);
 
   // Per key, the cost of every cell [swing][upper twist][lower twist].
-  const rolls = limb.end.keep ? Array.from({ length: CELLS }, (_, cell) => cellAngle(cell)).sort((a, b) => Math.abs(a) - Math.abs(b)) : [0];
   const turned = Array.from({ length: CELLS }, (_, cell) => aboutY(cellAngle(cell))), back = turned.map(conj), rolled = rolls.map((roll) => (limb.end.keep ? aboutAxis(limb.end.keep, roll) : aboutY(0)));
   const grids = Array.from({ length: count }, (_, key) => {
     const { q, clearance } = at(key), grid = new Float64Array(size);
@@ -376,7 +390,7 @@ export function solveLimbPath(limb: Limb, keys: readonly LimbKey[], { closed = f
   });
 
   // The cheapest way to each cell. A loop is gone through three times and the middle one kept, whose ends know both sides.
-  const turns = Float64Array.from({ length: CELLS }, (_, cell) => cellAngle(cell) ** 2);
+  const turns = Float64Array.from({ length: CELLS }, (_, cell) => turnSquares(cellAngle(cell)));
   const line = new Float64Array(2 * CELLS), length = closed ? 3 * count : count, reached: Float64Array[] = [grids[0]!];
   for (let key = 1; key < length; key += 1) {
     const cost = spring(key);
@@ -416,7 +430,7 @@ export function solveLimbPath(limb: Limb, keys: readonly LimbKey[], { closed = f
     const before = path[key - 1]?.[3] ?? 0;
     let best: LimbAngles = [psi, theta, tau, 0], least = Infinity;
     for (const roll of rolls) {
-      const angles: LimbAngles = [psi, theta, tau, roll], value = excessOf(key, reposeLimb(limb, at(key).q, angles)) + away(angles) + spring(key) * wrapDegrees(roll - before) ** 2;
+      const angles: LimbAngles = [psi, theta, tau, roll], value = excessOf(key, reposeLimb(limb, at(key).q, angles)) + away(angles) + (key ? spring(key) * turnSquares(wrapDegrees(roll - before)) : 0);
       if (value < least) { best = angles; least = value; }
     }
     path.push(best);
@@ -454,7 +468,14 @@ export function solveLimbPath(limb: Limb, keys: readonly LimbKey[], { closed = f
       }
     }
   }
-  return closed ? [...path, path[0]!] : path;
+  let cost = 0, jump = 0;
+  for (let key = 0; key < count; key += 1) {
+    cost += excessOf(key, posed[key]!) + away(path[key]!) + turning(key, posed[key]!) / 2;
+    if (!closed && !key) continue;
+    const other = (key + count - 1) % count;
+    for (const [joint, q] of posed[key]!.entries()) jump += Math.max(0, turnDegrees(q, posed[other]![joint]!) - JUMP_DEGREES - turnDegrees(at(key).q[joint]!, at(other).q[joint]!));
+  }
+  return { path: closed ? [...path, path[0]!] : path, cost: cost + turnCost * JUMP_COST * jump, jump };
 }
 
 /** One joint's rotation keys in a clip; `values` are replaced when the joint changes. */

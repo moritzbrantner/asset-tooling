@@ -7,6 +7,7 @@
  * hand socket (`COMBAT_ITEM_CAPSULES`), less the stretch within `GRIP_TOLERANCE` of either hand, where the item is held.
  */
 import type { Animation, Document, Node } from "@gltf-transform/core";
+import { segmentsDistance } from "./humanoid-joint-limits.js";
 
 type Vec3 = [number, number, number];
 type Mat4 = number[];
@@ -304,20 +305,6 @@ export function checkCombatClip(document: Document, entry: CombatClipEntry, sock
   return report;
 }
 
-/** The closest two segments `a`-`b` and `c`-`d` come (clamped closest points). */
-function segmentsDistance(a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
-  const u = sub(b, a), w = sub(d, c), r = sub(a, c);
-  const uu = dot(u, u), ww = dot(w, w), uw = dot(u, w), ur = dot(u, r), wr = dot(w, r);
-  const denominator = uu * ww - uw * uw;
-  let s = denominator > 1e-12 ? Math.max(0, Math.min(1, (uw * wr - ww * ur) / denominator)) : 0;
-  let t = ww > 1e-12 ? (uw * s + wr) / ww : 0;
-  if (t < 0 || t > 1) {
-    t = Math.max(0, Math.min(1, t));
-    s = uu > 1e-12 ? Math.max(0, Math.min(1, (uw * t - ur) / uu)) : 0;
-  }
-  return length(sub([a[0] + u[0] * s, a[1] + u[1] * s, a[2] + u[2] * s], [c[0] + w[0] * t, c[1] + w[1] * t, c[2] + w[2] * t]));
-}
-
 /**
  * #988: how deep the `side` arm of clip `name` reaches into the trunk (`TRUNK_CAPSULES`): at its deepest over the clip,
  * sampled `substeps` times a frame, the upper arm's or forearm's axis less the capsule's radius. The joints the clip does
@@ -341,6 +328,34 @@ export function checkArmClearance(document: Document, name: string, { side = "r"
     }
   });
   return { ...worst!, deepestMeters: round(worst!.deepestMeters), ok: worst!.deepestMeters <= ARM_TRUNK_TOLERANCE };
+}
+
+/** How far the supporting hand's grip may be from the shaft's axis (#988): 3 cm, a shaft's own radius and a little. */
+export const OFF_HAND_TOLERANCE = .03;
+/** How far the supporting hand is off the shaft at its furthest: on a key and when, and between two keys. */
+export type OffHandReport = { worstMeters: number; seconds: number; betweenMeters: number; ok: boolean };
+
+/**
+ * #988: how far clip `name` takes the left hand's grip (`hand_l.staff`) from the shaft of the weapon on `socket`, along the
+ * stretch `range` of it (`offHandHold` in src/ranger-clips.ts). `keys` and `between` say how far it may go: a swing can be
+ * further out than the arm reaches, and where a weapon turns by 50 degrees and more in one frame two arms on straight
+ * ways between the keys part for that moment.
+ */
+export function checkOffHand(document: Document, name: string, sockets: readonly { id: string; joint: string; translation: number[]; rotation: number[] }[],
+  { socket, range, keys = OFF_HAND_TOLERANCE, between = OFF_HAND_TOLERANCE }: { socket: string; range: readonly [number, number]; keys?: number; between?: number },
+  { rate = 30, base = "Idle_Loop", substeps = CLEARANCE_SUBSTEPS }: { rate?: number; base?: string; substeps?: number } = {}): OffHandReport {
+  const animations = document.getRoot().listAnimations(), animation = animations.find((candidate) => candidate.getName() === name);
+  if (!animation) throw new Error(`${name}: no such clip`);
+  const { seconds, worlds } = samplePoses(document, animation, rate * substeps, animations.find((candidate) => candidate.getName() === base));
+  const grip = (id: string) => { const { joint, translation, rotation } = sockets.find((candidate) => candidate.id === id)!; return (joints: Map<string, Mat4>) => multiply(joints.get(joint)!, compose(translation, rotation)); };
+  const weapon = grip(socket), hand = grip("hand_l.staff");
+  let worst = 0, at = 0, apart = 0;
+  worlds.forEach((joints, sample) => {
+    const shaft = weapon(joints), off = segmentDistance(position(hand(joints)), transform(shaft, [0, range[0], 0]), transform(shaft, [0, range[1], 0]));
+    if (sample % substeps) apart = Math.max(apart, off);
+    else if (off > worst) { worst = off; at = seconds[sample]!; }
+  });
+  return { worstMeters: round(worst), seconds: at, betweenMeters: round(apart), ok: worst <= keys && apart <= Math.max(keys, between) };
 }
 
 /** What a check needs from a strike clip's weapon: the item, its socket and the point that strikes, by role family. */
