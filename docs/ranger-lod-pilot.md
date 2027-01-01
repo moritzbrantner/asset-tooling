@@ -89,6 +89,8 @@ bun scripts/build-ranger-lod-parts.ts --body <src>/body --clothing <src>/clothin
 bun scripts/review-ranger-lod-parts.ts --parts review/ranger-lod-parts --work <scratch>
 ```
 
+The committed candidates are kept as they were built: the strike clips and the garment descriptor they came from have since been replaced in their releases, and the joint limits changed (#1501). The test checks them against their manifests. To submit one again, build it again first.
+
 The manifests are the cache key. The build does nothing when every part's directory already holds a candidate that verifies and was built from the same source SHA-256s, profile, configuration, recipe SHA-256s and processor versions (`--force` rebuilds anyway). A garment's sources include the body's, because its layering evidence is measured over the body's levels; the body's include no garment. The review renders only when some part's level GLBs, or the body candidate's clip libraries, differ from the ones the existing silhouette evidence names.
 
 ## Submitting

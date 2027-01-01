@@ -1,5 +1,5 @@
 // #907: the committed Ranger LOD part candidates (review/ranger-lod-parts, docs/ranger-lod-pilot.md) verify against
-// their manifests and recipes, one per part: the male body and each of the seven Ranger garments, on one shared rig.
+// their manifests, one per part: the male body and each of the seven Ranger garments, on one shared rig.
 // Their levels are index-only: every level carries LOD0's vertices, skins and morph targets unchanged and only fewer
 // triangles, and each garment's layering evidence covers every body level. Needs the candidates' GLBs hydrated from
 // Git LFS; skips on pointers unless ASSET_TOOLING_REQUIRE_HYDRATED_STORAGE=1 (the hosted canonical-storage job).
@@ -39,7 +39,8 @@ const shape = async (file: string) => {
 for (const id of IDS) {
   test(`the Ranger LOD part ${id} verifies and its levels are index-only`, { skip: pointer && "Git LFS payloads are not hydrated" }, async () => {
     const dir = path.join(parts, id);
-    const { manifest } = await verifyProductionCandidate(dir, { repositoryRoot: root });
+    // As recorded, not against today's recipes: the release files they were built from were replaced in place.
+    const { manifest } = await verifyProductionCandidate(dir);
     assert.equal(manifest.logicalAssetId, id);
     assert.deepEqual(manifest.profile.facets, id === IDS[0] ? ["skinned"] : ["modular-equipment", "skinned"]);
     assert.ok(manifest.technicalChecks.every((check) => check.status === "pass"));
