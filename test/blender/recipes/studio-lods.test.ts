@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Matrix4, TorusGeometry, Vector3 } from "three";
 import { Document, NodeIO } from "@gltf-transform/core";
 import { measureFoliageCoverage, thinLeaves, thinTubes } from "../../../scripts/foliage-lods.ts";
-import { buildStudioLods, facesAway, GROUP_PROFILES, groupProfile, materialReduction, packLevel } from "../../../scripts/studio-lods.ts";
+import { buildStudioLods, facesAway, GROUP_PROFILES, groupProfile, materialReduction, onMapsThatFit, packLevel } from "../../../scripts/studio-lods.ts";
 import { listGeometryOperations, runGeometryNodeGroup } from "../../../src/geometry-nodes.ts";
 import { sha256Bytes } from "../../../src/hash.js";
 import { LOD_SILHOUETTE, type LodChain } from "../../../src/kit-lod-policy.js";
@@ -49,6 +49,20 @@ test("an outside tool's group and ours that took over from it have one LOD profi
   assert.equal(groupProfile("Table", "Another Mesh"), "by-materials", "a group's row is for every mesh output it has");
   assert.deepEqual([groupProfile("Tree"), groupProfile("Tree", "Leaves")], ["twigs", "leaves"], "but for one with a row of its own");
   assert.equal(groupProfile("A Group Added Later"), undefined);
+});
+
+test("a far level whose islands do not fit on its map is baked on a larger one, and any other failure stays one", async () => {
+  const tried: number[] = [];
+  const bake = (fits: number) => async (size: number) => {
+    tried.push(size);
+    if (size < fits) throw new Error(`process adapter failed: the islands of Mesh do not fit on a map of ${size} pixels with a margin of 2 between them`);
+    return "baked at " + size;
+  };
+  assert.deepEqual(await onMapsThatFit(64, bake(256)), { size: 256, made: "baked at 256" });
+  assert.deepEqual(tried.splice(0), [64, 128, 256]);
+  assert.deepEqual(await onMapsThatFit(128, bake(64)), { size: 128, made: "baked at 128" });
+  await assert.rejects(onMapsThatFit(64, bake(4096)), /do not fit on a map of 1024 pixels/);
+  await assert.rejects(onMapsThatFit(64, async () => { throw new Error("no surface to bake"); }), /no surface/);
 });
 
 const blender = (!process.env.ASSET_TOOLING_BLENDER || !process.env.BLENDER_TESTS) && "set BLENDER_TESTS and ASSET_TOOLING_BLENDER";

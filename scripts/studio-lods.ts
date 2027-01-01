@@ -528,6 +528,24 @@ export async function writeLevel(dir: string, key: string, variant: string, docu
 
 class CoverageError extends Error {}
 
+const LARGEST_MAP = 1024;
+
+/**
+ * Bake at `size`, or at the next size on which the mesh's UV islands fit. A field of many stones has so many islands that
+ * the gaps between them alone fill a far level's small map. The baker refuses that (#1579); before, such a level kept
+ * islands off its map and showed other stones' texels.
+ */
+export async function onMapsThatFit<Made>(size: number, bake: (size: number) => Promise<Made>): Promise<{ size: number; made: Made }> {
+  for (;;) {
+    try {
+      return { size, made: await bake(size) };
+    } catch (error) {
+      if (!(error instanceof Error) || !/do not fit on a map of \d+ pixels/.test(error.message) || 2 * size > LARGEST_MAP) throw error;
+      size *= 2;
+    }
+  }
+}
+
 // Leaves are loose and small: a card has 2 triangles, a folded one 4, ivy's lobed leaf 11 and a stalk 6. A tree's wood
 // hangs together by the hundred, and a stem has some twenty.
 const LEAF_TRIANGLES = 12;
@@ -593,11 +611,10 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
       // source, never a texture resampled from the previous reduction.
       const reduced = await materialReduction(bytes, ratio * nearShare, true, true);
       const low = (await storeAssetObject(work, { bytes: reduced.glb, kind: "mesh", mediaType: "model/gltf-binary" })).asset;
-      const size = Math.max(64, firstEdge >> levels.length);
-      const result = await bakeLodLevels(work, {
-        jobs: [{ key, level, variant, low, high: source, size }],
-        material: key + "-" + level, workspace: join(work, "bakes"),
-      });
+      const { size, made: result } = await onMapsThatFit(Math.max(64, firstEdge >> levels.length), edge => bakeLodLevels(work, {
+        jobs: [{ key, level, variant, low, high: source, size: edge }],
+        material: key + "-" + level, workspace: join(work, "bakes", String(edge)),
+      }));
       document = result.levels[0]!.document;
       glb = await io.writeBinary(document);
       const material = document.getRoot().listMaterials()[0]!;
