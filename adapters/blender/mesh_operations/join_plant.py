@@ -10,14 +10,21 @@ def run(inputs, values, meshes):
     for socket, obj in meshes.items():
         if not obj.data.materials or not all(obj.data.materials):
             raise ValueError(f"Join Plant: '{socket}' has no material slot, so nothing tells it from the rest of the plant")
-    # An ivy's stalks have the stems' material name, and Blender numbers whichever is read second. They stay a slot of their
-    # own, because the levels of detail tell leaves from wood by the slot, so the slot says whose it is.
+    # An ivy's stalks have the stems' material: the same one where both look alike, or one of that name with Blender's
+    # number behind it. The stalks get a slot of their own, because the levels of detail tell leaves from wood by the slot.
     plain = lambda material: re.sub(r"\.\d{3}$", "", material.name)
     names = {plain(material) for material in wood.data.materials}
-    for material in leaves.data.materials:
-        material.name = f"{plain(material)} (leaves)" if plain(material) in names else plain(material)
+    for slot, material in enumerate(leaves.data.materials):
+        if plain(material) in names:
+            leaves.data.materials[slot] = material.copy()
+            leaves.data.materials[slot].name = f"{plain(material)} (leaves)"
     for material in wood.data.materials:
-        material.name = plain(material)
+        name = plain(material)
+        # The leaves' own of that name has just left its slot, and gives the name up.
+        if name in bpy.data.materials and bpy.data.materials[name] not in wood.data.materials[:]:
+            bpy.data.materials[name].name = f"{name} (left)"
+        if name not in bpy.data.materials:
+            material.name = name
     # Joining goes by a UV map's name: the leaves' picture must stay on the map the wood's bark uses.
     for ours, theirs in zip(wood.data.uv_layers, leaves.data.uv_layers):
         theirs.name = ours.name
