@@ -5,7 +5,7 @@ This is the build recipe for the first clothed, skinned humanoid of [#110](https
 - The clips are retargeted with 3d-lab's `three_d_animation::retarget` and an explicit semantic bone map.
 - The walk is in place.
 - The conventions are metres, +Y up, facing +Z and the origin between the feet.
-- The result is a `gltf-resources-v1` bundle ([asset-bundles.md](asset-bundles.md#gltf-resources-profile)). It is published to the rolling GitHub release `humanoid-ranger-male` (`humanoid-ranger-female` for the female figure), whose assets are replaced in place on each update (Atlas Decision 7.1.5). The numbered releases `humanoid-ranger-male-v1` … `-v9` stay published for consumers that pin them. From `-v10` on, the publish workflow makes the numbered releases, for consumers Renovate keeps on one version (README "Following a release with Renovate").
+- The result is a `gltf-resources-v1` bundle ([asset-bundles.md](asset-bundles.md#gltf-resources-profile)). It is published to the rolling GitHub release `humanoid-ranger-male` (`humanoid-ranger-female` for the female figure), whose assets are replaced in place on each update (Atlas Decision 7.1.5). The numbered releases `humanoid-ranger-male-v1` … stay published for consumers that pin them; `moenarch-games/kit-characters` publishes the figures now ([the guide](kits-in-games.md#moved)).
 - Acceptance is structural checks, the #111 viewer snapshots and consumer smoke tests. There is no byte-exact replay and no Blender world-space oracle.
 
 The source members are listed in [humanoid-sources.md](humanoid-sources.md).

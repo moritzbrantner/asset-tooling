@@ -1,8 +1,10 @@
 // The per-release data files under releases/, one `<release>.json` per rolling release (#574). The rolling-release
 // publisher (scripts/publish-release.ts) and the kit cost budgets (scripts/report-kit-costs.ts) read them, so adding
 // or changing one kit edits only its own file, and CI plans only that kit's tests and release (scripts/ci-plan.ts).
+// Beside them, what a built release holds (`readArtifacts`) and who reads the published ones (`loadConsumers`).
 import path from "node:path";
 import { readdirSync, readFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 
 /** The repository directory holding one `<release>.json` per rolling release. */
 export const RELEASES_DIR = "releases";
@@ -55,4 +57,24 @@ export function readReleaseData(root: string): [string, ReleaseData][] {
       const name = file.slice(0, -".json".length);
       return [name, parse(name, readFileSync(path.join(root, RELEASES_DIR, file), "utf8"))];
     });
+}
+
+/** One entry of consumers.json: a repository that reads a rolling release as it is, and what a publish means for it. */
+export type Consumer = { repo: string; release: string; note: string };
+
+export async function loadConsumers(root = path.resolve(import.meta.dirname, "..")): Promise<Consumer[]> {
+  const file = path.join(root, "consumers.json"), parsed = JSON.parse(await readFile(file, "utf8"));
+  if (parsed.schema !== "release-consumers-v2" || !Array.isArray(parsed.consumers)) throw new Error(`${file} is not release-consumers-v2`);
+  return parsed.consumers;
+}
+
+/** The tar of a built release's directory and its sha256, from the sidecar beside it. */
+export async function readArtifacts(dir: string): Promise<{ dir: string; tar: string; sha256: string }> {
+  const names = (await readdir(dir, { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name);
+  const tars = names.filter((name) => name.endsWith(".tar")), tar = tars[0];
+  if (!tar || tars.length > 1) throw new Error(`${dir} must hold exactly one .tar, found ${tars.length}`);
+  if (!names.includes(`${tar}.sha256`) || !names.includes("export.ref.json")) throw new Error(`${dir} must hold ${tar}.sha256 and export.ref.json`);
+  const sidecar = /^([0-9a-f]{64}) {2}/.exec(await readFile(path.join(dir, `${tar}.sha256`), "utf8"));
+  if (!sidecar) throw new Error(`${tar}.sha256 is not a sha256sum line`);
+  return { dir, tar, sha256: sidecar[1]! };
 }

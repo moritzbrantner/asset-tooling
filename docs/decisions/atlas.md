@@ -472,6 +472,8 @@ Each experimental bundle has **one rolling GitHub release named after the bundle
 
 A release whose consumer opts in (`"updates": "renovate"` in `consumers.json`) also gets each new build as an immutable `<release>-v<N>` GitHub release, created by the publish workflow, never by hand. The consumer pins one version by its tar URL and sha256 in a `<release>.pin.json`, or, when it downloads the release file by file, by the URL and sha256 of the version's `SHA256SUMS`, which lists every file. Renovate updates that pin using the shared [`renovate/asset-releases.json`](../../renovate/asset-releases.json) preset, merging on the consumer's green CI. Publishing does not wait for these consumers. These versions exist for consumer updates, not per-iteration review history: keep the newest five plus every version a consumer still pins; the numbered releases made by hand before this workflow are never deleted by it. Releases without such a consumer stay rolling-only; exact re-pins remain for consumers that have not opted in. Existing numbered releases remain available while consumers need them.
 
+**Status 2027-01-01 (#1592):** every kit that games use moved to its game or a kit repository (Decision 9.1.3), whose [`scripts/publish-kit.sh`](../../scripts/publish-kit.sh) makes the immutable versions. No consumer pins a release of this repository any more, so its publish workflow makes no versions and checks no pins. The versions it made stay.
+
 #### Decision 7.1.6 — Show real consumer-camera art review before adoption
 
 **Approved by owner:** 2026-10-20 (visual-review reconciliation). **Refines** Decisions 7.1.4–7.1.5 and the existing workbench [#127](https://github.com/moritzbrantner/asset-tooling/issues/127).

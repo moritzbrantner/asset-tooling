@@ -8,18 +8,15 @@
 // `publish` uploads every top-level file of <out> the rolling release does not already hold byte for byte, in paced, retried
 // batches checked back by sha256 (#982), then removes live files the build no longer produces (Atlas Decision 7.1.5).
 // It verifies the tar against its export.ref.json first, skips the upload when the live release already holds the
-// same tar, and refuses when a consumer in consumers.json pins the release exactly and neither its default branch nor
-// its open `agent/repin-<release>` branch (scripts/prepare-release.ts) pins the new build. A release a consumer follows
-// by Renovate also gets each new build as an immutable `<release>-v<N>` release, keeping a few (Atlas Decision 7.1.8).
+// same tar.
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { findConsumers, loadConsumers, pinnedSha256, readArtifacts, type Artifacts, type Consumer, type Pin } from "./prepare-release.ts";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "./report-kit-costs.ts";
 import { verifyMapsShortbreadRelease } from "./build-maps-shortbread-release.ts";
-import { readReleaseData, RELEASES_DIR } from "./release-data.ts";
+import { loadConsumers, readArtifacts, readReleaseData, RELEASES_DIR } from "./release-data.ts";
 import { sourceClosure, touches, type SourceReference } from "./source-closure.ts";
 import { useSharedGenerationCache } from "./generation-cache.ts";
 
@@ -381,7 +378,7 @@ function selectDependencyChanges(changed: string[], beforeManifest: string, befo
   const selections = new Map<string, PlanReason[]>();
   try {
     const shared = new Map([["playwright", ".github/workflows/publish-releases.yml"], ["@playwright/test", "scripts/check-game-loaders.ts"]]);
-    sourceClosure(["scripts/pack-asset-bundle.ts", "scripts/report-kit-costs.ts", "scripts/prepare-release.ts", "scripts/check-game-loaders.ts", "scripts/game-loaders/web-check.ts"], root, undefined, { packages: shared });
+    sourceClosure(["scripts/pack-asset-bundle.ts", "scripts/report-kit-costs.ts", "scripts/release-data.ts", "scripts/check-game-loaders.ts", "scripts/game-loaders/web-check.ts"], root, undefined, { packages: shared });
     const sharedReasons = dependencyReasons(shared, "shared");
     for (const release of ROLLING_RELEASES) {
       const entries = [release.script];
@@ -477,97 +474,6 @@ export async function releaseFiles(dir: string): Promise<string[]> {
   return [...names.filter((name) => name !== "export.ref.json"), ...names.filter((name) => name === "export.ref.json")];
 }
 
-function sameJson(a: string, b: string): boolean {
-  try {
-    return Bun.deepEquals(JSON.parse(a), JSON.parse(b), true);
-  } catch {
-    return a === b;
-  }
-}
-
-/** Whether one pinned file already pins these artifacts. JSON copies compare by value, since a consumer may reformat them. */
-export async function pinMatches(content: string, pin: Pin, artifacts: Artifacts): Promise<boolean> {
-  if (pin.type === "tar-sha256" || pin.type === "manifest-sha256") {
-    const at = content.indexOf(pin.after);
-    if (at < 0) return false;
-    const hash = /(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])/.exec(content.slice(at + pin.after.length));
-    return hash?.[0] === (await pinnedSha256(pin, artifacts));
-  }
-  const from = pin.type === "export-ref" ? "export.ref.json" : pin.from;
-  if (!artifacts.releaseFiles.includes(from)) throw new Error(`${pin.path}: the build has no ${from}`);
-  return sameJson(content, await readFile(path.join(artifacts.dir, from), "utf8"));
-}
-
-export type FetchFile = (repo: string, file: string, ref?: string) => string | undefined;
-
-/** The pinned consumers that would fail to load these artifacts, checking each one's default and re-pin branches. */
-export async function blockingConsumers(consumers: Consumer[], release: string, artifacts: Artifacts, fetchFile: FetchFile): Promise<string[]> {
-  const blocking: string[] = [];
-  for (const consumer of findConsumers(consumers, release).pinned) {
-    let ready: string | undefined;
-    for (const ref of [undefined, `agent/repin-${release}`]) {
-      const results = await Promise.all(consumer.pins!.map(async (pin) => {
-        const content = fetchFile(consumer.repo, pin.path, ref);
-        return content !== undefined && await pinMatches(content, pin, artifacts);
-      }));
-      if (results.every(Boolean)) { ready = ref ?? "default branch"; break; }
-    }
-    if (ready) console.log(`${consumer.repo}: pins the new build on its ${ready}`);
-    else blocking.push(consumer.repo);
-  }
-  return blocking;
-}
-
-/**
- * How many immutable `<release>-v<N>` versions a Renovate-followed release keeps, besides any a consumer still pins
- * (Atlas Decision 7.1.8: a few recent revisions, never the one a consumer loads).
- */
-export const KEPT_VERSIONS = 5;
-
-/** N of an immutable `<release>-v<N>` tag, or undefined for the rolling tag and every other release's tags. */
-export function versionOf(release: string, tag: string): number | undefined {
-  const match = /^(.+)-v(\d+)$/.exec(tag);
-  return match?.[1] === release ? Number(match[2]) : undefined;
-}
-
-/** The immutable version of `release` a consumer's pin file downloads, read from its release download URL. */
-export function pinnedVersion(release: string, content: string): string | undefined {
-  for (const match of content.matchAll(/\/releases\/download\/([^/"\s]+)\//g)) {
-    if (versionOf(release, match[1]!) !== undefined) return match[1];
-  }
-  return undefined;
-}
-
-/** The versions retention deletes, oldest first: every one but the newest `keep` and those a consumer still pins. */
-export function staleVersions(release: string, tags: string[], pinned: string[], keep = KEPT_VERSIONS): string[] {
-  const newestFirst = tags.filter((tag) => versionOf(release, tag) !== undefined).sort((a, b) => versionOf(release, b)! - versionOf(release, a)!);
-  return newestFirst.slice(keep).filter((tag) => !pinned.includes(tag)).reverse();
-}
-
-/** How the notes of a version this workflow made begin. */
-const VERSION_NOTES = "Immutable build ";
-
-/**
- * Whether retention may delete a version with these notes. The numbered releases made by hand before the workflow made
- * versions (humanoid-ranger-male-v1 to -v9) stay while consumers need them (Atlas Decision 7.1.5): the settings
- * playground downloads one and is not in consumers.json.
- */
-export const madeByWorkflow = (notes: string) => notes.startsWith(VERSION_NOTES);
-
-/** The checksums of every other file of a version, as `sha256sum` writes them, for consumers that pin files instead of the tar. */
-export const FILE_LIST = "SHA256SUMS";
-/** The list's own checksum, where Renovate finds the one a pin must move to, as in `<archive>.tar.sha256`. */
-export const FILE_LIST_SHA256 = `${FILE_LIST}.sha256`;
-
-/** The FILE_LIST of a version that holds `assets` (name to `sha256:` digest), sorted by name. One changed file changes its checksum. */
-export function fileList(assets: Map<string, string | undefined>): string {
-  return [...assets].filter(([name]) => name !== FILE_LIST && name !== FILE_LIST_SHA256).sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, digest]) => {
-    const sha256 = /^sha256:([0-9a-f]{64})$/.exec(digest ?? "")?.[1];
-    if (!sha256) throw new Error(`GitHub reports no sha256 for ${name}`);
-    return `${sha256}  ${name}\n`;
-  }).join("");
-}
-
 function run(command: string, args: string[], options: { allowFailure?: boolean } = {}): { ok: boolean; stdout: string; stderr: string } {
   const result = spawnSync(command, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const ok = result.status === 0;
@@ -642,12 +548,6 @@ async function uploadAssets(name: string, dir: string, files: string[]): Promise
   if (pending.length) throw new Error(`${name}: the release still lacks ${pending.length} uploaded file(s): ${pending.join(", ")}`);
   console.log(`${name}: verified ${files.length} uploaded file(s) by name and sha256`);
 }
-
-const ghFetchFile: FetchFile = (repo, file, ref) => {
-  const query = ref ? `?ref=${encodeURIComponent(ref)}` : "";
-  const result = run("gh", ["api", "-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/${file}${query}`], { allowFailure: true });
-  return result.ok ? result.stdout : undefined;
-};
 
 /** The tar sha256 the live release holds, or undefined when it has none. */
 function liveTarSha256(release: string, tar: string): string | undefined {
@@ -734,70 +634,6 @@ function pruneRelease(name: string, built: string[], dryRun: boolean): void {
   for (const file of stale) runWithRetry(["release", "delete-asset", name, file, "--repo", TOOLING_REPO, "--yes"], `${name}: delete ${file}`);
 }
 
-/**
- * Adds FILE_LIST and then FILE_LIST_SHA256 to version `tag`, once every other file is there: until then Renovate finds
- * no checksum for a list, so no pin can move to a version that is still being filled. It describes what the version
- * holds, not what was built, and never replaces a finished list. Versions from before the lists get theirs too.
- */
-export async function addFileList(tag: string, assets: typeof liveAssets = liveAssets, upload: typeof uploadAssets = uploadAssets): Promise<void> {
-  const live = assets(tag);
-  if (live.has(FILE_LIST_SHA256)) return;
-  const dir = await mkdtemp(path.join(tmpdir(), `${tag}-files-`));
-  try {
-    await writeFile(path.join(dir, FILE_LIST), fileList(live));
-    await writeFile(path.join(dir, FILE_LIST_SHA256), `${await sha256File(path.join(dir, FILE_LIST))}  ${FILE_LIST}\n`);
-    await upload(tag, dir, [FILE_LIST]);
-    await upload(tag, dir, [FILE_LIST_SHA256]);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-}
-
-/**
- * Gives the build its own immutable `<release>-v<N>` release for the consumers Renovate keeps on one version, unless
- * the newest version already holds it (`changedReleaseFiles`: a consumer reads the files beside the tar from its version
- * too, #1312), then deletes the versions retention no longer keeps. A consumer's pinned version is never deleted; when
- * a pin file cannot be read, nothing is.
- */
-async function publishVersion(name: string, dir: string, files: string[], artifacts: Artifacts, renovate: Consumer[], dryRun: boolean): Promise<void> {
-  if (!renovate.length) return;
-  const tags = run("gh", ["release", "list", "--repo", TOOLING_REPO, "--limit", "1000", "--json", "tagName", "--jq", ".[].tagName"]).stdout.split("\n").filter(Boolean);
-  const latest = Math.max(0, ...tags.map((tag) => versionOf(name, tag) ?? 0));
-  if (latest && !(await changedAgainst(`${name}-v${latest}`, dir, files)).length) {
-    console.log(`${name}: ${name}-v${latest} already holds this build of tar ${artifacts.sha256}`);
-    // A run that stopped between the last file and the list left a full version without one.
-    if (!dryRun) await addFileList(`${name}-v${latest}`);
-  } else {
-    const tag = `${name}-v${latest + 1}`;
-    if (dryRun) {
-      console.log(`${name}: would create ${tag} with ${files.join(", ")}`);
-    } else {
-      const notes = `${VERSION_NOTES}${latest + 1} of the rolling \`${name}\` release (tar sha256 \`${artifacts.sha256}\`). Renovate moves consumer pins here; retention keeps the newest ${KEPT_VERSIONS} and every pinned version.`;
-      const target = process.env.GITHUB_SHA ? ["--target", process.env.GITHUB_SHA] : [];
-      // Created empty, then filled in paced batches (#982): one create with every file ran into the same rate limit.
-      runWithRetry(["release", "create", tag, "--repo", TOOLING_REPO, "--latest=false", "--title", tag, "--notes", notes, ...target], `${name}: create ${tag}`);
-      await uploadAssets(tag, dir, files);
-      await addFileList(tag);
-      console.log(`${name}: created ${tag}`);
-      tags.push(tag);
-    }
-  }
-  const pins = renovate.map((consumer) => ghFetchFile(consumer.repo, consumer.pinFile!));
-  if (pins.some((content) => content === undefined)) {
-    console.log(`${name}: could not read every Renovate consumer's pin file; keeping all versions`);
-    return;
-  }
-  const pinned = pins.map((content) => pinnedVersion(name, content!)).filter((tag): tag is string => tag !== undefined);
-  for (const tag of staleVersions(name, tags, pinned)) {
-    if (!madeByWorkflow(JSON.parse(run("gh", ["release", "view", tag, "--repo", TOOLING_REPO, "--json", "body"]).stdout).body)) {
-      console.log(`${name}: keeping ${tag}, which was made by hand`);
-      continue;
-    }
-    console.log(`${name}: ${dryRun ? "would delete" : "deleting"} ${tag}, past the newest ${KEPT_VERSIONS} and pinned by no consumer`);
-    if (!dryRun) runWithRetry(["release", "delete", tag, "--repo", TOOLING_REPO, "--cleanup-tag", "--yes"], `${name}: delete ${tag}`);
-  }
-}
-
 /** Every way the built `tar` exceeds KIT_BUDGETS[name], empty when it fits or the release has no budget. */
 export async function tarBudgetViolations(name: string, tar: string): Promise<string[]> {
   const budget = KIT_BUDGETS[name];
@@ -834,13 +670,10 @@ async function publish(name: string, out: string, dryRun: boolean): Promise<numb
     console.log(run("bun", [path.join(ROOT, "scripts/pack-asset-bundle.ts"), "--verify", path.join(dir, artifacts.tar), "--ref", path.join(dir, "export.ref.json")]).stdout.trim());
   }
   const files = await releaseFiles(dir);
-  const consumers = await loadConsumers();
-  const { renovate, unpinned } = findConsumers(consumers, name);
   const live = liveTarSha256(name, artifacts.tar);
   if (live === artifacts.sha256) {
     if (!(await publishChangedFiles(name, dir, files, artifacts.sha256, dryRun))) console.log(`${name}: the live release already holds tar ${artifacts.sha256}; nothing to publish`);
     pruneRelease(name, files, dryRun);
-    await publishVersion(name, dir, files, artifacts, renovate, dryRun);
     return 0;
   }
   const violations = await tarBudgetViolations(name, path.join(dir, artifacts.tar));
@@ -848,19 +681,9 @@ async function publish(name: string, out: string, dryRun: boolean): Promise<numb
     console.error(`${name}: refusing to publish tar ${artifacts.sha256}: over its KIT_BUDGETS limit: ${violations.join("; ")}.`);
     return 1;
   }
-  for (const consumer of unpinned) console.log(`${consumer.repo}: not pinned (${consumer.note ?? "reads the live release"})`);
-  for (const consumer of renovate) console.log(`${consumer.repo}: Renovate moves ${consumer.pinFile} to the new version`);
-  const blocking = await blockingConsumers(consumers, name, { ...artifacts, releaseFiles: files }, ghFetchFile);
-  if (blocking.length) {
-    console.error(
-      `${name}: refusing to publish tar ${artifacts.sha256}: ${blocking.join(", ")} pin${blocking.length === 1 ? "s" : ""} the live release and would fail to load it.\n` +
-        `Download this run's '${name}' artifact, run 'bun scripts/prepare-release.ts ${name} <artifact dir>' to open the re-pin PRs, then re-run this job.`,
-    );
-    return 1;
-  }
+  for (const { repo, release, note } of await loadConsumers()) if (release === name) console.log(`${repo} reads this release: ${note}`);
   if (dryRun) {
     console.log(`${name}: would replace ${files.join(", ")} (live tar ${live ?? "none"})`);
-    await publishVersion(name, dir, files, artifacts, renovate, true);
     return 0;
   }
   if (!run("gh", ["release", "view", name, "--repo", TOOLING_REPO], { allowFailure: true }).ok) {
@@ -874,7 +697,6 @@ async function publish(name: string, out: string, dryRun: boolean): Promise<numb
   if (changed.includes("export.ref.json")) await uploadAssets(name, dir, ["export.ref.json"]);
   console.log(`${name}: published tar ${artifacts.sha256} (was ${live ?? "none"}): ${changed.length} of ${files.length} file(s) changed: ${changed.join(", ")}`);
   pruneRelease(name, files, false);
-  await publishVersion(name, dir, files, artifacts, renovate, false);
   return 0;
 }
 

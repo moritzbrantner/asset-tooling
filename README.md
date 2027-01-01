@@ -16,17 +16,17 @@ During experimentation, generated outputs are replaceable **current** work, not 
 
 ## Publishing a rolling release
 
-Rolling releases publish themselves from CI (#397). Merging a change starts the [`Publish rolling releases`](.github/workflows/publish-releases.yml) workflow on `main`. It rebuilds every release whose sources the push changed and replaces that release's assets in place with `gh release upload --clobber`, under the release's one name, then deletes any asset of that release the build did not produce, so a rolling release always matches its latest build. It creates numbered `<release>-v<N>` releases only for a consumer that follows the release with Renovate (below). Workers do not hand the owner upload commands for these releases.
+Rolling releases publish themselves from CI (#397). Merging a change starts the [`Publish rolling releases`](.github/workflows/publish-releases.yml) workflow on `main`. It rebuilds every release whose sources the push changed and replaces that release's assets in place with `gh release upload --clobber`, under the release's one name, then deletes any asset of that release the build did not produce, so a rolling release always matches its latest build. Workers do not hand the owner upload commands for these releases.
 
 - **Which releases.** Each release has its own [`releases/<release>.json`](releases/), which [`scripts/publish-release.ts`](scripts/publish-release.ts) reads into `ROLLING_RELEASES`: its build script, what its job needs (Blender, LFS, a pinned 3d-lab processor, KTX-Software and a longer timeout for the two Ranger figures, #399). A release's sources are its own `releases/<release>.json`, its build script and that script's local imports, the repository files they name (for example `adapters/blender/outpost.py` or `catalog/storage.json`), the repository paths in its `args` (for example an [icon set](docs/icon-kits.md)'s directory), the Blender runtime and LFS payloads when the build needs them, and `scripts/pack-asset-bundle.ts`. For dependency changes the planner compares both package/lock snapshots, follows changed transitive package families and matches their imports against release sources, including shared acceptance dependencies; unknown impact conservatively rebuilds all affected releases. The workflow installs the managed Blender release in `adapters/blender/release.json`, verifies the archive SHA-256 and caches it by manifest hash, keeps each Blender release's generation cache between runs so unchanged Blender steps are reused ([docs/cache.md](docs/cache.md#shared-cache-directory)), and hydrates `assets/canonical/` for the builds that read catalog payloads.
 - **What it uploads.** Every top-level file of the build output: the tar, its `.sha256`, `export.ref.json`, `lineage.json`, descriptors and the flipbook PNGs. `export.ref.json` goes last, so a consumer keyed on it never sees a new ref beside the old tar. Beside an unchanged tar it uploads only the files whose bytes changed, and keeps the live `lineage.json` when the new one differs only in values: that would only record that another source revision built the same bytes (#874). A `lineage.json` with other fields or entries is uploaded (#1312).
 - **Gallery refresh.** The workflow dispatches `pages.yml` once after the publication matrix finishes, including partial failures. Push-triggered Pages validation runs independently.
 - **AMD runners.** A Blender build has other bytes on Intel than on AMD, so a Blender release is built for publishing on AMD runners only; a job on another processor hands the release to a new run ([what a publish compares](docs/blender-script.md#the-same-bytes-on-every-runner), #1282).
-- **Checks first.** It verifies the tar against its `export.ref.json`. When the live release already holds the same tar, it uploads only the files whose bytes differ from the live ones (by GitHub's asset digest), such as re-encoded download textures or clips; with none, it uploads nothing. A consumer that pins the release (below) must already pin the new build, on its default branch or on its open `agent/repin-<release>` branch. Otherwise the job fails and publishes nothing, so a known consumer is never handed content it cannot load.
+- **Checks first.** It verifies the tar against its `export.ref.json`. When the live release already holds the same tar, it uploads only the files whose bytes differ from the live ones (by GitHub's asset digest), such as re-encoded download textures or clips; with none, it uploads nothing.
 - **The game's loaders.** Before any upload, [`scripts/check-game-loaders.ts`](scripts/check-game-loaders.ts) loads every entry whose files differ from the live release (#691): through three's `GLTFLoader` with the meshopt decoder and a `KTX2Loader` in real Chromium, as moenarch-games/mmorpg's web client configures them, and through mmorpg's native path ([`consumers/mmorpg-native`](consumers/mmorpg-native), the game's meshopt/quantization decoder, `basisu` transcoder and `gltf` crate at its versions). An entry the game could not decode fails the job and nothing is published. A pull request that changes a release's own sources (not only the shared lockfile or packer) runs the same build and check as `release-consumer` in Validate. Run it locally with `bun scripts/check-game-loaders.ts <out> [--live <release>]` (needs Cargo and `bunx playwright install chromium`).
 - **Production Studio review.** After the publish, the workflow's `review` job submits every new or changed entry of the published release to the owner's hosted Production Studio as a new task or a revision of the asset's task, with the release's processing-profile facets; unchanged bytes are a no-op, unsupported releases are listed in the job summary, and nothing is approved automatically ([docs/production-studio-submission.md](docs/production-studio-submission.md), #906). A manual dispatch takes `-f review_entries='*'` to submit every entry of the release.
 - **Manual rebuild.** Run `gh workflow run publish-releases.yml -f release=<release>`, or use **Run workflow** in the Actions tab. Use it to retry a release or to publish a build that merged but was never uploaded. Dispatches publish only from `main`.
-- **Not yet in CI.** `MANUAL_RELEASES` names the releases CI cannot build, and why: `greyhaven-starter` and `farm-crops`. Their publishing still ends with the owner's upload commands, which `prepare-release.ts` prints.
+- **Not yet in CI.** `MANUAL_RELEASES` names the releases CI cannot build, and why: `greyhaven-starter` and `farm-crops`. The owner uploads their files with `gh release upload <release> <file>... --clobber`.
 
 Inspect the latest commit's plan from its checkout with Bash and Bun.
 
@@ -37,56 +37,11 @@ bun scripts/publish-release.ts plan --changed <(git diff --name-only "$base" HEA
 
 `--explain` adds `reasons` to each selected release. A path match names the changed path and the release source that matched it. For transitive sources, `from` identifies the referring file. For dependency changes, `chain` starts with a changed package and ends with the package used by the build or a shared publish step, with `from` identifying its use. A fallback names the rule that required a conservative rebuild. The command only reads the checkout and emits JSON. With `--explain` omitted, it prints the matrix used by CI.
 
-Some consumers pin a rolling release, either by their own copy of its `export.ref.json` or by its tar sha256. A pinned consumer fails as soon as the release assets are replaced. [`consumers.json`](consumers.json) lists the consumers of each release: the repo, the pinned files, and how each file pins the release. A `tar-sha256` pin replaces the first sha256 after its `after` anchor, and a `manifest-sha256` pin does the same with the bundle manifest's sha256, which `export.ref.json` names. An `export-ref` or `file` pin is a copy of that release file. An optional `format` command runs in the consumer checkout after the rewrite. An entry with `"pinned": false` reads the live release and needs no re-pin. Update the list when a consumer adds or drops a pin.
+[`consumers.json`](consumers.json) lists who reads a rolling release of this repository as it is, and what a publish means for them; the publish job prints it. Nobody pins one: what games use is published by the kit repositories as builds that never change, which Renovate moves their pins to ([the guide](docs/kits-in-games.md#a-game-that-uses-a-shared-kit)). The numbered `<release>-v<N>` releases made here until 2026-12-31 stay, because older versions of the games download them.
 
-When the publish job refuses a release because of a pinned consumer, it keeps the exact build as a workflow artifact named after the release. Download it with `gh run download <run id> -n <release> -D <dir>` and prepare the re-pins:
+### Releases no consumer reads
 
-```sh
-bun scripts/prepare-release.ts <release> <artifactsDir> [--downloads <dir>] [--dry-run]
-```
-
-`<artifactsDir>` holds the build: one `<name>.tar` with its `.sha256`, `export.ref.json`, and any other top-level release JSON such as `lineage.json` or `<name>.descriptor.json`. `--downloads` defaults to `<artifactsDir>/downloads`. The script:
-
-1. verifies the tar against its `export.ref.json` with `pack-asset-bundle.ts --verify`;
-2. finds the release's pinned consumers in `consumers.json`;
-3. clones each one to `~/.cache/agent-work/<repo>-repin-<release>`, rewrites its pins on `agent/repin-<release>`, pushes, and opens (or updates) a **draft** PR titled `Re-pin <release>`;
-4. prints how to publish, then one line that marks the re-pin PRs ready and lands them. For a release CI builds, that is a re-run of the refused job or `gh workflow run publish-releases.yml -f release=<release>`. The re-run rebuilds the same commit and now finds the re-pin branch pinning it. For a release in `MANUAL_RELEASES`, it prints the owner's `gh release upload … --clobber` commands for the bundle files and the downloads, and `gh workflow run pages.yml`.
-
-It never uploads. Once the release is replaced, the coordinator runs the land line, so a consumer is red only between the publish and its re-pin landing. `--dry-run` verifies the build and prints the commands without cloning or opening PRs.
-
-### Following a release with Renovate
-
-A consumer can avoid re-pins entirely (Atlas Decision 7.1.8). Its `consumers.json` entry says `"updates": "renovate"` and names its `pinFile`, and nothing else. For such a release, every publish whose tar, or any other file by the rule above, differs from the newest version also creates an immutable `<release>-v<N>` release with the same files (`--latest=false`). A dispatch whose build is already live creates the first version if none exists. Publishing never waits for these consumers. Retention deletes versions this workflow made past the newest five unless a consumer's pin file on its default branch still downloads them; when a pin file cannot be read, nothing is deleted.
-
-The consumer pins one version in its `assets/kits/<release>.pin.json` and fetches it with its copy of [`consumers/fetch-kits.sh`](consumers/fetch-kits.sh) ([the guide](docs/kits-in-games.md#a-game-that-uses-a-shared-kit)). The pin has these three keys in this order:
-
-```json
-{
-  "release": "zoo-scenery",
-  "tarUrl": "https://github.com/moenarch-games/kit-places/releases/download/zoo-scenery-v4/zoo-scenery.tar",
-  "tarSha256": "<sha256 of the tar>"
-}
-```
-
-It reads any other release file it needs (`lineage.json`, descriptors) from the same versioned release and checks it against the tar, so it commits no copies.
-
-A consumer that downloads a release file by file, because it needs files the tar does not hold or only some of them, pins the version's `SHA256SUMS` instead: `filesUrl` and `filesSha256` in place of `tarUrl` and `tarSha256`, in the same order.
-
-```json
-{
-  "release": "humanoid-equipment",
-  "filesUrl": "https://github.com/moenarch-games/kit-characters/releases/download/humanoid-equipment-v1/SHA256SUMS",
-  "filesSha256": "<sha256 of SHA256SUMS>"
-}
-```
-
-`SHA256SUMS` lists the sha256 of every other file of its version, so one changed file changes the pin. The consumer checks the list against the pin and each file it downloads against the list. The publisher adds the list and its own `SHA256SUMS.sha256` after every other file, so Renovate cannot move a pin to a version that is still being filled. Only `<release>-v<N>` versions have the list, not the rolling releases. A version made before the lists gets one at the next publish that finds it current.
-
-The consumer's Renovate config extends `github>moritzbrantner/asset-tooling//renovate/asset-releases`. It covers the kits of `moenarch-games/kit-*` as well, whose versions [`scripts/publish-kit.sh`](docs/kits-in-games.md#kits-that-several-games-share) makes. Renovate then finds the newer `<release>-v<N>`, reads the new sha256 from its `<release>.tar.sha256` or `SHA256SUMS.sha256`, rewrites the URL and hash, and merges the PR when the consumer's CI is green.
-
-### Releases no active consumer fetches
-
-`bun scripts/report-unconsumed-releases.ts` compares `consumers.json` with `ROLLING_RELEASES` and lists the releases no active consumer fetches. It only reports: deleting a release stays an owner action.
+`bun scripts/report-unconsumed-releases.ts` compares `consumers.json` with `ROLLING_RELEASES` and lists the releases no consumer reads. It only reports: deleting a release stays an owner action.
 
 As of 2027-01-01 that is every release but `maps-shortbread`; the kits that games use are published by their own repositories ([the guide](docs/kits-in-games.md#moved)):
 
@@ -103,7 +58,7 @@ As of 2027-01-01 that is every release but `maps-shortbread`; the kits that game
 - `villagers`
 - `young-residents`
 
-Before removing anything, check the uses the register leaves out. These are not games, so a publish does not wait for them:
+Before removing anything, check the uses the register leaves out. These are not games:
 
 - The settings playground pins `greyhaven-nature` and the old `humanoid-ranger-male-v9` in its `scene-kit.lock.json`.
 - my-farm's own kits read recipes of `farm-structures` and `feedback-kits` from a checkout of this repository.
